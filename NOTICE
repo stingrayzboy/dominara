@@ -1,0 +1,8 @@
+Dominara
+Copyright 2026 Faraz Noor and the Dominara contributors
+
+This product is licensed under the Apache License, Version 2.0 (see the LICENSE file).
+
+Dominara installs, but does not include, third-party software (for example Jellyfin, Immich,
+Nextcloud, Grafana, Prometheus, Samba, Cockpit, Kodi, Tailscale and restic). Each is a separate
+project under its own licence, which applies to that software when it is installed on your computer.
