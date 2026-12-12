@@ -145,7 +145,11 @@ if [ "$live" = 1 ]; then scripts/module.sh adopt --refresh --source installer --
 if [ "$start" = 1 ]; then
   say "Downloading images (about 7 GB the first time) and starting"
   imgs=$(for u in $want_units $opt_units; do sed -n 's/^Image=//p' "$U/$u.container"; done | sort -u); n=$(echo "$imgs" | wc -l | tr -d ' '); i=0
-  for img in $imgs; do i=$((i+1)); echo "  [$i/$n] downloading ${img%%@*}"; podman pull -q "$img" >/dev/null || { echo "  FAILED to download $img: check your internet connection and run this script again." >&2; exit 1; }; done
+  for img in $imgs; do
+    i=$((i+1))
+    # a pinned image that is already on this machine is not downloaded again (adding one module back would otherwise re-check every image); a new tag is a new image, so an update still downloads
+    if podman image exists "$img" 2>/dev/null; then echo "  [$i/$n] already downloaded: ${img%%@*}"; continue; fi
+    echo "  [$i/$n] downloading ${img%%@*}"; podman pull -q "$img" >/dev/null || { echo "  FAILED to download $img: check your internet connection and run this script again." >&2; exit 1; }; done
   # shellcheck disable=SC2086
   systemctl --user start $SERVICES_ENABLED $opt_units
   if [ -n "$UPDATE_UNITS" ]; then upd="$UPDATE_UNITS will update itself weekly (Sunday 04:00); the others stay on their pinned versions"; else upd="no service is set to update itself (UPDATE_UNITS)"; fi

@@ -187,6 +187,7 @@ wiz_install() {
   wiz_write_settings
   wiz_prereq "$ids"; wiz_prereq_run || return 1
   export HS_DROP_UNITS="$WIZ_DROP"
+  export HS_QUIET_ENGINE=1   # the engine's own words ("bootstrap.sh will install ... no choice is stored") are for people who run it by hand, not for the wizard's screens
   export HS_INTERNAL_PASSWORDS=generated   # the databases' passwords are made and kept, never asked for or shown: dominara db is the way in
   if [ -n "$sys" ]; then "$WIZ_HERE/scripts/module.sh" install ${sys# } || { tui_err "Something did not finish. Nothing else was started. Read the lines above, then run  $(hs_brand_cmd) add ${sys# }  again."; return 1; }; fi
   # HS_WIZARD_PASS: extra options for bootstrap.sh (tests use --no-start; a person never needs it)

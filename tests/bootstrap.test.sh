@@ -5,7 +5,7 @@
 
 setup() {
   mkrepo
-  stub podman 'case "$1" in unshare) exit 0 ;; esac; exit 0'
+  stub podman 'case "$1 $2" in "image exists") exit "${PODMAN_HAS_IMAGES:-1}" ;; esac; case "$1" in unshare) exit 0 ;; esac; exit 0'
   stub systemctl 'exit 0'; stub loginctl 'echo yes'; stub lspci 'exit 0'
   stub hostname 'echo "192.168.1.50 10.88.0.1 172.17.0.1 100.101.102.103"'
   B="$FAKE/scripts/bootstrap.sh"
@@ -144,7 +144,7 @@ live() {
   setup; stub getent 'echo "u:x:1000:1000::$HOME:/bin/bash"'; stub sleep 'exit 0'
   printf '#!/usr/bin/env bash\necho "preflight ran" >> "$CALLS"; [ -z "${PREFLIGHT_RC:-}" ] || { echo "  ✘ pretend storage problem"; exit "$PREFLIGHT_RC"; }; exit 0\n' > "$FAKE/scripts/preflight.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$FAKE/scripts/check.sh"; chmod +x "$FAKE/scripts/preflight.sh" "$FAKE/scripts/check.sh"
-  stub podman 'case "$1" in ps) for i in 1 2 3 4 5 6 7 8 9 10 11; do echo "Up (healthy)"; done ;; esac; exit 0'
+  stub podman 'case "$1 $2" in "image exists") exit "${PODMAN_HAS_IMAGES:-1}" ;; esac; case "$1" in ps) for i in 1 2 3 4 5 6 7 8 9 10 11; do echo "Up (healthy)"; done ;; esac; exit 0'
 }
 test_the_storage_check_runs_first_and_a_failure_stops_everything() {
   require_linux || return 0; live; export PREFLIGHT_RC=1; run bash "$B" --no-start; assert_rc 1
@@ -213,6 +213,11 @@ test_the_default_start_list_is_exactly_what_bootstrap_always_started() {
   require_linux || return 0; live; run bash "$B"; assert_rc 0
   assert_called '^systemctl --user start jellyfin immich-server immich-machine-learning nextcloud prometheus grafana loki alloy$'
   assert_eq 13 "$(grep -c '^podman pull' "$CALLS")" "images pulled"
+}
+test_an_image_that_is_already_on_the_machine_is_not_downloaded_again_and_the_services_still_start() {
+  # re-adding one module used to re-check all thirteen images: "downloading" on every one
+  require_linux || return 0; live; export PODMAN_HAS_IMAGES=0; run bash "$B"; assert_rc 0; assert_not_called '^podman pull'; assert_out "already downloaded:"; assert_not_out "] downloading"; assert_called '^systemctl --user start jellyfin'
+  live; export PODMAN_HAS_IMAGES=1; run bash "$B"; assert_eq 13 "$(grep -c '^podman pull' "$CALLS")" "a machine with none of them pulls all of them"
 }
 test_only_the_enabled_services_and_what_they_need_are_pulled_and_started() {
   require_linux || return 0; live; usercfg services 'SERVICES_ENABLED="immich-server"'; run bash "$B"; assert_rc 0
