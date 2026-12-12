@@ -211,7 +211,7 @@ test_a_service_that_does_not_exist_stops_bootstrap_before_anything_is_changed() 
 }
 test_the_weekly_update_timer_is_switched_on_only_when_something_is_set_to_update_itself() {
   require_linux || return 0; live; run bash "$B"; assert_rc 0; assert_called 'systemctl --user enable --now podman-auto-update.timer'
-  live; mkdir -p "$HOME/.config/homeserver/wizard"; printf 'UPDATE_UNITS=""\n' > "$HOME/.config/homeserver/wizard/services.conf"; run bash "$B"; assert_rc 0
+  live; mkdir -p "$HOME/.config/homeserver/wizard"; printf 'UPDATE_UNITS=""\n' > "$HOME/.config/homeserver/wizard/services.conf"; : > "$CALLS"; run bash "$B"; assert_rc 0
   assert_not_called 'podman-auto-update.timer'; assert_out "no service is set to update itself"
 }
 test_the_default_start_list_is_exactly_what_bootstrap_always_started() {
