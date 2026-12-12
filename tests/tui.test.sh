@@ -137,7 +137,7 @@ test_a_checklist_with_long_texts_in_a_narrow_window_redraws_in_place_and_leaves_
   # found by the owner on a real terminal: the help line was longer than the window, wrapped onto a second row, the cursor was moved up one row too few
   # and a copy of the title was left behind on every key press
   local long="The first label is deliberately very long so it cannot fit in a window this narrow at all" help="A deliberately long explanation: it goes on for much more than one row of a narrow window, so it has to be wrapped into rows of its own or cut."
-  PT "tui_init; tui_checklist 'What should your server do for you?' \"a|$long|$help|1\" \"b|Short|Short help.|0\" \"c|Another quite long label that runs well past the right edge|$help $help|0\"; echo \"sel=\$TUI_SELECTED\"" --size 60x30 --keys 'up and down=>\x1b[B' --keys 'What should=>\x1b[B' --keys 'What should=>\x1b[A' --keys 'What should=>\n'
+  run_pty --timeout 15 --size 60x30 --keys 'up and down=>\x1b[B' --keys 'What should=>\x1b[B' --keys 'What should=>\x1b[A' --keys 'What should=>\n' -- env COLUMNS=60 LC_ALL=C.UTF-8 TERM=xterm-256color bash -c ". '$TUI'; tui_init; tui_checklist 'What should your server do for you?' \"a|$long|$help|1\" \"b|Short|Short help.|0\" \"c|Another quite long label that runs well past the right edge|$help $help|0\"; echo \"sel=\$TUI_SELECTED\""
   assert_rc 0; assert_out "sel=a"
   cp "$SB/out.txt" "$SB/raw.txt"
   # (the script goes in a file: the test helper `run` gives its command an empty stdin, so a heredoc would be thrown away)
