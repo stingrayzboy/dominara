@@ -22,7 +22,7 @@ Pick the row that feels comfortable. Each is a real contribution, and the first 
 
 | You want to... | Effort | What to do |
 | --- | --- | --- |
-| **Tell us it worked (or did not) on your hardware** | 5 minutes, no code | [Open an issue](https://github.com/stingrayzboy/homeserver/issues): your machine, what you ran, what happened. An AMD or NVIDIA machine, a Raspberry Pi, an old PC or a Wi-Fi-only laptop is especially valuable. Never paste a password. |
+| **Tell us it worked (or did not) on your hardware** | 5 minutes, no code | [Open an issue](https://github.com/stingrayzboy/dominara/issues): your machine, what you ran, what happened. An AMD or NVIDIA machine, a Raspberry Pi, an old PC or a Wi-Fi-only laptop is especially valuable. Never paste a password. |
 | **Fix a confusing sentence** | 10 minutes | The words people read live in `README.md`, `modules/<name>/next-steps.txt` (the "Your turn" lists) and the screens in `lib/wizard.sh`. Write for someone who has never used a terminal: short sentences, what happened, what is safe, what to do next. |
 | **Add a machine to the hardware tests** | 30 minutes | Copy the files from your machine into a new folder in `tests/fixtures/machines/` (see [the table below](#where-a-change-goes)). It teaches the hardware step about a kind of computer nobody has tried. |
 | **Fix a bug** | an hour or two | Write a test that fails, then the fix. |

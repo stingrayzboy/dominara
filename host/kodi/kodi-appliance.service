@@ -1,6 +1,6 @@
 [Unit]
 Description=Kodi media appliance (fullscreen on the TV, controlled by the USB remote)
-Documentation=https://github.com/stingrayzboy/homeserver/blob/main/docs/KODI_APPLIANCE.md
+Documentation=https://github.com/stingrayzboy/dominara/blob/main/docs/KODI_APPLIANCE.md
 # Needs nothing from the network: the library is synced into Kodi's own database and Jellyfin is on 127.0.0.1.
 After=systemd-user-sessions.service getty@tty7.service
 Conflicts=getty@tty7.service

@@ -12,7 +12,7 @@
 #   HS_API_URL, HS_ARCHIVE_URL and HS_BASE_URL point it at other places (tests do)
 # It needs only what a fresh Ubuntu Server has (bash, tar, and wget or curl). It asks for sudo only when a step needs it, and says why first.
 set -euo pipefail
-REPO="stingrayzboy/homeserver"
+REPO="stingrayzboy/dominara"
 REL="${HS_VERSION:-}"; DEST="${HS_DEST:-$HOME/homeserver-config}"; WIZARD=1; EXPECT="${HS_SHA256:-}"
 API="${HS_API_URL:-https://api.github.com/repos/$REPO/releases/latest}"
 while [ $# -gt 0 ]; do
