@@ -209,6 +209,11 @@ test_a_service_that_does_not_exist_stops_bootstrap_before_anything_is_changed() 
   require_linux || return 0; setup; usercfg services 'SERVICES_ENABLED="jellyfin plex"'; boot; assert_rc 1; assert_err 'SERVICES_ENABLED lists "plex", which is not a service'
   assert_no_file "$HOME/homeserver"; assert_no_file "$(U)"; assert_not_called '^podman'
 }
+test_the_weekly_update_timer_is_switched_on_only_when_something_is_set_to_update_itself() {
+  require_linux || return 0; live; run bash "$B"; assert_rc 0; assert_called 'systemctl --user enable --now podman-auto-update.timer'
+  live; mkdir -p "$HOME/.config/homeserver/wizard"; printf 'UPDATE_UNITS=""\n' > "$HOME/.config/homeserver/wizard/services.conf"; run bash "$B"; assert_rc 0
+  assert_not_called 'podman-auto-update.timer'; assert_out "no service is set to update itself"
+}
 test_the_default_start_list_is_exactly_what_bootstrap_always_started() {
   require_linux || return 0; live; run bash "$B"; assert_rc 0
   assert_called '^systemctl --user start jellyfin immich-server immich-machine-learning nextcloud prometheus grafana loki alloy$'

@@ -153,7 +153,9 @@ if [ "$start" = 1 ]; then
   # shellcheck disable=SC2086
   systemctl --user start $SERVICES_ENABLED $opt_units
   if [ -n "$UPDATE_UNITS" ]; then upd="$UPDATE_UNITS will update itself weekly (Sunday 04:00); the others stay on their pinned versions"; else upd="no service is set to update itself (UPDATE_UNITS)"; fi
-  systemctl --user enable --now podman-auto-update.timer && echo "  $upd" || echo "  NOTE: could not switch on the weekly update timer: systemctl --user enable --now podman-auto-update.timer"
+  # the weekly timer is switched on only when something is set to update itself: nobody asked for it otherwise
+  if [ -n "$UPDATE_UNITS" ]; then systemctl --user enable --now podman-auto-update.timer && echo "  $upd" || echo "  NOTE: could not switch on the weekly update timer: systemctl --user enable --now podman-auto-update.timer"
+  else echo "  $upd"; fi
   echo "  started. Waiting for them to become healthy (up to 5 minutes)..."
   set -- $(hs_services_expected quadlet); want_healthy="$2"
   for _ in $(seq 1 30); do [ "$(podman ps --format '{{.Status}}' | grep -c '(healthy)')" -ge "$want_healthy" ] && break; sleep 10; done

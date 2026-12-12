@@ -33,8 +33,9 @@ if [ "$state" = Running ]; then say "  this computer is already signed in"
 else
   say "  Open the link below (or scan the QR code) ON YOUR PHONE, sign in to your Tailscale account and approve this computer."
   say "  Nothing is typed or stored here. Exit nodes, subnet routing and Funnel (public sharing) stay OFF."
-  # --operator lets this user run tailscale commands later without sudo; --qr draws the sign-in link as a QR code
-  sudo tailscale up --operator="$(id -un)" --qr
+  # --qr draws the sign-in link as a QR code. Nothing else is asked of Tailscale: in particular no --operator (it would let your user run tailscale
+  # commands without sudo, which nobody asked for; reading its status needs no rights)
+  sudo tailscale up --qr
 fi
 say "3/3 Checking"
 ok=0; for _ in $(seq 1 60); do

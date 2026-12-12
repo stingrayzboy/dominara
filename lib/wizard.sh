@@ -139,23 +139,41 @@ wiz_prereq_run() {
   [ "$WIZ_GROUPS" = 0 ] || sudo usermod -aG render,video "$(id -un)" || tui_warn "I could not add you to the graphics groups: video will use the processor until you do."
   return 0
 }
+# wiz_ask_updates IDS: Jellyfin updating itself is a behaviour nobody asked for, so it is a question (at a keyboard) and the answer is the safe one, no, otherwise.
+# The answer is written to the wizard's own layer as UPDATE_UNITS (empty = nothing updates itself) and said on the review screen.
+WIZ_UPDATE_NOTE=""
+wiz_ask_updates() {
+  WIZ_UPDATE_NOTE=""
+  case " $1 " in *" media "*) ;; *) return 0 ;; esac
+  if [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ] && [ -t 1 ]; then
+    echo
+    if tui_yesno "Should Jellyfin update itself, every Sunday at 04:00? (An update can change how it behaves, so the usual answer is no: you update it when you choose.)" n; then
+      WIZ_UPDATE_NOTE="Jellyfin will update itself every Sunday at 04:00 (you chose this)."; return 0
+    fi
+  fi
+  WIZ_UPDATE_NOTE="Jellyfin will only update when you tell it to."
+  case " $WIZ_SETTINGS " in *" UPDATE_UNITS= "*) ;; *) WIZ_SETTINGS="$WIZ_SETTINGS UPDATE_UNITS=" ;; esac
+}
 # wiz_review IDS: the plan in plain words; returns 0 if the person says go
 wiz_review() {
-  local ids="$1" id ram=0 addr k p lines=()
+  local ids="$1" id ram=0 addr k p lines=() shown="" kv
   addr="$(wiz_addr)"
+  wiz_ask_updates "$ids"
   for id in $ids; do
     hs_mod_read "$id" >/dev/null; ram=$((ram + MOD_RAM_MB))
     lines+=("$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE")
     if [ "$MOD_KIND" = system ] && [ -n "$MOD_SYS_PACKAGES" ]; then
       local newp="" pk2; for pk2 in $MOD_SYS_PACKAGES; do _hs_pkg_installed "$pk2" || newp="$newp $pk2"; done
-      [ -z "$newp" ] || lines+=("      adds the package${newp:+s}:${newp} (and what they need)")
+      if [ -n "$newp" ]; then set -- $newp; if [ "$#" = 1 ]; then lines+=("      adds the package:${newp} (and what it needs)"); else lines+=("      adds the packages:${newp} (and what they need)"); fi; fi
     fi
     for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && lines+=("      will be at http://$addr:$p"); done
   done
   wiz_prereq "$ids"
   local pre=(); while IFS= read -r a; do [ -z "$a" ] || pre+=("$a"); done < <(wiz_prereq_lines)
-  tui_box "This is what I will do" "${lines[@]}" "" "About $ram MB of memory in all. Nothing is installed until you say yes." ${pre[@]+"" "First, with your administrator password:" "${pre[@]}"}
-  [ -z "$WIZ_SETTINGS$WIZ_DROP" ] || tui_say "Because of this computer I will also set:  ${WIZ_SETTINGS:-nothing}${WIZ_DROP:+   and leave out: $WIZ_DROP}"
+  tui_box "This is what I will do" "${lines[@]}" "" "About $ram MB of memory in all. Nothing is installed until you say yes." ${WIZ_UPDATE_NOTE:+"$WIZ_UPDATE_NOTE"} ${pre[@]+"" "First, with your administrator password:" "${pre[@]}"}
+  # (the update choice has its own line in the box above, so it is not repeated here)
+  for kv in $WIZ_SETTINGS; do case "$kv" in UPDATE_UNITS=*) ;; *) shown="$shown $kv" ;; esac; done
+  [ -z "$shown$WIZ_DROP" ] || tui_say "Because of this computer I will also set: ${shown:- nothing}${WIZ_DROP:+   and leave out: $WIZ_DROP}"
   [ "$WIZ_DRY" = 0 ] || { tui_say "(dry run: nothing will be changed)"; return 1; }
   [ "$WIZ_YES" = 1 ] && return 0
   tui_yesno "Go ahead and install?" n

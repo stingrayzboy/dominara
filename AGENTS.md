@@ -13,6 +13,8 @@ Server. The repo is the source of truth for the containers. The person's data is
 
 ## Ground rules
 
+0. **Do only what the person chose.** The modules a person selects are the whole of what dominara may do: it installs, enables, starts, changes or leaves running nothing that a selected module does not need, and it never makes a change to the machine (a package, a service, a timer, an account, a permission, a setting) that the person has not asked for. A behaviour that is only a convenience (a QR-code tool, Jellyfin updating itself every week, diagnostic tools) is **offered**, with the safe answer as the default, and never done silently. What will be added is shown on the review screen before the person says yes.
+
 1. **Read first, then change.** Start every task with read-only commands. Say what you intend to do,
    and wait for a yes before anything that changes the system.
 2. **Know which machine you are on.** The user's laptop and the server are different machines. Run

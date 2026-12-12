@@ -366,6 +366,7 @@ Full design and, per phase, what was actually built: **`docs/WIZARD_PLAN.md`** (
 | 33 | Anything that may be unknown is shown as unknown ("I cannot check this one"), never guessed | A wrong tick or a guessed hardware fact is worse than an honest gap | W4, W6 |
 | 34 | The installer installs the latest release published on the Releases page (nothing else has to be uploaded), verifies it against `SHA256SUMS` when the release has one and always prints the checksum, never touches a folder it did not make, and publishing a release is a person's act | Trust is the product; the tooling must not publish for itself, and the owner wants a release made in the GitHub UI to be picked up automatically | W7, owner |
 | 35 | Remote access is explained on its own screen, defaults to no, signs in with the phone, and never stores a key | It changes who can reach the server | owner, W2 |
+| 37 | **The selected modules are the whole of what dominara does**: nothing is installed, enabled, started or changed that a selected module does not need; conveniences are offered with the safe answer as the default, and everything that will be added is shown before the person says yes | The owner's rule, 13 Dec 2026: "we have to respect modules selected by the user and not do something which the user has not asked" | owner |
 | 36 | The README leads with the wizard and the management commands and asks for stars and contributions | The owner's direction, 12 Dec 2026 | owner |
 
 ---
@@ -447,8 +448,9 @@ Whether to publish a rename migration for the folder, unit and settings names th
 8. **Be honest about what is tested.** Say plainly what was not.
 9. **Data is kept by default;** deleting needs the typed name; the backup drive, repository and password are never touched.
 10. **Commits:** a short imperative subject, a body that explains why, the human as the only author, no AI trailer or label. Do not bypass hooks.
-11. **The wiki is live:** do not publish to it without being told.
-12. **Do not work around a denied permission;** adjust instead.
+11. **Do only what the person chose** (decision 37): nothing beyond what the selected modules need, and no convenience done silently.
+12. **The wiki is live:** do not publish to it without being told.
+13. **Do not work around a denied permission;** adjust instead.
 
 ---
 

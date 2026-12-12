@@ -144,6 +144,22 @@ test_the_review_screen_lists_the_packages_a_system_module_will_add_and_the_basic
   world; MACHINE=nvidia-box D add nas --plain --dry-run; assert_rc 0; assert_out "adds the package: samba (and what they need)"; assert_not_out "smbclient"; assert_not_out "smartmontools"; assert_not_out "qrencode"
   world; MACHINE=nvidia-box D add media --plain --yes; assert_out "Install the basics the containers need: podman curl"; assert_not_out "qrencode"
 }
+# Jellyfin updating itself is something nobody asked for: it is a question, and the answer without a keyboard is no
+test_jellyfin_does_not_update_itself_unless_you_say_so() {
+  world; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_out "Jellyfin will only update when you tell it to."; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'UPDATE_UNITS=""'
+  run env HOME="$HOME" bash "$FAKE/scripts/config.sh" get UPDATE_UNITS; assert_eq "" "$O" "nothing is set to update itself"
+}
+test_at_a_keyboard_you_are_asked_and_yes_turns_the_weekly_update_on_and_no_leaves_it_off() {
+  world; local E1="env HS_NO_SHELL_RESTART=1 HS_NO_QR_OFFER=1 HS_WIZARD_PASS=--no-start HS_PROBE_ROOT=$FX/nvidia-box/root HS_PROBE_FIXTURE=$FX/nvidia-box LC_ALL=C.UTF-8 TERM=xterm-256color"
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
+  assert_rc 0; assert_out "Should Jellyfin update itself, every Sunday at 04:00?"; assert_out "Jellyfin will only update when you tell it to."; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'UPDATE_UNITS=""'
+  rm -rf "$HOME/.config/homeserver" "$HOME/.config/containers"; world
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>y' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
+  assert_rc 0; assert_out "Jellyfin will update itself every Sunday at 04:00 (you chose this)."; if grep -q 'UPDATE_UNITS' "$HOME/.config/homeserver/wizard/services.conf" 2>/dev/null; then _fail "yes should leave the default alone"; fi
+}
+test_modules_without_jellyfin_are_not_asked_about_updates() {
+  world; MACHINE=nvidia-box D add nas --plain --yes; assert_not_out "update itself"; assert_not_out "only update when you tell it to"
+}
 test_a_container_module_is_installed_through_bootstrap_with_the_options_the_caller_gave() {
   world; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'SERVICES_ENABLED="jellyfin"'; assert_out "Your turn"
 }

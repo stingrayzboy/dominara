@@ -167,6 +167,8 @@ The last section is the one reviewers value most. "I did not check X" is a gift:
 
 These exist because getting them wrong would hurt someone's data or privacy. They are not bureaucracy.
 
+0. **Do only what the person chose.** The modules a person selects are the whole of what dominara may do: it installs, enables, starts, changes or leaves running nothing that a selected module does not need, and it never makes a change to the machine (a package, a service, a timer, an account, a permission, a setting) that the person has not asked for. A behaviour that is only a convenience (a QR-code tool, Jellyfin updating itself every week, diagnostic tools) is **offered**, with the safe answer as the default, and never done silently. What will be added is shown on the review screen before the person says yes. Before adding a package to an installer, ask: "does the module the person ticked need this to do its job?" If not, it does not go in; a static test fails when an installer installs a package its manifest does not list.
+
 1. **Tests run on a Linux machine you can throw away, never on your own computer.**
 2. **No secret is ever printed, logged, committed or put on a command line.** Passwords go in files with mode 600, through standard input or the environment. A test must check this for anything that handles one.
 3. **Removal keeps data by default.** Deleting needs a typed name. Nothing is removed that a manifest or receipt does not name, and a link or a mounted drive is never followed.
