@@ -390,5 +390,11 @@ for conf in glob.glob("modules/*/module.conf"):
 print("\n".join(bad) if bad else "OK")
 PY
   run python3 -I "$SB/pk.py"; assert_out "OK"
+test_the_project_has_a_licence_a_notice_and_says_so_in_the_readme() {
+  # without a licence the code is, in law, "all rights reserved": nobody may use or share it
+  assert_file_has LICENSE "Apache License"; assert_file_has LICENSE "Version 2.0, January 2004"; assert_file_has LICENSE "END OF TERMS AND CONDITIONS"
+  assert_eq "11358" "$(wc -c < LICENSE | tr -d ' ')" "the licence text is the official one, unaltered"
+  assert_file_has NOTICE "Copyright 2026 Faraz Noor and the Dominara contributors"; assert_file_has NOTICE "Apache License, Version 2.0"
+  assert_file_has README.md "Apache License 2.0"; assert_file_has README.md "](LICENSE)"; assert_file_has CONTRIBUTING.md "Apache License 2.0"
 }
 run_tests "$@"

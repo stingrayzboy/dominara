@@ -177,6 +177,10 @@ These exist because getting them wrong would hurt someone's data or privacy. The
 6. **Images come from `quay.io`, then the project's own `ghcr.io`, and `docker.io` only when nothing else publishes them,** and only when it is the same image (the same `linux/amd64` digest).
 7. **Commits:** a short imperative subject, a body that explains *why*, and you as the author. Do not bypass the hooks.
 
+## Licence of your contribution
+
+Dominara is under the [Apache License 2.0](LICENSE). When you open a pull request, you offer your contribution under that same licence (section 5 of the licence says so; no extra form to sign), and you keep the copyright in what you wrote. Only submit work that is yours to share: do not copy in code from a project whose licence does not allow it, and say where anything adapted came from.
+
 ## Stuck?
 
 - **"I do not know where to put this."** Open an issue and describe what you want. A maintainer will point you at the right folder.

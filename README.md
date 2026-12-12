@@ -13,6 +13,7 @@
   <img alt="Grafana" src="https://img.shields.io/badge/Grafana-dashboards-F46800?logo=grafana&logoColor=white&style=for-the-badge">
   <img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-metrics-E6522C?logo=prometheus&logoColor=white&style=for-the-badge">
   <img alt="Cockpit" src="https://img.shields.io/badge/Cockpit-web%20console-0066CC?logo=cockpit&logoColor=white&style=for-the-badge">
+  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache%202.0-D22128?logo=apache&logoColor=white&style=for-the-badge">
   <img alt="Kodi" src="https://img.shields.io/badge/Kodi-TV%20box%20and%20travel%20mode-17B2E7?logo=kodi&logoColor=white&style=for-the-badge">
 </p>
 
@@ -251,6 +252,10 @@ This is a **community-run, open-source** project, and it is only as good as the 
 - **Remote access:** the install, including the sign-in with a real phone and account, has been run end to end on a real (virtual) machine. **Signing out again** (`dominara remove remote`) against a real account, and deleting the machine from the admin page, has not yet been verified: treat sign-out as unproven until someone has done it.
 - The Kodi TV box is verified at 1080p H.264; 4K, HEVC, HDR, a real USB remote and HDMI-CEC are not.
 - It is a hobby project written down as I learned it, **with no warranty.** Back up before you trust it with anything you care about.
+
+## 📄 Licence
+
+Dominara is free and open-source software under the **[Apache License 2.0](LICENSE)**: you may use it, change it and share it, for any purpose, as long as you keep the copyright and licence notice ([`NOTICE`](NOTICE)). It comes with **no warranty**. Dominara installs other open-source programs (Jellyfin, Immich, Nextcloud, Grafana and the rest); each is its own project under its own licence, which applies to that software on your computer.
 
 ## 📚 More
 
