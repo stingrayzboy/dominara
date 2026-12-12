@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="docs/banner.svg" alt="Dominara. Your domain. Your rules. Self-hosted, self-governed, self-reliant." width="100%">
+</p>
+
+<p align="center">
   <img alt="Ubuntu" src="https://img.shields.io/badge/Ubuntu-Server%20LTS-E95420?logo=ubuntu&logoColor=white&style=for-the-badge">
   <img alt="Podman" src="https://img.shields.io/badge/Podman-rootless-892CA0?logo=podman&logoColor=white&style=for-the-badge">
   <img alt="Tailscale" src="https://img.shields.io/badge/Tailscale-remote%20access-242424?logo=tailscale&logoColor=white&style=for-the-badge">
@@ -12,10 +16,6 @@
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache%202.0-D22128?logo=apache&logoColor=white&style=for-the-badge">
   <img alt="Kodi" src="https://img.shields.io/badge/Kodi-TV%20box%20and%20travel%20mode-17B2E7?logo=kodi&logoColor=white&style=for-the-badge">
 </p>
-
-<h1 align="center">DOMINARA</h1>
-<p align="center"><b>Your domain. Your rules.</b></p>
-<p align="center"><sub>SELF-HOSTED &nbsp;·&nbsp; SELF-GOVERNED &nbsp;·&nbsp; SELF-RELIANT</sub></p>
 
 > ⭐ **If this saves you an afternoon, please [star the repo](https://github.com/stingrayzboy/dominara)**: it is how other people find it. 🤝 **It is community-run and open source only, and it gets better when more people try it.** Hardware we have not tried, a bug, a clearer sentence, a new module: see [**Contributing**](#-help-make-it-better) below.
 

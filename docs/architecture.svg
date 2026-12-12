@@ -1,24 +1,86 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="How your devices reach the home server and what runs on it">
-<defs><marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker>
-<linearGradient id="srv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient></defs>
-<rect width="1280" height="640" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
-<g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-<text x="60" y="64" font-size="20" font-weight="700" fill="#0f172a">Your devices</text>
-<rect x="60" y="100" width="230" height="76" rx="14" fill="#f8fafc" stroke="#cbd5e1"/><text x="84" y="134" font-size="20" font-weight="700" fill="#0f172a">Phone</text><text x="84" y="158" font-size="15" fill="#475569">Immich app, Jellyfin</text>
-<rect x="60" y="196" width="230" height="76" rx="14" fill="#f8fafc" stroke="#cbd5e1"/><text x="84" y="230" font-size="20" font-weight="700" fill="#0f172a">Laptop</text><text x="84" y="254" font-size="15" fill="#475569">browser, file shares</text>
-<rect x="60" y="292" width="230" height="76" rx="14" fill="#f8fafc" stroke="#cbd5e1"/><text x="84" y="326" font-size="20" font-weight="700" fill="#0f172a">TV</text><text x="84" y="350" font-size="15" fill="#475569">Jellyfin app, or HDMI</text>
-<path d="M296 196H452" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#ar)"/>
-<text x="300" y="176" font-size="14" fill="#334155">home Wi-Fi,</text><text x="300" y="224" font-size="14" fill="#334155">or Tailscale away</text>
-<rect x="452" y="64" width="772" height="436" rx="18" fill="url(#srv)" stroke="#94a3b8" stroke-width="2"/>
-<text x="478" y="102" font-size="20" font-weight="700" fill="#0f172a">Dominara server</text><text x="618" y="102" font-size="15" fill="#475569">HP EliteDesk 800 G4 Mini · Ubuntu Server · rootless Podman</text>
-<rect x="478" y="130" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="478" y="130" width="8" height="92" rx="4" fill="#7c3aed"/><text x="504" y="170" font-size="20" font-weight="700" fill="#0f172a">Jellyfin</text><text x="504" y="196" font-size="15" fill="#475569">movies, TV, music</text>
-<rect x="726" y="130" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="726" y="130" width="8" height="92" rx="4" fill="#2563eb"/><text x="752" y="170" font-size="20" font-weight="700" fill="#0f172a">Immich</text><text x="752" y="196" font-size="15" fill="#475569">phone photo backup</text>
-<rect x="974" y="130" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="974" y="130" width="8" height="92" rx="4" fill="#0e7490"/><text x="1000" y="170" font-size="20" font-weight="700" fill="#0f172a">Nextcloud</text><text x="1000" y="196" font-size="15" fill="#475569">file sync and sharing</text>
-<rect x="478" y="240" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="478" y="240" width="8" height="92" rx="4" fill="#b45309"/><text x="504" y="280" font-size="20" font-weight="700" fill="#0f172a">Samba</text><text x="504" y="306" font-size="15" fill="#475569">network shares</text>
-<rect x="726" y="240" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="726" y="240" width="8" height="92" rx="4" fill="#dc2626"/><text x="752" y="280" font-size="20" font-weight="700" fill="#0f172a">Prometheus</text><text x="752" y="306" font-size="15" fill="#475569">metrics and SMART</text>
-<rect x="974" y="240" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="974" y="240" width="8" height="92" rx="4" fill="#ea580c"/><text x="1000" y="280" font-size="20" font-weight="700" fill="#0f172a">Grafana</text><text x="1000" y="306" font-size="15" fill="#475569">dashboards</text>
-<rect x="478" y="350" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="478" y="350" width="8" height="92" rx="4" fill="#0f766e"/><text x="504" y="390" font-size="20" font-weight="700" fill="#0f172a">Cockpit</text><text x="504" y="416" font-size="15" fill="#475569">web console, port 9091</text><rect x="726" y="350" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="726" y="350" width="8" height="92" rx="4" fill="#17b2e7"/><text x="752" y="390" font-size="20" font-weight="700" fill="#0f172a">Kodi TV box</text><text x="752" y="416" font-size="15" fill="#475569">TV on HDMI, no network needed</text><rect x="974" y="350" width="230" height="92" rx="14" fill="#ffffff" stroke="#cbd5e1"/><rect x="974" y="350" width="8" height="92" rx="4" fill="#475569"/><text x="1000" y="390" font-size="20" font-weight="700" fill="#0f172a">Tailscale</text><text x="1000" y="416" font-size="15" fill="#475569">remote access, no open ports</text>
-<path d="M478 456H1198" stroke="#cbd5e1" stroke-dasharray="4 6"/><text x="478" y="478" font-size="13" fill="#64748b">Immich and Nextcloud each add their own Postgres and Valkey; Immich adds a machine-learning container.</text>
-<path d="M838 500V538" stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#ar)"/>
-<rect x="452" y="544" width="772" height="64" rx="14" fill="#fffbeb" stroke="#f59e0b" stroke-width="2"/><text x="478" y="572" font-size="18" font-weight="700" fill="#92400e">One 480 GB SSD holds everything</text><text x="478" y="594" font-size="15" fill="#92400e">Photos, files, databases and system. There is no backup yet, so add one before you trust it.</text>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="740" viewBox="0 0 1280 740" role="img" aria-label="How Dominara fits together: your phone, laptop and TV reach the Dominara server over home Wi-Fi or Tailscale. The server runs the modules you chose, keeps your data on one machine, and can back up to a USB drive.">
+  <title>How Dominara fits together</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b1a"/><stop offset="0.6" stop-color="#0d1530"/><stop offset="1" stop-color="#0b2433"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#ffffff" fill-opacity="0.06"/></pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2dd4bf"/></marker>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#22c55e"/></marker>
+  </defs>
+  <style>
+    .t{font-family:'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif}
+    .h{font-weight:800;fill:#fff}.d{fill:#94a3b8}.card{fill:#111b3a;stroke:#27335c}
+    .name{font-size:17px;font-weight:700;fill:#f1f5f9}.desc{font-size:13px;fill:#94a3b8}.tag{font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;fill:#64748b}
+  </style>
+
+  <rect width="1280" height="740" fill="url(#bg)"/><rect width="1280" height="740" fill="url(#dots)"/>
+
+  <!-- title -->
+  <g class="t">
+    <text x="40" y="58" class="h" font-size="30">How Dominara fits together</text>
+    <text x="40" y="88" class="d" font-size="18">You choose the tiles. Dominara installs only those, and nothing you did not ask for.</text>
+  </g>
+
+  <!-- your devices -->
+  <g class="t">
+    <text x="40" y="144" font-size="13" font-weight="700" letter-spacing="3" fill="#2dd4bf">YOUR DEVICES</text>
+    <g transform="translate(40 160)"><rect class="card" width="260" height="104" rx="14"/>
+      <rect x="22" y="22" width="34" height="60" rx="7" fill="none" stroke="#e2e8f0" stroke-width="3"/><circle cx="39" cy="73" r="2.6" fill="#e2e8f0"/>
+      <text x="76" y="46" class="name">Phone</text><text x="76" y="68" class="desc">Immich, Jellyfin, Nextcloud</text></g>
+    <g transform="translate(40 284)"><rect class="card" width="260" height="104" rx="14"/>
+      <rect x="18" y="26" width="46" height="31" rx="4" fill="none" stroke="#e2e8f0" stroke-width="3"/><path d="M10,66 H72" stroke="#e2e8f0" stroke-width="3" stroke-linecap="round"/>
+      <text x="86" y="46" class="name">Laptop</text><text x="86" y="68" class="desc">browser, shared folders</text></g>
+    <g transform="translate(40 408)"><rect class="card" width="260" height="104" rx="14"/>
+      <rect x="16" y="22" width="52" height="36" rx="4" fill="none" stroke="#e2e8f0" stroke-width="3"/><path d="M34,68 H50" stroke="#e2e8f0" stroke-width="3" stroke-linecap="round"/>
+      <text x="86" y="46" class="name">TV</text><text x="86" y="68" class="desc">Jellyfin app, or Kodi on HDMI</text></g>
+  </g>
+
+  <!-- the way in -->
+  <g fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)">
+    <path d="M304,212 H410"/><path d="M304,336 H410"/><path d="M304,460 H410"/>
+  </g>
+  <g class="t" text-anchor="middle">
+    <text x="170" y="552" font-size="14" font-weight="700" fill="#e2e8f0">over your home Wi-Fi</text>
+    <text x="170" y="574" font-size="13" class="d">or Tailscale, away from home</text>
+    <text x="170" y="595" font-size="13" class="d">no ports opened on your router</text>
+  </g>
+
+  <!-- the server -->
+  <g class="t">
+    <rect x="420" y="120" width="662" height="540" rx="22" fill="#0b1226" fill-opacity="0.9" stroke="url(#mark)" stroke-width="3"/>
+    <text x="452" y="164" class="h" font-size="26">Dominara server</text>
+    <text x="452" y="190" class="d" font-size="15">any small PC · Ubuntu Server · rootless Podman</text>
+
+    <g transform="translate(452 216)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#00a4dc"/><text x="20" y="34" class="name">Jellyfin</text><text x="20" y="56" class="desc">movies, TV, music</text><text x="20" y="74" class="tag">media</text></g>
+    <g transform="translate(658 216)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#6d7bff"/><text x="20" y="34" class="name">Immich</text><text x="20" y="56" class="desc">phone photo backup</text><text x="20" y="74" class="tag">photos</text></g>
+    <g transform="translate(864 216)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#0e9fe6"/><text x="20" y="34" class="name">Nextcloud</text><text x="20" y="56" class="desc">files, calendar, sync</text><text x="20" y="74" class="tag">files</text></g>
+
+    <g transform="translate(452 316)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#f59e0b"/><text x="20" y="34" class="name">Samba</text><text x="20" y="56" class="desc">folders on your network</text><text x="20" y="74" class="tag">nas</text></g>
+    <g transform="translate(658 316)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#f0592a"/><text x="20" y="34" class="name">Monitoring</text><text x="20" y="56" class="desc">Grafana · Prometheus</text><text x="20" y="74" class="tag">monitoring</text></g>
+    <g transform="translate(864 316)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#3b82f6"/><text x="20" y="34" class="name">Cockpit</text><text x="20" y="56" class="desc">web console, port 9091</text><text x="20" y="74" class="tag">console</text></g>
+
+    <g transform="translate(452 416)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#17b2e7"/><text x="20" y="34" class="name">Kodi</text><text x="20" y="56" class="desc">TV box, on HDMI</text><text x="20" y="74" class="tag">settop</text></g>
+    <g transform="translate(658 416)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#a78bfa"/><text x="20" y="34" class="name">Tailscale</text><text x="20" y="56" class="desc">remote, nothing exposed</text><text x="20" y="74" class="tag">remote</text></g>
+    <g transform="translate(864 416)"><rect class="card" width="190" height="84" rx="12"/><rect width="6" height="84" rx="3" fill="#22c55e"/><text x="20" y="34" class="name">Backups</text><text x="20" y="56" class="desc">encrypted, restore-tested</text><text x="20" y="74" class="tag">backup</text></g>
+
+    <!-- your data -->
+    <g transform="translate(452 526)"><rect width="602" height="92" rx="14" fill="#2dd4bf" fill-opacity="0.08" stroke="#2dd4bf" stroke-opacity="0.55" stroke-dasharray="6 5"/>
+      <ellipse cx="46" cy="30" rx="20" ry="8" fill="none" stroke="#2dd4bf" stroke-width="2.5"/><path d="M26,30 V58 C26,63 35,67 46,67 C57,67 66,63 66,58 V30" fill="none" stroke="#2dd4bf" stroke-width="2.5"/><path d="M26,44 C26,49 35,53 46,53 C57,53 66,49 66,44" fill="none" stroke="#2dd4bf" stroke-width="2"/>
+      <text x="86" y="40" class="name">Your data stays on this machine</text>
+      <text x="86" y="62" class="desc">photos, files and settings live in plain folders you can read.</text>
+      <text x="86" y="80" class="desc">Removing a module keeps them unless you say otherwise.</text></g>
+  </g>
+
+  <!-- the optional backup drive -->
+  <g class="t">
+    <g transform="translate(1112 372)"><rect width="140" height="112" rx="14" class="card"/>
+      <rect x="40" y="18" width="60" height="38" rx="6" fill="none" stroke="#22c55e" stroke-width="3"/><rect x="52" y="8" width="36" height="12" rx="3" fill="none" stroke="#22c55e" stroke-width="2.5"/><circle cx="70" cy="37" r="4" fill="#22c55e"/>
+      <text x="70" y="82" text-anchor="middle" class="name" font-size="15">USB drive</text><text x="70" y="100" text-anchor="middle" class="desc" font-size="12">optional backup</text></g>
+    <path d="M1086,428 H1106" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" fill="none" stroke-dasharray="1 6" marker-end="url(#arrow2)"/>
+  </g>
+
+  <!-- footnote -->
+  <g class="t"><text x="40" y="706" class="d" font-size="14">Every tile is a module you can add or remove on its own. Immich and Nextcloud each bring their own database and cache; Immich can also run an optional machine-learning service.</text></g>
+</svg>
