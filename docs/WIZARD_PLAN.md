@@ -477,6 +477,13 @@ The owner ran the wizard on a virtual machine with **every module** (the TV box,
 - Ubuntu said a restart was pending (a new kernel) and the wizard never mentioned it: the end screen now does.
 - The QR code needed `qrencode`, which was not installed: it is now part of the basics.
 
+## 10l. A second real run: add and remove
+
+The owner's next log (adding the TV box, then removing it with its data) showed the removal ending with `LEFT: the account kodi` and no reason. Two weaknesses of the engine let that happen, both fixed:
+
+- A step that failed had its error thrown away, so the person could not tell why. The engine now keeps each failed step's own message, and every `LEFT:` line says **why** and gives **the command to do it by hand** (for example `sudo pkill -KILL -u kodi; sudo userdel -r kodi`). Harmless failures (such as signing out when not signed in) still print nothing: only a leftover is reported.
+- An account cannot be deleted while it still runs something (a screen server or a session). The engine now stops everything the account is running before deleting it (only for accounts the project made).
+
 ## 11. How it is tested (VM only, as agreed)
 
 - **Pseudo-terminal tests** (`tests/pty_run.py`, already in the repo) drive the wizard with scripted keystrokes and assert on the screens with the colour codes stripped.

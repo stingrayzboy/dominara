@@ -66,6 +66,7 @@ lc_sys_world() {
   : > "$SB/sysunits"
   stub loginctl 'echo "loginctl $*" >> "$SB/cmds.log"; case "$*" in *show-user*) if [ -f "$SB/linger" ]; then echo yes; else echo no; fi ;; esac; exit 0'
   stub usermod 'echo "usermod $*" >> "$SB/cmds.log"'
+  stub pkill 'echo "pkill $*" >> "$SB/cmds.log"; exit 0'
   # tailscale keeps its state in $SB/ts-state (Running, NeedsLogin, Stopped); every call is logged
   : > "$SB/ts-state"
   stub tailscale 'echo "tailscale $*" >> "$SB/cmds.log"; st="$(cat "$SB/ts-state")"
