@@ -72,6 +72,21 @@ test_the_tv_box_keeps_its_account_and_removes_it_with_the_data() {
   lc_sys_world; lc_install jellyfin; sys_install settop; sys_pre settop ""; adopt_as installer
   RM settop --delete-data --confirm-delete settop; assert_contains "$(cmds)" "userdel -r kodi"
 }
+test_an_account_that_cannot_be_deleted_is_reported_with_the_reason_and_the_command_for_doing_it_by_hand() {
+  # found on a real machine: "LEFT: the account kodi" with no reason, and what the account was still running had not been stopped
+  lc_sys_world; lc_install jellyfin; sys_install settop; sys_pre settop ""; adopt_as installer
+  stub userdel 'echo "userdel $*" >> "$SB/cmds.log"; echo "userdel: user kodi is currently used by process 4242" >&2; exit 8'
+  RM settop --delete-data --confirm-delete settop; assert_rc 1
+  assert_out "LEFT: the account kodi (userdel: user kodi is currently used by process 4242)"; assert_out "By hand:  sudo pkill -KILL -u kodi; sudo userdel -r kodi"; assert_out "stop everything the account kodi is still running"
+  local a b; a="$(grep -n 'pkill -KILL -u kodi' "$SB/cmds.log" | head -1 | cut -d: -f1)"; b="$(grep -n 'userdel -r kodi' "$SB/cmds.log" | head -1 | cut -d: -f1)"; [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] || _fail "what the account runs is not stopped before it is deleted (pkill line $a, userdel line $b)"
+}
+test_a_removal_that_works_prints_no_reasons_and_no_by_hand_lines() {
+  lc_sys_world; lc_install jellyfin; sys_install settop; sys_pre settop ""; adopt_as installer; RM settop --delete-data --confirm-delete settop; assert_rc 0; assert_not_out "By hand:"; assert_not_out "LEFT:"
+}
+test_every_leftover_says_how_to_remove_it_by_hand() {
+  lc_sys_world; sys_install console; sys_pre console ""; adopt_as installer; stub apt-get 'echo "apt-get $*" >> "$SB/cmds.log"; echo "E: dpkg was interrupted" >&2; exit 100'
+  RM console; assert_rc 1; assert_out "LEFT: the package cockpit is still installed (E: dpkg was interrupted)"; assert_out "By hand:  sudo apt-get purge cockpit"
+}
 test_the_media_module_cannot_go_while_the_tv_box_needs_it() {
   lc_sys_world; lc_all; sys_install settop; adopt_as installer
   RM media; assert_rc 1; assert_err "settop needs it"
