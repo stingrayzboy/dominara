@@ -74,7 +74,9 @@ test_the_latest_release_is_whatever_github_says_so_a_newer_one_is_found_without_
 }
 test_a_checksum_you_give_is_checked_for_a_release_with_no_files_too() {
   NOFILES v9.9 --no-wizard --sha256 0000000000000000000000000000000000000000000000000000000000000000; assert_rc 1; assert_err "does not match the checksum you gave"; [ ! -e "$SB/dest" ] || _fail "unpacked"
-  local h; h="$(sha256sum "$SB/arch-v9.9.tar.gz" | awk '{print $1}')"; NOFILES v9.9 --no-wizard --sha256 "$h"; assert_rc 0; assert_out "Checksum verified against the checksum you gave: $h"
+  # the same archive again (building it a second time would embed a new time stamp and so give another checksum)
+  local h; h="$(sha256sum "$SB/arch-v9.9.tar.gz" | awk '{print $1}')"
+  run env HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/empty" HS_ARCHIVE_URL="file://$SB/arch-v9.9.tar.gz" HS_DEST="$SB/dest" HS_BIN_DIR="$SB/bin" bash "$REPO/install.sh" --no-wizard --sha256 "$h"; assert_rc 0; assert_out "Checksum verified against the checksum you gave: $h"
 }
 test_a_named_release_is_used_instead_of_the_latest() {
   api v9.9; archive v1.5; run env HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/empty" HS_ARCHIVE_URL="file://$SB/arch-v1.5.tar.gz" HS_DEST="$SB/dest" HS_BIN_DIR="$SB/bin" bash "$REPO/install.sh" --no-wizard --version v1.5
