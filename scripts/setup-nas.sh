@@ -8,7 +8,10 @@ here="$(cd "$(dirname "$0")" && pwd)"; root="$here/.."
 [ "$(id -u)" != 0 ] || { echo "Run as your normal user, not root (it uses sudo where needed)." >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
 say "1/3 Packages: samba, smbclient, smartmontools"
-sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient smartmontools
+# the package manager's own output goes to a file and is shown only if it fails (needrestart's screens are suspended for this one command)
+apt_log="$(mktemp)"
+sudo NEEDRESTART_SUSPEND=1 NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient smartmontools >"$apt_log" 2>&1 || { tail -25 "$apt_log"; rm -f "$apt_log"; echo "The packages could not be installed (see above). Nothing else was changed." >&2; exit 1; }
+rm -f "$apt_log"
 say "2/3 Your folders as shares"
 if sudo grep -q '^\[Movies\]' /etc/samba/smb.conf 2>/dev/null; then say "  /etc/samba/smb.conf already shares them: left alone"
 else

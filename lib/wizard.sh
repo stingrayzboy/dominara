@@ -44,7 +44,7 @@ wiz_status() {
       for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && printf '      %shttp://%s:%s%s\n' "$(tui_c accent)" "$addr" "$p" "$(tui_c reset)"; done ;; esac
   done
   echo
-  tui_say "Add something:   $HS_BRAND_COMMAND add        Take something off:   $HS_BRAND_COMMAND remove        Fix what is broken:   $HS_BRAND_COMMAND repair"
+  tui_say "Add something:   $(hs_brand_cmd) add        Take something off:   $(hs_brand_cmd) remove        Fix what is broken:   $(hs_brand_cmd) repair"
 }
 
 # wiz_hardware: look at this computer and say what it means (the probe's decisions). Sets WIZ_REFUSED, WIZ_SETTINGS, WIZ_DROP.
@@ -128,7 +128,12 @@ wiz_prereq_run() {
   if [ -n "$WIZ_PKGS" ]; then
     tui_say "Installing the basics: $WIZ_PKGS"
     # shellcheck disable=SC2086
-    sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $WIZ_PKGS >/dev/null || { tui_err "I could not install $WIZ_PKGS. Nothing else was started."; return 1; }
+    local log; log="$(mktemp)"
+    # needrestart (its "Scanning processes..." screens) is suspended for this one command; the output goes to a file and is shown only if it fails
+    if ! sudo NEEDRESTART_SUSPEND=1 NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $WIZ_PKGS >"$log" 2>&1; then
+      tail -20 "$log"; rm -f "$log"; tui_err "I could not install $WIZ_PKGS. Nothing else was started."; return 1
+    fi
+    rm -f "$log"
   fi
   [ "$WIZ_LINGER" = 0 ] || sudo loginctl enable-linger "$(id -un)" || { tui_err "I could not turn on lingering, so your services would not start at boot. Nothing else was started."; return 1; }
   [ "$WIZ_GROUPS" = 0 ] || sudo usermod -aG render,video "$(id -un)" || tui_warn "I could not add you to the graphics groups: video will use the processor until you do."
@@ -152,18 +157,40 @@ wiz_review() {
   tui_yesno "Go ahead and install?" n
 }
 
+# wiz_storage_gate: the storage check (read-only), BEFORE anything is installed, so a problem is found and fixed first and nothing is left half done.
+# Where the fix is the documented one (use all of the disk), offer to do it. Returns 1 when the install must not go on.
+wiz_storage_gate() {
+  local pf="${HS_PREFLIGHT:-$WIZ_HERE/scripts/preflight.sh}" out fixline fix
+  out="$("$pf" 2>&1)" && return 0
+  tui_say ""; tui_err "Before I install anything, your storage needs attention:"
+  printf '%s\n' "$out" | grep -E '✘|^ +(Use all|Run|Mount|Fix|Free)|^    ' | sed 's/^/   /'
+  fixline="$(printf '%s\n' "$out" | sed -n 's/^ *Use all of it: *//p' | head -1)"
+  # only the one documented command is ever run, and only when it has exactly the expected shape
+  if [[ $fixline =~ ^sudo\ lvextend\ -r\ -l\ \+100%FREE\ /dev/[A-Za-z0-9_/.-]+$ ]]; then
+    fix="$fixline"
+    tui_say ""; tui_say "The Ubuntu installer left part of your disk unused. I can fix that now: it grows the volume to the whole disk, online, with no downtime and no data change."
+    tui_say "  $fix"
+    if tui_yesno "Use the whole disk now? (you will be asked for your administrator password)" y; then
+      # shellcheck disable=SC2086
+      if $fix; then tui_ok "The volume now uses the whole disk."; out="$("$pf" 2>&1)" && return 0; tui_err "There is still something to fix:"; printf '%s\n' "$out" | grep '✘' | sed 's/^/   /'; fi
+    fi
+  fi
+  tui_say ""; tui_say "Nothing was installed. Fix the storage as shown above, then run  $(hs_brand_cmd) add  (or the wizard) again."
+  return 1
+}
 # wiz_install IDS: hand over to the engine with the terminal attached (it may ask for sudo and for the passwords a person uses)
 wiz_install() {
   local ids="$1" cont="" sys="" id extra=()
   for id in $ids; do hs_mod_read "$id" >/dev/null; if [ "$MOD_KIND" = system ]; then sys="$sys $id"; else cont="$cont $id"; fi; done
+  [ -z "$cont" ] || wiz_storage_gate || return 1
   wiz_write_settings
   wiz_prereq "$ids"; wiz_prereq_run || return 1
   export HS_DROP_UNITS="$WIZ_DROP"
   export HS_INTERNAL_PASSWORDS=generated   # the databases' passwords are made and kept, never asked for or shown: dominara db is the way in
-  if [ -n "$sys" ]; then "$WIZ_HERE/scripts/module.sh" install ${sys# } || { tui_err "Something did not finish. Nothing else was started. Read the lines above, then run  $HS_BRAND_COMMAND add  again."; return 1; }; fi
+  if [ -n "$sys" ]; then "$WIZ_HERE/scripts/module.sh" install ${sys# } || { tui_err "Something did not finish. Nothing else was started. Read the lines above, then run  $(hs_brand_cmd) add ${sys# }  again."; return 1; }; fi
   # HS_WIZARD_PASS: extra options for bootstrap.sh (tests use --no-start; a person never needs it)
   local pass=(); [ -z "${HS_WIZARD_PASS:-}" ] || { pass=(--); read -r -a extra <<< "$HS_WIZARD_PASS"; pass+=("${extra[@]}"); }
-  if [ -n "$cont" ]; then "$WIZ_HERE/scripts/module.sh" install ${cont# } ${pass[@]+"${pass[@]}"} || { tui_err "The install stopped. Run  $HS_BRAND_COMMAND repair  after reading the lines above."; return 1; }; fi
+  if [ -n "$cont" ]; then "$WIZ_HERE/scripts/module.sh" install ${cont# } ${pass[@]+"${pass[@]}"} || { tui_err "The install stopped. Read the lines above: they say what to fix. Then run  $(hs_brand_cmd) add $cont  again (what already installed is kept; nothing is done twice)."; return 1; }; fi
   return 0
 }
 
@@ -173,11 +200,11 @@ wiz_next() {
   tui_banner "$(tui_emoji "🙋")Your turn" "what is left for you"
   echo
   ns_render screen "$addr"
-  if [ "$NS_ANY" = 0 ]; then tui_say "Nothing is installed yet, so there is nothing for you to do. Start with:  $HS_BRAND_COMMAND wizard"; return 0; fi
+  if [ "$NS_ANY" = 0 ]; then tui_say "Nothing is installed yet, so there is nothing for you to do. Start with:  $(hs_brand_cmd) wizard"; return 0; fi
   file="$(ns_write_file "$addr")"
   tui_say "This list is saved in $file"
   [ -z "$NS_FIRST_TODO_URL" ] || { [ "$WIZ_QR" = 0 ] || ns_qr "$NS_FIRST_TODO_URL"; }
-  tui_say "See it again, with the ticks brought up to date:  $HS_BRAND_COMMAND next"
+  tui_say "See it again, with the ticks brought up to date:  $(hs_brand_cmd) next"
 }
 wiz_done() { echo; wiz_next; }
 
@@ -210,7 +237,7 @@ wiz_flow_wizard() {
 # wiz_confirm_remote IDS: if remote access is among them, explain it and drop it unless the answer is yes; prints the ids to go on with
 wiz_confirm_remote() {
   local ids="$1" id out=""
-  case " $ids " in *" remote "*) wiz_remote_explain >&2 || { for id in $ids; do [ "$id" = remote ] || out="$out $id"; done; ids="${out# }"; tui_say "Remote access was left out. You can add it later:  $HS_BRAND_COMMAND add remote" >&2; } ;; esac
+  case " $ids " in *" remote "*) wiz_remote_explain >&2 || { for id in $ids; do [ "$id" = remote ] || out="$out $id"; done; ids="${out# }"; tui_say "Remote access was left out. You can add it later:  $(hs_brand_cmd) add remote" >&2; } ;; esac
   printf '%s' "$ids"
 }
 wiz_flow_add() {

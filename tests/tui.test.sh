@@ -140,7 +140,8 @@ test_a_checklist_with_long_texts_in_a_narrow_window_redraws_in_place_and_leaves_
   PT "tui_init; tui_checklist 'What should your server do for you?' \"a|$long|$help|1\" \"b|Short|Short help.|0\" \"c|Another quite long label that runs well past the right edge|$help $help|0\"; echo \"sel=\$TUI_SELECTED\"" --size 60x30 --keys 'up and down=>\x1b[B' --keys 'What should=>\x1b[B' --keys 'What should=>\x1b[A' --keys 'What should=>\n'
   assert_rc 0; assert_out "sel=a"
   cp "$SB/out.txt" "$SB/raw.txt"
-  run python3 -I - "$SB/raw.txt" <<'PY'
+  # (the script goes in a file: the test helper `run` gives its command an empty stdin, so a heredoc would be thrown away)
+  cat > "$SB/frames.py" <<'PY'
 import re, sys
 d = open(sys.argv[1], 'rb').read().decode('utf-8', 'replace')
 ups = [int(x) for x in re.findall(r'\x1b\[(\d+)A', d)]
@@ -155,6 +156,7 @@ if wide: bad.append("lines wider than the window: %d (longest %d)" % (len(wide),
 if len(ups) < 3: bad.append("fewer redraws than key presses: %d" % len(ups))
 print("OK" if not bad else "PROBLEMS: " + "; ".join(bad))
 PY
+  run python3 -I "$SB/frames.py" "$SB/raw.txt"
   assert_out "OK"
 }
 test_ctrl_c_leaves_the_terminal_tidy_and_says_nothing_was_changed() {

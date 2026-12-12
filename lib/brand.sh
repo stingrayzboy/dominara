@@ -4,6 +4,12 @@
 HS_BRAND_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${HS_BRAND_FILE:=$HS_BRAND_LIB_DIR/../brand.conf}"
 
+# hs_brand_cmd: the command as it can be typed in THIS terminal: the bare name when it is on the PATH, else its full path (a terminal that was open
+# when the installer ran does not have ~/.local/bin on its PATH yet, and "command not found" is no help to anyone)
+hs_brand_cmd() {
+  if command -v "$HS_BRAND_COMMAND" >/dev/null 2>&1; then printf '%s' "$HS_BRAND_COMMAND"; else printf '%s' "$HOME/.local/bin/$HS_BRAND_COMMAND"; fi
+}
+
 hs_brand_load() {
   local line key val n=0 rq='^(BRAND_[A-Z]+)="([^"$`\\]*)"[[:space:]]*(#.*)?$' rp='^(BRAND_[A-Z]+)=([A-Za-z0-9._:/@%+,=~-]*)[[:space:]]*(#.*)?$' bad=0
   HS_BRAND_NAME="Home Server"; HS_BRAND_COMMAND="homeserver"; HS_BRAND_TAGLINE=""; HS_BRAND_URL=""

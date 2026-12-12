@@ -75,7 +75,7 @@ ns_render() {
 # ns_write_file ADDRESS: ~/SERVER-NEXT-STEPS.txt, so the list is there after the terminal is closed
 ns_write_file() {
   local addr="$1" out="${HS_NEXT_STEPS_FILE:-$HOME/SERVER-NEXT-STEPS.txt}"
-  { printf 'What is left for you to do\n(written %s; run "%s next" to see it with the ticks brought up to date)\n\n' "$(date +%Y-%m-%d)" "$HS_BRAND_COMMAND"; ns_render file "$addr"; } > "$out"
+  { printf 'What is left for you to do\n(written %s; run "%s next" to see it with the ticks brought up to date)\n\n' "$(date +%Y-%m-%d)" "$(hs_brand_cmd)"; ns_render file "$addr"; } > "$out"
   printf '%s' "$out"
 }
 
