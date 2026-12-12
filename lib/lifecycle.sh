@@ -131,7 +131,7 @@ _lc_dangling_for() {
 # Every step that needs administrator rights says so, in the plan too. Packages: only ones this project is known to have added (or, with LC_REMOVE_PACKAGES=1,
 # ones an old install cannot prove it added), and never one another installed system module lists.
 _lc_system_steps() {
-  local id="$1" mode="$2" dry="$3" t u f p pk rem="" other o added unproven pkgs own_pk="$MOD_SYS_PACKAGES" units="$MOD_SYSTEM_UNITS" files="$MOD_SYS_FILES" cfg="$MOD_SYS_CONFIG"
+  local id="$1" mode="$2" dry="$3" t u f p pk rem="" other o added unproven pkgs own_pk="$MOD_SYS_PACKAGES $MOD_SYS_PACKAGES_OLD" units="$MOD_SYSTEM_UNITS" files="$MOD_SYS_FILES" cfg="$MOD_SYS_CONFIG"
   local users="$MOD_SYS_USERS" ufiles="$MOD_USER_UNIT_FILES" timers="$MOD_USER_TIMERS" keep="$MOD_KEEP_PATHS" note="$MOD_KEEP_NOTE" needed="" st
   LC_SYS_LEFT=0
   added="$(hs_receipt_get "$id" PACKAGES_ADDED)"; unproven="$(hs_receipt_get "$id" PACKAGES_UNPROVEN)"

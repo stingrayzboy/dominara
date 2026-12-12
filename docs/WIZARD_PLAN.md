@@ -492,6 +492,17 @@ The owner removed Jellyfin and added it back. Their data and passwords were kept
 - The wizard printed the engine's own words ("bootstrap.sh will install: ... That is every module, the default: no choice is stored."). Those are for people who run `module.sh` by hand; the wizard's screens no longer show them.
 - **The command is on the PATH of every new terminal, and the wizard can open a fresh one for you.** `scripts/install-command.sh` adds one marked block to `~/.bashrc` (only if `~/.local/bin` is the folder in use; `--remove` takes exactly that block out, and the rest of the file is never touched). A program cannot change the PATH of the terminal that started it, so at the end of the wizard or `add` (at a keyboard, never with `--yes`, `--dry-run` or `--plain`) it offers "Open a fresh terminal session now, so you can just type dominara?" (default yes), and replaces the current shell with a login shell that has it; `exit` returns to the old one.
 
+## 10n. Is it installing only what was chosen?
+
+The owner asked, from a log of a install of Jellyfin, monitoring, shared folders and the web console. The audit: **the containers followed the choice exactly** (6 images, no Immich, Nextcloud, Postgres or Valkey; only the Grafana password asked). The system packages did not:
+
+- `qrencode` was added to the "basics" for a convenience nobody asked for. It is now **offered** at the end (default no) and installed alone (`--no-install-recommends`) only if the person says yes.
+- The shared-folders module installed `smbclient` (a test tool) and `smartmontools` (disk-health monitoring that was never configured, and is meaningless on a virtual machine) and left `nmbd` running although the shared configuration turns NetBIOS off. It now installs **only Samba**, disables `nmbd`, and no longer claims disk-health warnings. The two old packages stay in the manifest as `SYS_PACKAGES_OLD`, so a server installed by an earlier release still removes them (when its receipt proves they were added) but nothing installs them again.
+- The shares point at `~/homeserver/media/...`, which only the media module made: shared folders chosen *without* Jellyfin would have shared folders that did not exist. The installer now makes them.
+- **The review screen now lists the packages each system module will add**, so the footprint is visible before the person says yes, and a **static test** fails if an installer installs a package its manifest does not list.
+
+Not changed, deliberately: the web console still installs Cockpit's three plugins (podman, storage, updates), because its description promises "updates, disks, services"; and `--no-install-recommends` is **not** yet used for Samba, Cockpit or Podman, because it could not be tried on a real machine (Podman in particular relies on recommended packages for rootless networking). Both are open for the owner to decide.
+
 ## 11. How it is tested (VM only, as agreed)
 
 - **Pseudo-terminal tests** (`tests/pty_run.py`, already in the repo) drive the wizard with scripted keystrokes and assert on the screens with the colour codes stripped.

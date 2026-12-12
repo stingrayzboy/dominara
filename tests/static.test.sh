@@ -370,4 +370,25 @@ test_the_readme_only_shows_commands_that_exist_and_links_that_resolve() {
   done
   assert_eq "" "$bad" "README problems:"
 }
+test_every_installer_installs_only_the_packages_its_manifest_lists() {
+  # what a module's installer adds must be what the manifest says it adds (and what removal therefore knows about): no stowaways
+  cat > "$SB/pk.py" <<'PY'
+import re, sys, glob, os
+bad = []
+for conf in glob.glob("modules/*/module.conf"):
+    t = open(conf).read(); g = lambda k: (re.search(r'^%s="([^"]*)"' % k, t, re.M) or [None, ""])[1]
+    inst = g("INSTALLER")
+    if not inst or not os.path.exists("scripts/" + inst): continue
+    listed = set(g("SYS_PACKAGES").split())
+    for line in open("scripts/" + inst):
+        if line.lstrip().startswith("#") or "apt-get install" not in line: continue
+        after = line.split("apt-get install", 1)[1]
+        after = re.split(r">|\|\||;|&&", after)[0]
+        for w in after.split():
+            if w.startswith("-") or "=" in w or w.startswith("$") or w.startswith('"'): continue
+            if w not in listed and w != "curl": bad.append("%s installs %s which %s does not list" % (inst, w, conf))
+print("\n".join(bad) if bad else "OK")
+PY
+  run python3 -I "$SB/pk.py"; assert_out "OK"
+}
 run_tests "$@"
