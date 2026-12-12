@@ -1,4 +1,5 @@
 TITLE: Connect to your shared folders
 WHY: Samba makes the server look like a drive on your Windows and Mac computers.
-STEP: Set the Samba password if you have not (it is separate from your login password):  sudo smbpasswd -a YOUR_USER
+STEP: Your Samba password was set during the install (it is separate from your login password). To set or change it:  sudo smbpasswd -a {USER}
+STEP: Sign in to the shared folders as {USER} with that Samba password.
 STEP: On a Mac: Finder, Go, Connect to Server, smb://{ADDRESS}. On Windows: File Explorer, type \\{ADDRESS} in the address bar.

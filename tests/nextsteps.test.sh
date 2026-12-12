@@ -56,6 +56,19 @@ test_without_qrencode_the_screen_says_how_to_get_one() {
 test_the_end_of_an_install_shows_the_same_list() {
   world; answer 8096 '{"StartupWizardCompleted":false}'; echo jellyfin.service >> "$SB/active"; HS_WIZARD_PASS="--no-start" D add media --plain --yes; assert_rc 0; assert_out "Your turn"; assert_out "Set up Jellyfin"; assert_out "Open the address above"
 }
+test_the_shared_folders_step_names_your_real_user_and_says_the_password_is_already_set() {
+  world; sys_install nas; D next --plain; assert_rc 0; assert_out "smbpasswd -a $(id -un)"; assert_out "was set during the install"; assert_not_out "YOUR_USER"; assert_not_out "{USER}"
+}
+test_a_pending_restart_is_mentioned_and_nothing_is_said_when_there_is_none() {
+  world; lc_install jellyfin; : > "$SB/needs-restart"
+  run env HS_REBOOT_FILE="$SB/needs-restart" HS_NEXT_STEPS_FILE="$SB/NEXT.txt" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" next --plain; assert_out "need a restart"; assert_out "sudo reboot"
+  run env HS_REBOOT_FILE="$SB/none" HS_NEXT_STEPS_FILE="$SB/NEXT.txt" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" next --plain; assert_not_out "need a restart"
+}
+test_a_terminal_without_the_command_on_its_path_is_told_how_to_use_the_short_name() {
+  world; lc_install jellyfin; D next --plain; assert_out 'export PATH="$HOME/.local/bin:$PATH"'
+  mkdir -p "$SB/onpath"; printf '#!/bin/sh\n' > "$SB/onpath/dominara"; chmod +x "$SB/onpath/dominara"
+  run env PATH="$SB/onpath:$PATH" HS_NEXT_STEPS_FILE="$SB/NEXT.txt" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" next --plain; assert_not_out 'export PATH='
+}
 test_the_command_help_lists_next() { world; D help; assert_out "dominara next"; }
 
 # ---- the step files themselves ----

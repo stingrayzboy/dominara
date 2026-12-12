@@ -111,7 +111,8 @@ wiz_prereq() {
   WIZ_PKGS=""; WIZ_LINGER=0; WIZ_GROUPS=0
   for id in $ids; do hs_mod_read "$id" >/dev/null; [ "$MOD_KIND" = container ] && cont=1; done
   [ "$cont" = 1 ] || return 0
-  for pk in podman curl; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done
+  # qrencode draws the QR code that lets a phone open the next step
+  for pk in podman curl qrencode; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done
   case " $WIZ_SETTINGS " in *" HOST_GPU=intel "*) for pk in intel-media-va-driver vainfo; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done; gpu=intel ;; esac
   WIZ_PKGS="${WIZ_PKGS# }"
   [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || WIZ_LINGER=1
@@ -205,6 +206,14 @@ wiz_next() {
   tui_say "This list is saved in $file"
   [ -z "$NS_FIRST_TODO_URL" ] || { [ "$WIZ_QR" = 0 ] || ns_qr "$NS_FIRST_TODO_URL"; }
   tui_say "See it again, with the ticks brought up to date:  $(hs_brand_cmd) next"
+  # Ubuntu asks for a restart after it installs a new kernel; the services start again by themselves
+  if [ -e "${HS_REBOOT_FILE:-/var/run/reboot-required}" ]; then
+    tui_say ""; tui_warn "Ubuntu installed updates that need a restart (a new kernel). Restart when it suits you:  sudo reboot   (your services start again by themselves)"
+  fi
+  # a terminal that was open before the install does not have ~/.local/bin on its PATH yet
+  if ! command -v "$HS_BRAND_COMMAND" >/dev/null 2>&1; then
+    tui_say ""; tui_say "To type just  $HS_BRAND_COMMAND  in this terminal, run once:  export PATH=\"\$HOME/.local/bin:\$PATH\"   (a new terminal has it already)"
+  fi
 }
 wiz_done() { echo; wiz_next; }
 

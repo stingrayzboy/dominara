@@ -29,7 +29,7 @@ ns_check() {
 # ns_subst TEXT ADDRESS: fill in {ADDRESS} and every {PORT_NAME}
 ns_subst() {
   local t="$1" a="$2" k v
-  t="${t//\{ADDRESS\}/$a}"
+  t="${t//\{ADDRESS\}/$a}"; t="${t//\{USER\}/$(id -un)}"
   case "$t" in *"{TAILSCALE_ADDRESS}"*) t="${t//\{TAILSCALE_ADDRESS\}/$(tailscale ip -4 2>/dev/null | head -1)}" ;; esac
   for k in $(printf '%s' "$t" | grep -o '{PORT_[A-Z_]*}' | sort -u | tr -d '{}'); do v="${!k:-}"; [ -z "$v" ] || t="${t//\{$k\}/$v}"; done
   printf '%s' "$t"
