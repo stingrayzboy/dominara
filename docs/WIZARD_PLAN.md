@@ -490,6 +490,7 @@ The owner removed Jellyfin and added it back. Their data and passwords were kept
 
 - Adding one module back made `bootstrap.sh` **check and "download" all 13 images** again. A pinned image that is already on the machine is now skipped ("already downloaded"); a new tag is a new image, so updates still download.
 - The wizard printed the engine's own words ("bootstrap.sh will install: ... That is every module, the default: no choice is stored."). Those are for people who run `module.sh` by hand; the wizard's screens no longer show them.
+- **The command is on the PATH of every new terminal, and the wizard can open a fresh one for you.** `scripts/install-command.sh` adds one marked block to `~/.bashrc` (only if `~/.local/bin` is the folder in use; `--remove` takes exactly that block out, and the rest of the file is never touched). A program cannot change the PATH of the terminal that started it, so at the end of the wizard or `add` (at a keyboard, never with `--yes`, `--dry-run` or `--plain`) it offers "Open a fresh terminal session now, so you can just type dominara?" (default yes), and replaces the current shell with a login shell that has it; `exit` returns to the old one.
 
 ## 11. How it is tested (VM only, as agreed)
 

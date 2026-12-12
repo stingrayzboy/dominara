@@ -217,6 +217,18 @@ wiz_next() {
   fi
 }
 wiz_done() { echo; wiz_next; }
+# wiz_fresh_shell: a program cannot change the PATH of the terminal that started it, so when the short command is not usable yet, offer to open a fresh
+# shell with it ready (the old one is still underneath: exit returns to it). Only at a keyboard, never with --yes, --dry-run or --plain.
+wiz_fresh_shell() {
+  [ -z "${HS_NO_SHELL_RESTART:-}" ] && [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ] && [ -t 1 ] || return 0
+  command -v "$HS_BRAND_COMMAND" >/dev/null 2>&1 && return 0
+  echo
+  if tui_yesno "Open a fresh terminal session now, so you can just type  $HS_BRAND_COMMAND ?  (type  exit  to come back to this one)" y; then
+    export PATH="$HOME/.local/bin:$PATH"
+    exec "${SHELL:-/bin/bash}" -l
+  fi
+  return 0
+}
 
 # ---- the flows -----------------------------------------------------------------------------------------------------------------------
 # wiz_pick MODE TITLE: a checklist; sets WIZ_PICKED; returns non-zero on back or quit

@@ -37,10 +37,10 @@ done
 tui_init ${plain:+"$plain"}; tui_guard
 WIZ_DRY="$dry"; WIZ_YES="$yes"
 case "$cmd" in
-  wizard|"") wiz_flow_wizard ;;
+  wizard|"") wiz_flow_wizard && wiz_fresh_shell ;;
   status)    wiz_status ;;
   next)      wiz_next ;;
-  add)       wiz_flow_add ${args[@]+"${args[@]}"} ;;
+  add)       wiz_flow_add ${args[@]+"${args[@]}"} && wiz_fresh_shell ;;
   remove)    wiz_flow_remove ${args[@]+"${args[@]}"} ;;
   repair)    wiz_flow_repair ${args[@]+"${args[@]}"} ;;
   *) echo "unknown screen: $cmd (try --help)" >&2; exit 2 ;;

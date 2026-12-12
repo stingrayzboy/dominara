@@ -35,6 +35,29 @@ test_the_link_makes_the_command_work_from_anywhere_and_a_rename_moves_it() {
   printf 'BRAND_NAME="Other"\nBRAND_COMMAND=other\n' > "$FAKE/brand.conf"; run env HS_BIN_DIR="$bin" bash "$FAKE/scripts/install-command.sh"; assert_out "Removed the old command: dominara"; [ -L "$bin/other" ] && [ ! -e "$bin/dominara" ] || _fail "the rename did not move the link"
   run env HS_BIN_DIR="$bin" bash "$FAKE/scripts/install-command.sh" --remove; [ ! -e "$bin/other" ] || _fail "not removed"
 }
+test_every_new_terminal_finds_the_command_because_one_marked_block_is_added_to_bashrc() {
+  world; printf 'export FOO=1\nalias ll="ls -l"\n' > "$SB/bashrc"
+  run env HS_BASHRC="$SB/bashrc" bash "$FAKE/scripts/install-command.sh"; assert_rc 0; assert_out "Added ~/.local/bin to the PATH of every new terminal"
+  assert_file_has "$SB/bashrc" "# >>> dominara >>>"; assert_file_has "$SB/bashrc" 'export PATH="$HOME/.local/bin:$PATH"'; assert_file_has "$SB/bashrc" "export FOO=1"
+  run env HS_BASHRC="$SB/bashrc" bash "$FAKE/scripts/install-command.sh"; assert_not_out "Added ~/.local/bin"; assert_eq 1 "$(grep -c '>>> dominara >>>' "$SB/bashrc")" "added once, not on every run"
+  # and a shell that reads it really finds the command
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c ". '$SB/bashrc'; command -v dominara"; assert_out "$HOME/.local/bin/dominara"
+  run env HS_BASHRC="$SB/bashrc" bash "$FAKE/scripts/install-command.sh" --remove; assert_out "Removed the PATH lines"; assert_not_contains "$(cat "$SB/bashrc")" "dominara"; assert_eq "export FOO=1
+alias ll=\"ls -l\"" "$(cat "$SB/bashrc")" "the rest of the file is untouched"
+}
+test_a_missing_bashrc_is_created_and_a_custom_bin_folder_is_left_alone() {
+  world; rm -f "$SB/none-rc"; run env HS_BASHRC="$SB/none-rc" bash "$FAKE/scripts/install-command.sh"; assert_file_has "$SB/none-rc" "# >>> dominara >>>"
+  run env HS_BASHRC="$SB/other-rc" HS_BIN_DIR="$SB/elsewhere" bash "$FAKE/scripts/install-command.sh"; [ ! -e "$SB/other-rc" ] || _fail "a PATH block was added for a folder that is not ~/.local/bin"
+}
+test_after_the_wizard_it_offers_a_fresh_terminal_with_the_command_ready() {
+  world; printf '#!/bin/sh\necho "FRESH SHELL started: $*"\n' > "$SB/fakeshell"; chmod +x "$SB/fakeshell"; local W='What would you like to add'
+  run_pty --timeout 30 --size 100x40 --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x20" --keys "$W=>\n" --expect 'Go ahead and install.*=>y' --expect 'fresh terminal session.*=>y' -- env SHELL="$SB/fakeshell" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" add
+  assert_rc 0; assert_out "Open a fresh terminal session now"; assert_out "FRESH SHELL started: -l"
+  # answering no (or having the command on the PATH already, or --yes) opens nothing
+  run_pty --timeout 30 --size 100x40 --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x20" --keys "$W=>\n" --expect 'Go ahead and install.*=>y' --expect 'fresh terminal session.*=>n' -- env SHELL="$SB/fakeshell" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" add
+  assert_rc 0; assert_not_out "FRESH SHELL"
+  D add nas --plain --yes; assert_not_out "fresh terminal session"
+}
 test_the_link_never_overwrites_a_file_that_is_not_its_own() {
   world; local bin="$SB/bin2"; mkdir -p "$bin"; echo mine > "$bin/dominara"; run env HS_BIN_DIR="$bin" bash "$FAKE/scripts/install-command.sh"; assert_rc 1; assert_err "left alone"; assert_eq "mine" "$(cat "$bin/dominara")"
 }
