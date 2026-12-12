@@ -32,10 +32,10 @@ fi
 command -v podman >/dev/null && podman ps --format '{{.Names}}' | grep -qx jellyfin \
   || echo "NOTE: the jellyfin container is not running. Kodi can be installed anyway, but the library needs Jellyfin (scripts/bootstrap.sh)."
 
-say "1/6 Packages (Kodi, Xorg, the Intel video driver and tools to test the remote)"
+say "1/6 Packages (Kodi, Xorg, sound tools and the Intel video driver)"
 # the package manager's own output goes to a file and is shown only if it fails (needrestart's screens are suspended for this one command)
 apt_log="$(mktemp)"
-sudo NEEDRESTART_SUSPEND=1 NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq kodi xorg xinit alsa-utils evtest vainfo curl >"$apt_log" 2>&1 || { tail -25 "$apt_log"; rm -f "$apt_log"; echo "Kodi could not be installed (see above). Nothing else was changed." >&2; exit 1; }
+sudo NEEDRESTART_SUSPEND=1 NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq kodi xorg xinit alsa-utils curl >"$apt_log" 2>&1 || { tail -25 "$apt_log"; rm -f "$apt_log"; echo "Kodi could not be installed (see above). Nothing else was changed." >&2; exit 1; }
 rm -f "$apt_log"
 # The Intel driver only exists for Intel GPUs. On AMD install mesa-va-drivers yourself; on a VM there is no GPU at all.
 if lspci 2>/dev/null | grep -qiE 'VGA.*Intel|Display.*Intel'; then sudo apt-get install -y -qq intel-media-va-driver; fi

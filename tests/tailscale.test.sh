@@ -13,7 +13,7 @@ line_of() { grep -n "$1" "$SB/cmds.log" | head -1 | cut -d: -f1; }
 test_the_installer_adds_the_package_source_installs_and_signs_in_with_a_qr_code_for_the_phone() {
   ts; echo NeedsLogin > "$SB/ts-state"; SETUP; assert_rc 0; assert_out "1/3 Tailscale's package source"; assert_out "ON YOUR PHONE"; assert_out "Signed in. This computer is  homebox.tail1234.ts.net  at  100.64.0.5"
   assert_file_has "$SB/etc-apt/tailscale.list" "signed-by=$SB/etc-apt/keyring.gpg"; assert_file_has "$SB/etc-apt/tailscale.list" "pkgs.tailscale.com/stable/ubuntu"
-  assert_contains "$(cat "$SB/cmds.log")" "apt-get install -y -qq tailscale"; assert_contains "$(cat "$SB/cmds.log")" "tailscale up --operator="; assert_contains "$(cat "$SB/cmds.log")" "--qr"
+  assert_contains "$(cat "$SB/cmds.log")" "apt-get install -y -qq tailscale"; assert_contains "$(cat "$SB/cmds.log")" "tailscale up --qr"; assert_not_contains "$(cat "$SB/cmds.log")" "--operator"
 }
 test_it_never_asks_for_a_key_and_never_turns_on_public_sharing_exit_nodes_or_routes() {
   ts; echo NeedsLogin > "$SB/ts-state"; SETUP; assert_rc 0; local up; up="$(grep '^sudo tailscale up\|^tailscale up' "$SB/cmds.log" | tr '\n' ' ')"

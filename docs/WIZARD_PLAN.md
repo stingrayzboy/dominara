@@ -501,6 +501,8 @@ The owner asked, from a log of a install of Jellyfin, monitoring, shared folders
 - The shares point at `~/homeserver/media/...`, which only the media module made: shared folders chosen *without* Jellyfin would have shared folders that did not exist. The installer now makes them.
 - **The review screen now lists the packages each system module will add**, so the footprint is visible before the person says yes, and a **static test** fails if an installer installs a package its manifest does not list.
 
+**A wider audit, against the owner's rule that the modules selected are the whole of what dominara may do** ("we have to respect modules selected by the user and not do something which the user has not asked"), found more that happened silently, now fixed: Jellyfin updating itself every Sunday (the weekly update timer was switched on by default: it is now a question, default no, said on the review screen, and the timer is enabled only if something is set to update); Tailscale's `--operator` flag, which quietly let the user's account run Tailscale commands without `sudo`; and the TV box's `evtest` and `vainfo`, diagnostic tools Kodi does not need to run (`alsa-utils`, which restores the sound mixer levels, stays: sound without it could not be verified).
+
 Not changed, deliberately: the web console still installs Cockpit's three plugins (podman, storage, updates), because its description promises "updates, disks, services"; and `--no-install-recommends` is **not** yet used for Samba, Cockpit or Podman, because it could not be tried on a real machine (Podman in particular relies on recommended packages for rootless networking). Both are open for the owner to decide.
 
 ## 11. How it is tested (VM only, as agreed)

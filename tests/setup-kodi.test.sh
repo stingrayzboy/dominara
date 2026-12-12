@@ -30,7 +30,7 @@ test_refuses_root() { require_linux || return 0; setup; export FAKE_UID=0; sk; a
 test_a_default_install_goes_through_the_six_steps_and_starts_kodi() {
   require_linux || return 0; setup; sk; assert_rc 0
   assert_out "1/6 Packages"; assert_out "6/6 Start-up"; assert_out "Jellyfin was not touched"
-  assert_called 'apt-get install -y -qq kodi xorg xinit alsa-utils evtest vainfo curl'
+  assert_called 'apt-get install -y -qq kodi xorg xinit alsa-utils curl'
   assert_called 'NEEDRESTART_SUSPEND=1'   # the package manager is kept quiet (its output goes to a file, shown only on failure)
   assert_called 'sudo systemctl enable --now kodi-appliance.service'
 }
