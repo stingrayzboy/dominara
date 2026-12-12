@@ -54,7 +54,7 @@ That is 13 containers plus the system pieces.
 - The **settings system** (one place for every setting) is built and merged.
 - The **module system** and the **lifecycle engine** (install, repair, remove, with data kept by default) are built for every module, including remote access (Tailscale).
 - **The wizard is built:** the terminal library, the hardware probe and its rules, the `dominara` command (`status`, `next`, `add`, `remove`, `repair`, `db`, `probe`, `module`), the guided "Your turn" list with live ticks, and the one-line installer and release tooling. It has been run end to end, with real arrow keys, on a clean VM.
-- **Still needed from a person:** the Tailscale sign-in has been verified up to the phone, not through it (it needs the owner's phone and account); no release is published yet; and the real trial with someone who has never used a terminal has not happened.
+- **Still needed from a person:** the Tailscale **install and sign-in with a real phone and account have been verified** (13 December 2026, a full install of every module on a real virtual machine). **Signing out again** (`dominara remove remote`) against a real account is not yet verified; no real trial with someone who has never used a terminal has happened. (A release exists on the Releases page, and the installer picks the latest one up by itself.)
 
 ---
 
@@ -418,7 +418,7 @@ Full design and, per phase, what was actually built: **`docs/WIZARD_PLAN.md`** (
 | **W1a** | Remove, install and repair the container modules | **Merged** (PR 15) |
 | Registries | quay.io and ghcr.io first | **Merged** (PR 17) |
 | **W1b** | The system modules: shared folders, web console, TV box, backup | **Merged** (PR 18) |
-| **W2** | Tailscale install and its ordered removal; the `EXPOSE_*=tailscale` hand-back; the admin-page instructions | **Built** (PR 26); verified up to the phone sign-in. **The real sign-in and sign-out need the owner's phone** |
+| **W2** | Tailscale install and its ordered removal; the `EXPOSE_*=tailscale` hand-back; the admin-page instructions | **Built** (PR 26). **Install and phone sign-in verified on a real machine**; the sign-out and the admin-page deletion are not yet |
 | **W3** | Terminal library `lib/tui.sh` (boxes, colours, checkbox list, prompts, progress) with pseudo-terminal tests | **Built** (PR 20) |
 | **W4** | Hardware probe and the rule set, with fixtures of real machines | **Built** (PR 21) |
 | **W5** | The wizard and the `dominara` command, `brand.conf`, `dominara db` | **Built** (PR 22) |
