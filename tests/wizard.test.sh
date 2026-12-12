@@ -113,6 +113,10 @@ test_a_failed_install_tells_you_what_to_run_and_it_is_not_repair() {
   local m; m="$(grep 'The install stopped' "$REPO/lib/wizard.sh")"
   assert_contains "$m" "add"; assert_not_contains "$m" "repair"
 }
+test_the_wizard_does_not_show_the_engines_own_words() {
+  world; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_not_out "bootstrap.sh will install"; assert_not_out "no choice is stored"; assert_not_out "Saved in"
+  run bash "$FAKE/scripts/module.sh" install media --units "$FAKE/quadlet" --installed "$UD" -- --no-start; assert_out "bootstrap.sh will install"
+}
 test_a_container_module_is_installed_through_bootstrap_with_the_options_the_caller_gave() {
   world; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'SERVICES_ENABLED="jellyfin"'; assert_out "Your turn"
 }

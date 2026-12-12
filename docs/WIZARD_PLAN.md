@@ -484,6 +484,13 @@ The owner's next log (adding the TV box, then removing it with its data) showed 
 - A step that failed had its error thrown away, so the person could not tell why. The engine now keeps each failed step's own message, and every `LEFT:` line says **why** and gives **the command to do it by hand** (for example `sudo pkill -KILL -u kodi; sudo userdel -r kodi`). Harmless failures (such as signing out when not signed in) still print nothing: only a leftover is reported.
 - An account cannot be deleted while it still runs something (a screen server or a session). The engine now stops everything the account is running before deleting it (only for accounts the project made).
 
+## 10m. A third real run: taking Jellyfin off and adding it back
+
+The owner removed Jellyfin and added it back. Their data and passwords were kept, as designed ("All env files already exist... never overwritten"), and the saved choice cleared by itself because everything was installed again. The log showed two things to fix:
+
+- Adding one module back made `bootstrap.sh` **check and "download" all 13 images** again. A pinned image that is already on the machine is now skipped ("already downloaded"); a new tag is a new image, so updates still download.
+- The wizard printed the engine's own words ("bootstrap.sh will install: ... That is every module, the default: no choice is stored."). Those are for people who run `module.sh` by hand; the wizard's screens no longer show them.
+
 ## 11. How it is tested (VM only, as agreed)
 
 - **Pseudo-terminal tests** (`tests/pty_run.py`, already in the repo) drive the wizard with scripted keystrokes and assert on the screens with the colour codes stripped.

@@ -84,10 +84,10 @@ choose() {
 store_choice() {
   local wfile="$HS_CFG_WIZARD_DIR/services.conf"
   case "$HS_CFG_SRC_SERVICES_ENABLED" in default|wizard) ;; *) echo "SERVICES_ENABLED is set in your own settings (${HS_CFG_FILE_SERVICES_ENABLED:-the environment}), which win over the wizard's choice: change it there" >&2; return 1 ;; esac
-  if [ "$words" = "$(default_services)" ]; then hs_wizard_unset services SERVICES_ENABLED; echo "That is every module, the default: no choice is stored."
-  else hs_wizard_set services SERVICES_ENABLED "$words"; hs_config_load services >/dev/null || { echo "That choice does not load: $wfile" >&2; return 1; }; echo "Saved in $wfile"; fi
+  if [ "$words" = "$(default_services)" ]; then hs_wizard_unset services SERVICES_ENABLED; [ -n "${HS_QUIET_ENGINE:-}" ] || echo "That is every module, the default: no choice is stored."
+  else hs_wizard_set services SERVICES_ENABLED "$words"; hs_config_load services >/dev/null || { echo "That choice does not load: $wfile" >&2; return 1; }; [ -n "${HS_QUIET_ENGINE:-}" ] || echo "Saved in $wfile"; fi
 }
-show_choice() { echo "bootstrap.sh will install: $(for id in $all_ids; do case "$chosen" in *" $id "*) hs_mod_read "$id"; [ "$MOD_KIND" = container ] && printf '%s ' "$id" ;; esac; done)"; echo "  services: $words"
+show_choice() { [ -z "${HS_QUIET_ENGINE:-}" ] || return 0; echo "bootstrap.sh will install: $(for id in $all_ids; do case "$chosen" in *" $id "*) hs_mod_read "$id"; [ "$MOD_KIND" = container ] && printf '%s ' "$id" ;; esac; done)"; echo "  services: $words"
   [ -z "$sysnote" ] || echo "  not installed by bootstrap.sh (their own scripts do that):$sysnote"; }
 
 case "$cmd" in
