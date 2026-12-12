@@ -16,11 +16,51 @@
   <img alt="Kodi" src="https://img.shields.io/badge/Kodi-TV%20box%20and%20travel%20mode-17B2E7?logo=kodi&logoColor=white&style=for-the-badge">
 </p>
 
-# 🏠 Dominara: your own server, in your own home
-
-Your **movies, photos and files on a used mini PC you own**, reachable from any device, **set up and managed by one command**: `dominara`. It asks what you want, looks at your computer, shows you the plan, installs it, and later adds, repairs or **cleanly removes** any of it, keeping your data unless you say otherwise. Jellyfin (media), Immich (photos), Nextcloud (files), Samba (shared folders), Grafana and Prometheus (health), a Cockpit web console, a Kodi TV-box mode and Tailscale remote access, as rootless Podman containers and plain Ubuntu packages, all described by the files in this repo.
+<h1 align="center">DOMINARA</h1>
+<p align="center"><b>Your domain. Your rules.</b></p>
+<p align="center"><sub>SELF-HOSTED &nbsp;·&nbsp; SELF-GOVERNED &nbsp;·&nbsp; SELF-RELIANT</sub></p>
 
 > ⭐ **If this saves you an afternoon, please [star the repo](https://github.com/stingrayzboy/homeserver)**: it is how other people find it. 🤝 **It is community-run and open source only, and it gets better when more people try it.** Hardware we have not tried, a bug, a clearer sentence, a new module: see [**Contributing**](#-help-make-it-better) below.
+
+## 🧭 What is Dominara?
+
+**Dominara turns a spare computer at home into your own private server**: your movies, your photos, your files and your backups, on a machine you own, instead of in somebody else's cloud. You do not need to be an expert. You run **one command, `dominara`**, answer a few plain questions, and it sets everything up. Later, the same command adds things, fixes things and **cleanly takes things off again**.
+
+The name comes from *domain*: a space that is yours, and that you govern. That idea is the whole project, and it is what the three words under the name mean:
+
+| | What it means here |
+| --- | --- |
+| **SELF-HOSTED** | Everything runs **on hardware in your home**, a used mini PC is plenty. Your photos and files are not on anyone else's servers, and nobody can change the price or the rules on you. |
+| **SELF-GOVERNED** | **You decide, and Dominara obeys.** You tick the parts you want (we call them *modules*). Dominara does **only what those modules need, and nothing you did not ask for**: no extra programs, no hidden updates, no surprises. It shows you the plan first and **does nothing until you say yes**. Your data is kept unless you say otherwise. |
+| **SELF-RELIANT** | You are never locked in. It is **open source**, built on ordinary tools (Ubuntu, Podman, systemd, plain text files you can read), and everything it does is written down. If Dominara vanished tomorrow your server would carry on running, because it is just Linux and containers. And it can remove what it installed, completely, whenever you like. |
+
+### What can it run?
+
+Pick any combination. Each is a module you can add or remove on its own:
+
+| You want... | Module | Software | In plain words |
+| --- | --- | --- | --- |
+| Your own Netflix | `media` | Jellyfin | Stream your movies, shows and music to phones, TVs and browsers |
+| Your own Google Photos | `photos` | Immich | Your phone backs up its photos to *your* server as you take them |
+| Your own Google Drive | `files` | Nextcloud | Files, calendar and contacts that sync across your devices |
+| To watch how it is doing | `monitoring` | Grafana, Prometheus | Charts of heat, disk and memory, and a log viewer |
+| Your TV to play it all | `settop` | Kodi | Plug the computer into a TV and use it as a media box |
+| Folders on your network | `nas` | Samba | Windows and Mac see the server as a drive |
+| A web page to manage it | `console` | Cockpit | Updates, disks and a terminal, in your browser |
+| To reach it away from home | `remote` | Tailscale | A private link to your own devices, with nothing opened on your router |
+| Safety copies | `backup` | restic | Nightly, encrypted, restore-tested backups to a USB drive |
+
+### The promises
+
+1. **Only what you choose.** Tick Jellyfin and shared folders, and that is all that is installed. Conveniences (a QR-code tool, Jellyfin updating itself) are *offered*, with the safe answer as the default, never done quietly.
+2. **The plan first.** Before anything changes you see what will be installed, where, how much memory it needs and which steps need your administrator password. `--dry-run` shows the plan and stops.
+3. **Your data is kept.** Removing something keeps your photos, files and settings unless you ask for them to go, type the module's name, and (if you like) copy them somewhere first.
+4. **No secrets on show.** Database passwords are generated and never shown or typed; the ones you do choose are never printed or stored anywhere but private files on your server.
+5. **Open and honest.** Open source only, the images come from open registries, and this README says plainly [what has and has not been tested](#-honest-limits).
+
+### Is it for me?
+
+**Yes, if** you want your own photos, movies and files under your own roof and you can follow a short list of questions (you will type a few commands once). **It is not** a way to publish websites to the world, and it is not a backup strategy on its own: one copy on a USB drive in the same room is not enough. You need a used mini PC (x86, 8 GB of RAM or more, an SSD, wired Ethernet) and a spare USB stick to install Ubuntu from.
 
 ## ⚡ Install in one line
 
