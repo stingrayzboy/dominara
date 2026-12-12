@@ -463,8 +463,8 @@ Whether to publish a rename migration for the folder, unit and settings names th
 | 8 December | Honest status published: 13 containers verified on the real server; the install followed from blank four times |
 | Up to 12 December | **Settings system**, phases 1 to 3 (PRs 5 to 12): one place for 68 settings, generated drop-ins, storage gate, 458 tests |
 | Up to 12 December | **Wizard plan** (PR 13): profiles, modules, lifecycle, passwords, Tailscale, terminal experience, phases; the owner answers the open questions |
-| 13 December | The repository was renamed **`stingrayzboy/dominara`** (GitHub redirects the old address). The "Home Server" banner was removed and the architecture diagram relabelled. The folders and units already on machines (`~/homeserver`, `~/.config/homeserver`, the `homeserver-backup.*` units and metrics) keep their old names: renaming those is the separate, optional migration (decision 22) |
 | 12 December | **Everything below happened in one day.** **W0** (PR 14) modules and receipts; **W1a** (PR 15) container-module lifecycle, with two bugs found only on the real VM; **registries** (PR 17) moved to quay.io and ghcr.io; **W1b** (PR 18) system modules, with four more real-machine findings; the product named **dominara**; then **W3** terminal library (PR 20), **W4** hardware probe (PR 21), **W5** the command, wizard and `dominara db` (PR 22), **W6** next steps with live ticks (PR 24), **W7** the installer (PR 25) and **W2** Tailscale (PR 26), and the README rewritten around the wizard |
+| 13 December | The repository was renamed **`stingrayzboy/dominara`** (GitHub redirects the old address). The "Home Server" banner was removed and the architecture diagram relabelled. The folders and units already on machines (`~/homeserver`, `~/.config/homeserver`, the `homeserver-backup.*` units and metrics) keep their old names: renaming those is the separate, optional migration (decision 22) |
 
 ---
 
