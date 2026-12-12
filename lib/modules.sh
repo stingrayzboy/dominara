@@ -7,6 +7,7 @@
 #       DATA_PATHS CONFIG_PATHS (relative to the home folder: data is kept unless the person asks to delete it, config copies always go) SHARED_WITH
 #       DETECT_FILES DETECT_MARKER("file|text") DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS
 #       OPTIONAL_UNITS (units of this module the person may leave out: it is not "partial" without them)
+#       SYS_PACKAGES_OLD (packages an earlier release also installed: still removed with the module when the receipt says it added them, never installed again)
 #       system modules only: INSTALLER (a script in scripts/), SYS_PACKAGES (apt packages it adds), SYS_FILES (root-owned files it makes: removed with it),
 #       SYS_CONFIG (root-owned settings: kept unless the data is deleted too), SYS_USERS (accounts it makes: removed only with the data), USER_UNIT_FILES (in ~/.config/systemd/user),
 #       KEEP_PATHS (relative to home: never deleted by removing the module) and KEEP_NOTE (why)
@@ -16,7 +17,7 @@ HS_MOD_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${HS_MODULES_DIR:=$HS_MOD_LIB_DIR/../modules}"
 : "${HS_CFG_MACHINE_DIR:=$HOME/.config/homeserver}"
 : "${HS_LC_SYSROOT:=}"   # tests point this at a pretend root for the machine's own files (/etc, /usr/local); on a real machine it is empty
-_HS_MOD_KEYS=" TITLE SUMMARY KIND ORDER UNITS REQUIRES RAM_MB DISK_NOTE PORTS FOLDERS HOMELAB SECRETS DATA_PATHS CONFIG_PATHS SHARED_WITH DETECT_FILES DETECT_MARKER DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS OPTIONAL_UNITS INSTALLER SYS_PACKAGES SYS_FILES SYS_CONFIG SYS_USERS USER_UNIT_FILES KEEP_PATHS KEEP_NOTE "
+_HS_MOD_KEYS=" TITLE SUMMARY KIND ORDER UNITS REQUIRES RAM_MB DISK_NOTE PORTS FOLDERS HOMELAB SECRETS DATA_PATHS CONFIG_PATHS SHARED_WITH DETECT_FILES DETECT_MARKER DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS OPTIONAL_UNITS INSTALLER SYS_PACKAGES SYS_PACKAGES_OLD SYS_FILES SYS_CONFIG SYS_USERS USER_UNIT_FILES KEEP_PATHS KEEP_NOTE "
 _HS_MOD_LINE_RE='^([A-Z][A-Z0-9_]*)="([^"$`\\]*)"[[:space:]]*(#.*)?$|^([A-Z][A-Z0-9_]*)=([A-Za-z0-9._/:@%+,=~-]*)[[:space:]]*(#.*)?$'
 
 # hs_mod_ids: the module ids, in display order (ORDER, then name)
@@ -133,7 +134,7 @@ hs_receipt_body() {
     for f in $MOD_DETECT_FILES; do [ -e "$HS_LC_SYSROOT$f" ] && sysf="$sysf $f"; done
     for f in $MOD_USER_TIMERS; do [ -f "$HOME/.config/systemd/user/$f" ] && timers="$timers $f"; done
   fi
-  for pk in $MOD_DETECT_PACKAGES $MOD_SYS_PACKAGES; do case " $pkgs " in *" $pk "*) continue ;; esac; _hs_pkg_installed "$pk" && pkgs="$pkgs $pk"; done
+  for pk in $MOD_DETECT_PACKAGES $MOD_SYS_PACKAGES $MOD_SYS_PACKAGES_OLD; do case " $pkgs " in *" $pk "*) continue ;; esac; _hs_pkg_installed "$pk" && pkgs="$pkgs $pk"; done
   printf 'MODULE=%s\nSOURCE=%s\n' "$id" "$source"
   printf 'UNITS="%s"\nDROPINS="%s"\nIMAGES="%s"\nNETWORKS="%s"\n' "${units# }" "${dropins# }" "$(printf '%s\n' $images | sort -u | tr '\n' ' ' | sed 's/ $//')" "${nets# }"
   printf 'FOLDERS="%s"\nHOMELAB_FOLDERS="%s"\nSECRET_FILES="%s"\n' "${folders# }" "${lab# }" "${secrets# }"

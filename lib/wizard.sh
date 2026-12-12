@@ -111,8 +111,7 @@ wiz_prereq() {
   WIZ_PKGS=""; WIZ_LINGER=0; WIZ_GROUPS=0
   for id in $ids; do hs_mod_read "$id" >/dev/null; [ "$MOD_KIND" = container ] && cont=1; done
   [ "$cont" = 1 ] || return 0
-  # qrencode draws the QR code that lets a phone open the next step
-  for pk in podman curl qrencode; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done
+  for pk in podman curl; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done
   case " $WIZ_SETTINGS " in *" HOST_GPU=intel "*) for pk in intel-media-va-driver vainfo; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done; gpu=intel ;; esac
   WIZ_PKGS="${WIZ_PKGS# }"
   [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || WIZ_LINGER=1
@@ -147,6 +146,10 @@ wiz_review() {
   for id in $ids; do
     hs_mod_read "$id" >/dev/null; ram=$((ram + MOD_RAM_MB))
     lines+=("$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE")
+    if [ "$MOD_KIND" = system ] && [ -n "$MOD_SYS_PACKAGES" ]; then
+      local newp="" pk2; for pk2 in $MOD_SYS_PACKAGES; do _hs_pkg_installed "$pk2" || newp="$newp $pk2"; done
+      [ -z "$newp" ] || lines+=("      adds the package${newp:+s}:${newp} (and what they need)")
+    fi
     for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && lines+=("      will be at http://$addr:$p"); done
   done
   wiz_prereq "$ids"
@@ -196,6 +199,19 @@ wiz_install() {
   return 0
 }
 
+# wiz_offer_qr: the QR code needs a small tool (qrencode) that nobody asked for, so it is offered, never installed unasked. Only at a keyboard.
+wiz_offer_qr() {
+  local qr="${HS_QRENCODE:-qrencode}"
+  command -v "$qr" >/dev/null 2>&1 && return 0
+  [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ] && [ -t 1 ] && [ -z "${HS_NO_QR_OFFER:-}" ] || return 0
+  echo
+  if tui_yesno "Show a QR code your phone can scan? That installs one small tool (qrencode)." n; then
+    local log; log="$(mktemp)"
+    if sudo NEEDRESTART_SUSPEND=1 NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qrencode >"$log" 2>&1; then tui_ok "qrencode is installed."; else tail -10 "$log"; tui_warn "I could not install qrencode: the address above works without it."; fi
+    rm -f "$log"
+  fi
+  return 0
+}
 # wiz_next: "Your turn": what only you can do, with the ticks brought up to date, written to ~/SERVER-NEXT-STEPS.txt too
 wiz_next() {
   local addr file; addr="$(wiz_addr)"
@@ -205,7 +221,7 @@ wiz_next() {
   if [ "$NS_ANY" = 0 ]; then tui_say "Nothing is installed yet, so there is nothing for you to do. Start with:  $(hs_brand_cmd) wizard"; return 0; fi
   file="$(ns_write_file "$addr")"
   tui_say "This list is saved in $file"
-  [ -z "$NS_FIRST_TODO_URL" ] || { [ "$WIZ_QR" = 0 ] || ns_qr "$NS_FIRST_TODO_URL"; }
+  [ -z "$NS_FIRST_TODO_URL" ] || { [ "$WIZ_QR" = 0 ] || { wiz_offer_qr; ns_qr "$NS_FIRST_TODO_URL"; }; }
   tui_say "See it again, with the ticks brought up to date:  $(hs_brand_cmd) next"
   # Ubuntu asks for a restart after it installs a new kernel; the services start again by themselves
   if [ -e "${HS_REBOOT_FILE:-/var/run/reboot-required}" ]; then

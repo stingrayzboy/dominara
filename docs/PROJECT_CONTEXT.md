@@ -229,7 +229,7 @@ A **module** is the unit of choosing, installing, describing, testing and removi
 | `files` | Nextcloud (with its database and cache) | container | |
 | `monitoring` | Prometheus, Grafana, Loki, Alloy, node-exporter | container | |
 | `settop` | Kodi TV box | system | `media` |
-| `nas` | Samba shares, disk-health tools | system | |
+| `nas` | Samba shares (just Samba: disk-health tools are a separate Extra) | system | |
 | `console` | Cockpit web console | system | |
 | `remote` | Tailscale | system | |
 | `backup` | restic backups to USB | system | |

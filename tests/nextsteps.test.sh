@@ -53,6 +53,17 @@ test_without_qrencode_the_screen_says_how_to_get_one() {
   run env HS_QRENCODE=no-such-qr-command HS_NEXT_STEPS_FILE="$SB/NEXT.txt" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" next --plain
   assert_rc 0; assert_out "sudo apt install qrencode"; assert_not_out "Scan this with your phone"
 }
+test_the_qr_tool_is_offered_never_installed_unasked() {
+  world; lc_install jellyfin; answer 8096 '{"StartupWizardCompleted":false}'
+  # at a keyboard: asked, and "no" installs nothing
+  run_pty --timeout 20 --expect 'Show a QR code.*=>n' -- env HS_QRENCODE=no-such-qr HS_NEXT_STEPS_FILE="$SB/NEXT.txt" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" next
+  assert_rc 0; assert_out "installs one small tool (qrencode)"; assert_not_contains "$(cat "$SB/cmds.log")" "apt-get"
+  # "yes" installs exactly that one package, without the extras apt would suggest
+  : > "$SB/cmds.log"; run_pty --timeout 20 --expect 'Show a QR code.*=>y' -- env HS_QRENCODE=no-such-qr HS_NEXT_STEPS_FILE="$SB/NEXT.txt" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" next
+  assert_contains "$(cat "$SB/cmds.log")" "apt-get install -y -qq --no-install-recommends qrencode"
+  # not at a keyboard (or with --plain): never asked, never installed
+  : > "$SB/cmds.log"; D next --plain; assert_not_out "Show a QR code"; assert_not_contains "$(cat "$SB/cmds.log")" "apt-get"
+}
 test_the_end_of_an_install_shows_the_same_list() {
   world; answer 8096 '{"StartupWizardCompleted":false}'; echo jellyfin.service >> "$SB/active"; HS_WIZARD_PASS="--no-start" D add media --plain --yes; assert_rc 0; assert_out "Your turn"; assert_out "Set up Jellyfin"; assert_out "Open the address above"
 }

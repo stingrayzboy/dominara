@@ -6,6 +6,11 @@ RM() { mod remove "$@" --yes; }
 adopt_as() { mod adopt --source "$1" >/dev/null; }
 pkgs() { sort "$SB/pkgs" | tr '\n' ' '; }
 
+test_a_shared_folders_install_made_by_this_release_removes_only_samba_and_an_older_one_still_removes_all_it_added() {
+  lc_sys_world; printf '%s\n' samba >> "$SB/pkgs"; sys_put /etc/samba/smb.conf "[Movies]"; printf '%s\n' smbd.service >> "$SB/sysunits"; sys_pre nas ""; adopt_as installer
+  RM nas; assert_rc 0; assert_out "remove the packages: samba (needs administrator rights)"
+  lc_sys_world; sys_install nas; sys_pre nas ""; adopt_as installer; RM nas; assert_out "remove the packages: samba smbclient smartmontools"
+}
 test_a_dry_run_lists_every_step_that_needs_administrator_rights_and_changes_nothing() {
   lc_sys_world; sys_install nas console; sys_pre nas ""; sys_pre console ""; adopt_as installer; : > "$SB/cmds.log"
   mod remove nas console --dry-run; assert_rc 0; assert_out "THE PLAN (keep data)"; assert_out "would: stop and disable smbd.service (needs administrator rights)"; assert_out "would: remove /etc/cockpit/cockpit.conf (needs administrator rights)"
