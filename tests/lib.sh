@@ -51,6 +51,8 @@ mkrepo() {
   [ ! -f "$REPO/brand.conf" ] || cp "$REPO/brand.conf" "$FAKE/brand.conf"
   # the machine's own files (/etc, /usr/local) are a pretend, empty root in every test: what a test finds must never depend on the machine it runs on
   HS_LC_SYSROOT="$SB/root"; export HS_LC_SYSROOT; mkdir -p "$HS_LC_SYSROOT"
+  # the storage check the wizard runs before installing: a test must never look at the real disk, so it is a stand-in that says all is well
+  HS_PREFLIGHT="$SB/preflight-ok.sh"; export HS_PREFLIGHT; printf '#!/usr/bin/env bash\necho "Storage is fully available."\n' > "$HS_PREFLIGHT"; chmod +x "$HS_PREFLIGHT"
   # module.sh install runs a system module's installer (apt, sudo, accounts): a test must never run a real one. These stand-ins only write down that they were asked.
   HS_INSTALLERS="$SB/installers"; export HS_INSTALLERS; mkdir -p "$HS_INSTALLERS"; local i
   for i in setup-nas.sh setup-console.sh setup-kodi.sh setup-backup.sh setup-tailscale.sh; do

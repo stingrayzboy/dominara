@@ -22,7 +22,10 @@ if [ ! -s "$HS_APT_KEYRING" ] || [ ! -s "$HS_APT_LIST" ]; then
   printf 'deb [signed-by=%s] https://pkgs.tailscale.com/stable/ubuntu %s main\n' "$HS_APT_KEYRING" "$codename" | sudo tee "$HS_APT_LIST" >/dev/null
   sudo apt-get update -qq
 else say "  the package source is already there"; fi
-sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale
+# the package manager's own output goes to a file and is shown only if it fails (needrestart's screens are suspended for this one command)
+apt_log="$(mktemp)"
+sudo NEEDRESTART_SUSPEND=1 NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale >"$apt_log" 2>&1 || { tail -25 "$apt_log"; rm -f "$apt_log"; echo "The packages could not be installed (see above). Nothing else was changed." >&2; exit 1; }
+rm -f "$apt_log"
 sudo systemctl enable --now tailscaled.service >/dev/null 2>&1 || true
 say "2/3 Signing in"
 state="$(tailscale status --json 2>/dev/null | grep -o '"BackendState": *"[A-Za-z]*"' | head -1 | sed 's/.*: *"\(.*\)"/\1/' || true)"

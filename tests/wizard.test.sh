@@ -77,6 +77,42 @@ test_intel_graphics_bring_their_video_driver_and_the_groups() {
 test_nothing_is_installed_for_modules_that_install_their_own_packages() {
   world; MACHINE=nvidia-box D add nas --plain --yes; assert_rc 0; assert_not_out "Install the basics"; assert_not_contains "$(cat "$SB/cmds.log")" "install -y -qq podman"
 }
+# a storage check that finds the half-empty disk the Ubuntu installer leaves (the real wording of scripts/preflight.sh), until the volume is grown
+badstorage() {
+  stub lvextend 'echo "lvextend $*" >> "$SB/cmds.log"; : > "$SB/lv-extended"'
+  printf '#!/usr/bin/env bash\n[ ! -f "%s/lv-extended" ] || { echo "Storage is fully available."; exit 0; }\necho "  ✘ 30.5 GB of the LVM volume group on /dev/sda3 is not assigned to any volume (the disk is bigger than the volume on it)"\necho "      Use all of it:  %s"\necho "1 problem(s) above."; exit 1\n' "$SB" "${1:-sudo lvextend -r -l +100%FREE /dev/mapper/ubuntu--vg-ubuntu--lv}" > "$SB/preflight-bad.sh"; chmod +x "$SB/preflight-bad.sh"; export HS_PREFLIGHT="$SB/preflight-bad.sh"
+}
+test_a_half_empty_disk_is_found_and_fixed_before_anything_is_installed() {
+  world; badstorage; MACHINE=nvidia-box DI $'y\ny\n' add media --plain; assert_rc 0
+  assert_out "Before I install anything, your storage needs attention"; assert_out "not assigned to any volume"; assert_out "sudo lvextend -r -l +100%FREE /dev/mapper/ubuntu--vg-ubuntu--lv"; assert_out "The volume now uses the whole disk."; assert_out "Your turn"
+  assert_contains "$(cat "$SB/cmds.log")" "lvextend -r -l +100%FREE /dev/mapper/ubuntu--vg-ubuntu--lv"
+  local a b; a="$(grep -n 'lvextend' "$SB/cmds.log" | head -1 | cut -d: -f1)"; b="$(grep -n 'apt-get' "$SB/cmds.log" | head -1 | cut -d: -f1)"; [ -n "$a" ] && { [ -z "$b" ] || [ "$a" -lt "$b" ]; } || _fail "the disk was not fixed before the packages (lvextend line $a, apt line $b)"
+}
+test_declining_the_disk_fix_installs_nothing_at_all() {
+  world; badstorage; MACHINE=nvidia-box DI $'y\nn\n' add media --plain; assert_rc 1; assert_out "Nothing was installed."; assert_not_contains "$(cat "$SB/cmds.log")" "lvextend"; assert_not_contains "$(cat "$SB/cmds.log")" "apt-get"
+  [ ! -f "$HOME/.config/homeserver/wizard/services.conf" ] || _fail "a choice was stored although nothing was installed"
+}
+test_only_the_documented_disk_command_is_ever_run() {
+  world; badstorage "sudo lvextend -r -l +100%FREE /dev/x; touch $SB/pwned"; MACHINE=nvidia-box DI $'y\ny\n' add media --plain; assert_rc 1; assert_not_out "Use the whole disk now?"; assert_not_contains "$(cat "$SB/cmds.log")" "lvextend"; [ ! -e "$SB/pwned" ] || _fail "an unexpected command was run"
+}
+test_modules_that_need_no_containers_do_not_wait_for_the_storage_check() {
+  world; badstorage; MACHINE=nvidia-box D add nas --plain --yes; assert_rc 0; assert_not_out "Before I install anything"; assert_file_has "$SB/installer.log" "installer setup-nas.sh"
+}
+test_the_wizard_names_the_command_so_it_works_in_a_terminal_opened_before_the_install() {
+  world; D status --plain; assert_out "$HOME/.local/bin/dominara add"
+  mkdir -p "$SB/onpath"; printf '#!/bin/sh\n' > "$SB/onpath/dominara"; chmod +x "$SB/onpath/dominara"
+  run env PATH="$SB/onpath:$PATH" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" status --plain; assert_out "dominara add"; assert_not_out "$HOME/.local/bin/dominara add"
+}
+test_the_package_managers_noise_stays_out_of_the_way_unless_it_fails() {
+  world; stub apt-get 'echo "apt-get $*" >> "$SB/cmds.log"; echo "Scanning processes..."; echo "Pending kernel upgrade!"; exit 0'; MACHINE=nvidia-box D add media --plain --yes; assert_not_out "Scanning processes"; assert_not_out "Pending kernel upgrade"
+  assert_contains "$(cat "$SB/cmds.log")" "NEEDRESTART_SUSPEND"
+  world; stub apt-get 'echo "apt-get $*" >> "$SB/cmds.log"; echo "E: Unable to locate package podman"; exit 100'; MACHINE=nvidia-box D add media --plain --yes; assert_rc 1; assert_out "Unable to locate package podman"; assert_out "I could not install"
+}
+test_a_failed_install_tells_you_what_to_run_and_it_is_not_repair() {
+  # "repair" only restarts what is stopped: it cannot fix a failed install, so the advice must be to run the same add again
+  local m; m="$(grep 'The install stopped' "$REPO/lib/wizard.sh")"
+  assert_contains "$m" "add"; assert_not_contains "$m" "repair"
+}
 test_a_container_module_is_installed_through_bootstrap_with_the_options_the_caller_gave() {
   world; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'SERVICES_ENABLED="jellyfin"'; assert_out "Your turn"
 }
