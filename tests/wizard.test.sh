@@ -141,7 +141,7 @@ test_the_wizard_does_not_show_the_engines_own_words() {
   run bash "$FAKE/scripts/module.sh" install media --units "$FAKE/quadlet" --installed "$UD" -- --no-start; assert_out "bootstrap.sh will install"
 }
 test_the_review_screen_lists_the_packages_a_system_module_will_add_and_the_basics_have_no_extras() {
-  world; MACHINE=nvidia-box D add nas --plain --dry-run; assert_rc 0; assert_out "adds the package: samba (and what they need)"; assert_not_out "smbclient"; assert_not_out "smartmontools"; assert_not_out "qrencode"
+  world; MACHINE=nvidia-box D add nas --plain --dry-run; assert_rc 0; assert_out "adds the package: samba (and what it needs)"; assert_not_out "smbclient"; assert_not_out "smartmontools"; assert_not_out "qrencode"
   world; MACHINE=nvidia-box D add media --plain --yes; assert_out "Install the basics the containers need: podman curl"; assert_not_out "qrencode"
 }
 # Jellyfin updating itself is something nobody asked for: it is a question, and the answer without a keyboard is no
