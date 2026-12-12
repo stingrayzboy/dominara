@@ -169,7 +169,7 @@ The wizard writes the decisions as settings (`HOST_GPU`, `SERVICES_ENABLED`, `SV
 ## 5. How the person starts it (on the server)
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/stingrayzboy/homeserver/<release>/install.sh | bash
+wget -qO- https://raw.githubusercontent.com/stingrayzboy/dominara/<release>/install.sh | bash
 ```
 
 `install.sh` is deliberately small and does only this: print what it is about to do; check it is a supported system; download the **release tarball for a
@@ -565,7 +565,7 @@ Not changed, deliberately: the web console still installs Cockpit's three plugin
 **Still open** (each with a recommendation; where I hear nothing I will take the recommendation):
 
 1. **Supported systems.** *Recommended:* Ubuntu Server 26.04 on x86-64 first, anything else refused with a clear message; Debian and ARM later.
-2. **Where it lives.** A public release tag on `stingrayzboy/homeserver`, `install.sh` from `raw.githubusercontent.com`; a shorter address (a domain or a redirect, and the future *dominara* name) later. *Recommended: the GitHub address first.*
+2. **Where it lives.** A public release tag on `stingrayzboy/dominara`, `install.sh` from `raw.githubusercontent.com`; a shorter address (a domain or a redirect, and the future *dominara* name) later. *Recommended: the GitHub address first.*
 3. **Interface.** Pure Bash, or `whiptail`/`dialog`? *Recommended: pure Bash.*
 4. **People with one computer and no phone or tablet.** Say so plainly (plus the QR path), or offer an optional on-box browser later? *Recommended: say so plainly now; the on-box browser only as an explicit later module.*
 5. **Google Drive replacement scope.** Nextcloud files, calendar and contacts, without office editing (Collabora, OnlyOffice). Fine?

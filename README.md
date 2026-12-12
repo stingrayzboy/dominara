@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Home Server: media, photos, files and monitoring on a used mini PC" width="100%">
-</p>
-
-<p align="center">
   <img alt="Ubuntu" src="https://img.shields.io/badge/Ubuntu-Server%20LTS-E95420?logo=ubuntu&logoColor=white&style=for-the-badge">
   <img alt="Podman" src="https://img.shields.io/badge/Podman-rootless-892CA0?logo=podman&logoColor=white&style=for-the-badge">
   <img alt="Tailscale" src="https://img.shields.io/badge/Tailscale-remote%20access-242424?logo=tailscale&logoColor=white&style=for-the-badge">
@@ -21,7 +17,7 @@
 <p align="center"><b>Your domain. Your rules.</b></p>
 <p align="center"><sub>SELF-HOSTED &nbsp;·&nbsp; SELF-GOVERNED &nbsp;·&nbsp; SELF-RELIANT</sub></p>
 
-> ⭐ **If this saves you an afternoon, please [star the repo](https://github.com/stingrayzboy/homeserver)**: it is how other people find it. 🤝 **It is community-run and open source only, and it gets better when more people try it.** Hardware we have not tried, a bug, a clearer sentence, a new module: see [**Contributing**](#-help-make-it-better) below.
+> ⭐ **If this saves you an afternoon, please [star the repo](https://github.com/stingrayzboy/dominara)**: it is how other people find it. 🤝 **It is community-run and open source only, and it gets better when more people try it.** Hardware we have not tried, a bug, a clearer sentence, a new module: see [**Contributing**](#-help-make-it-better) below.
 
 ## 🧭 What is Dominara?
 
@@ -68,10 +64,10 @@ Pick any combination. Each is a module you can add or remove on its own:
 On a fresh **Ubuntu Server 26.04 LTS** (x86 mini PC, 8 GB of RAM or more, wired Ethernet), as your normal user:
 
 ```bash
-wget -O- https://raw.githubusercontent.com/stingrayzboy/homeserver/main/install.sh | bash
+wget -O- https://raw.githubusercontent.com/stingrayzboy/dominara/main/install.sh | bash
 ```
 
-It downloads the **latest release** from the [Releases page](https://github.com/stingrayzboy/homeserver/releases), prints its checksum (and checks it against the release's `SHA256SUMS` when the release has one), never touches a folder it did not make, puts the `dominara` command on your PATH and starts the guided setup, which **changes nothing until you say yes at the end**. Prefer to read it first? `wget -O install.sh https://raw.githubusercontent.com/stingrayzboy/homeserver/main/install.sh`, `less install.sh`, then `bash install.sh`. To pin a release: `bash install.sh --version v2.0`.
+It downloads the **latest release** from the [Releases page](https://github.com/stingrayzboy/dominara/releases), prints its checksum (and checks it against the release's `SHA256SUMS` when the release has one), never touches a folder it did not make, puts the `dominara` command on your PATH and starts the guided setup, which **changes nothing until you say yes at the end**. Prefer to read it first? `wget -O install.sh https://raw.githubusercontent.com/stingrayzboy/dominara/main/install.sh`, `less install.sh`, then `bash install.sh`. To pin a release: `bash install.sh --version v2.0`.
 
 **Time:** about 15 minutes after Ubuntu is installed, plus about 7 GB of downloads. **Status:** running on my own mini PC; installed from a blank Ubuntu on fresh VMs many times. **Honest limits:** [read them](#-honest-limits) before you trust it with anything you care about.
 
@@ -83,7 +79,7 @@ It downloads the **latest release** from the [Releases page](https://github.com/
 
 ```bash
 sudo apt update && sudo apt install -y git
-git clone https://github.com/stingrayzboy/homeserver.git ~/homeserver-config && cd ~/homeserver-config
+git clone https://github.com/stingrayzboy/dominara.git ~/homeserver-config && cd ~/homeserver-config
 scripts/install-command.sh && ~/.local/bin/dominara
 ```
 
@@ -127,7 +123,7 @@ sudo apt update && sudo NEEDRESTART_MODE=a apt full-upgrade -y     # NEEDRESTART
 sudo apt install -y podman git curl pciutils rsync samba smbclient smartmontools unattended-upgrades
 sudo apt install -y intel-media-va-driver vainfo ffmpeg && sudo usermod -aG render,video $USER   # Intel graphics. AMD: mesa-va-drivers instead. No GPU, or a VM: skip this line
 sudo loginctl enable-linger $USER             # lets your services start at boot
-git clone https://github.com/stingrayzboy/homeserver.git ~/homeserver-config && cd ~/homeserver-config
+git clone https://github.com/stingrayzboy/dominara.git ~/homeserver-config && cd ~/homeserver-config
 ```
 
 **Before anything else, check that all of your storage is available** (read-only, takes a second; the next step runs it too and stops if it fails):
@@ -153,7 +149,7 @@ downloads the images (it lists each one) and starts everything. About 5 to 15 mi
 scripts/check.sh        # expect "All good": 13 containers, every web page answers
 ```
 
-If something is not up yet, wait a minute and run it again. If one stays down: `journalctl --user -u <name> -n 50` ([Troubleshooting](https://github.com/stingrayzboy/homeserver/wiki/Troubleshooting)).
+If something is not up yet, wait a minute and run it again. If one stays down: `journalctl --user -u <name> -n 50` ([Troubleshooting](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting)).
 Prometheus's Targets page shows one red `smartctl` entry until you add disk-health monitoring from Extras: that is expected.
 
 ### 4. Open it
@@ -163,7 +159,7 @@ Prometheus's Targets page shows one red `smartctl` entry until you add disk-heal
 | Jellyfin (media) | `http://<server-ip>:8096` | Setup wizard; add your media folders (they are under `/media`) |
 | Immich (photos) | `http://<server-ip>:2283` | Create the admin, then add the Immich phone app and turn on backup |
 | Nextcloud (files) | `http://<server-ip>:8081` | User `admin`; password: `grep ADMIN_PASSWORD ~/homeserver/appdata/nextcloud/server.env` |
-| Cockpit (admin console, optional) | `https://<server-ip>:9091` | [Extras](https://github.com/stingrayzboy/homeserver/wiki/Extras): one copy-paste block, then sign in with your server user |
+| Cockpit (admin console, optional) | `https://<server-ip>:9091` | [Extras](https://github.com/stingrayzboy/dominara/wiki/Extras): one copy-paste block, then sign in with your server user |
 | Grafana (health) | `http://<server-ip>:3000` | User `admin`; password: `grep PASSWORD ~/homeserver/appdata/grafana/grafana.env`. The data sources and the Performance and Logs dashboards are already loaded |
 
 That is a working server. **Step 5 is how you get your movies and photos onto it** from a Mac or PC; everything after that is optional.
@@ -194,7 +190,7 @@ To change one, put a line in `~/.config/homeserver/<file>.conf` (this machine) o
 
 ## ➕ Extras
 
-On the wiki's **[Extras page](https://github.com/stingrayzboy/homeserver/wiki/Extras)**: hardware transcoding, **disk health (SMART)**, **GPU and heat graphs**. **Backups** have their own [page](https://github.com/stingrayzboy/homeserver/wiki/Backups): `dominara add backup` (or `scripts/setup-backup.sh`) makes a nightly, encrypted, restore-tested backup to a USB drive. It stopped my own small server twice from heat, so do the first run in a cool room.
+On the wiki's **[Extras page](https://github.com/stingrayzboy/dominara/wiki/Extras)**: hardware transcoding, **disk health (SMART)**, **GPU and heat graphs**. **Backups** have their own [page](https://github.com/stingrayzboy/dominara/wiki/Backups): `dominara add backup` (or `scripts/setup-backup.sh`) makes a nightly, encrypted, restore-tested backup to a USB drive. It stopped my own small server twice from heat, so do the first run in a cool room.
 
 ## 🔄 Keeping it running
 
@@ -208,7 +204,7 @@ On the wiki's **[Extras page](https://github.com/stingrayzboy/homeserver/wiki/Ex
 - **Nothing starts after a reboot:** `loginctl show-user $USER | grep Linger` must say `yes`.
 - **Immich or Nextcloud can't reach their database:** the two env files must hold the same database password.
 - **A share refuses your password:** `sudo smbpasswd -a $USER` (it is separate from your login).
-- More: the [Troubleshooting page](https://github.com/stingrayzboy/homeserver/wiki/Troubleshooting).
+- More: the [Troubleshooting page](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting).
 
 ## 📺 Use it as a TV box (Kodi)
 
@@ -230,7 +226,7 @@ scripts/setup-kodi.sh --undo     # take it away again
 
 **What it costs** (measured on the real mini PC): about **340 MB of RAM** while playing, Kodi at about **12% of one CPU core** for 1080p because the **Intel graphics decode the video** (confirmed: VAAPI), package temperature **66 to 69 °C** over 8 minutes, about 290 MB of disk, and no new network ports. Kodi is on screen about 20 seconds after boot, or about 30 with no network cable (the boot's wait for the network is capped at 15 seconds).
 
-**Status: works on the real mini PC** (an HP EliteDesk 800 G4 Mini with a 1080p monitor, keyboard and mouse). **Not tested yet:** 4K, HEVC and HDR on a TV, the sound level on a TV, and a real USB remote. The measured timings, the nuances and the screenshots are in [`docs/KODI_APPLIANCE.md`](docs/KODI_APPLIANCE.md), the evidence in [`docs/KODI_HARDWARE_CHECKS.md`](docs/KODI_HARDWARE_CHECKS.md) and the [wiki page](https://github.com/stingrayzboy/homeserver/wiki/Kodi-TV-Box).
+**Status: works on the real mini PC** (an HP EliteDesk 800 G4 Mini with a 1080p monitor, keyboard and mouse). **Not tested yet:** 4K, HEVC and HDR on a TV, the sound level on a TV, and a real USB remote. The measured timings, the nuances and the screenshots are in [`docs/KODI_APPLIANCE.md`](docs/KODI_APPLIANCE.md), the evidence in [`docs/KODI_HARDWARE_CHECKS.md`](docs/KODI_HARDWARE_CHECKS.md) and the [wiki page](https://github.com/stingrayzboy/dominara/wiki/Kodi-TV-Box).
 
 ## 🤝 Help make it better
 
@@ -238,7 +234,7 @@ This is a **community-run, open-source** project, and it is only as good as the 
 
 - ⭐ **Star the repo** so others can find it, and tell one person who wants their own server.
 - 🧪 **Try it on your hardware** and tell us what happened, good or bad: an AMD or NVIDIA machine, a Raspberry Pi or other ARM board, an old PC, a Wi-Fi-only laptop. The hardware step has fixtures for eleven kinds of machine; **a twelfth is a very welcome contribution** (see [`tests/fixtures/machines`](tests/fixtures/machines)).
-- 🐛 **Report a bug** or a confusing sentence: [open an issue](https://github.com/stingrayzboy/homeserver/issues). Say what you ran, what you expected and what happened; never paste a password.
+- 🐛 **Report a bug** or a confusing sentence: [open an issue](https://github.com/stingrayzboy/dominara/issues). Say what you ran, what you expected and what happened; never paste a password.
 - 📝 **Improve the words.** The wizard speaks to people who have never used a terminal. If anything is unclear to you, it is unclear to them.
 - 🧩 **Add a module.** A module is a folder (`modules/<name>/module.conf` and `next-steps.txt`) and a test: no wizard code to edit. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - 🔒 **Review the safety rules** (removal, passwords, the installer). The ones that matter most are written down in [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
@@ -259,7 +255,7 @@ Dominara is free and open-source software under the **[Apache License 2.0](LICEN
 
 ## 📚 More
 
-[Wiki](https://github.com/stingrayzboy/homeserver/wiki): [Why Podman and Quadlet](https://github.com/stingrayzboy/homeserver/wiki/Why-Podman-and-Quadlet) · [Hardware and buying guide](https://github.com/stingrayzboy/homeserver/wiki/Hardware-and-Buying-Guide) · [Monitoring](https://github.com/stingrayzboy/homeserver/wiki/Monitoring) · [Settings](https://github.com/stingrayzboy/homeserver/wiki/Settings) · [Troubleshooting](https://github.com/stingrayzboy/homeserver/wiki/Troubleshooting) · [Roadmap](https://github.com/stingrayzboy/homeserver/wiki/Roadmap)
+[Wiki](https://github.com/stingrayzboy/dominara/wiki): [Why Podman and Quadlet](https://github.com/stingrayzboy/dominara/wiki/Why-Podman-and-Quadlet) · [Hardware and buying guide](https://github.com/stingrayzboy/dominara/wiki/Hardware-and-Buying-Guide) · [Monitoring](https://github.com/stingrayzboy/dominara/wiki/Monitoring) · [Settings](https://github.com/stingrayzboy/dominara/wiki/Settings) · [Troubleshooting](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting) · [Roadmap](https://github.com/stingrayzboy/dominara/wiki/Roadmap)
 
 | Path | What |
 | --- | --- |
