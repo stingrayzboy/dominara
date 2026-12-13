@@ -60,7 +60,8 @@ else ok "all $(ls "$tmp/want" | wc -l | tr -d ' ') unit files match"; fi
 head1 "2. Files copied by hand"
 # repo path | path on the server (relative to the home folder) | optional (a machine without the hardware may not have it) | the unit that must be on this server for the file to belong
 # the dashboards belong to the server's hardware profile (lib/profile.sh): ask the server which one it is (HOST_PROFILE in its settings forces one)
-if ssh "$HOST" 'test -e /proc/driver/nvidia/version && { test -e /etc/cdi/nvidia.yaml || test -e /var/run/cdi/nvidia.yaml; }' 2>/dev/null; then dashdir=monitoring/grafana/profiles/nvidia/dashboards; else dashdir=monitoring/grafana/dashboards; fi
+prof="$(ssh "$HOST" 'if test -e /proc/driver/nvidia/version && { test -e /etc/cdi/nvidia.yaml || test -e /var/run/cdi/nvidia.yaml; }; then echo nvidia; fi' 2>/dev/null || true)"
+if [ "$prof" = nvidia ]; then dashdir=monitoring/grafana/profiles/nvidia/dashboards; else dashdir=monitoring/grafana/dashboards; fi
 manifest='monitoring/alloy.alloy|homelab/monitoring/alloy.alloy||alloy
 systemd-user/podman-auto-update.timer.d/schedule.conf|.config/systemd/user/podman-auto-update.timer.d/schedule.conf|
 monitoring/grafana/provisioning/datasources/datasources.yml|homelab/monitoring/grafana-provisioning/datasources/datasources.yml||grafana
