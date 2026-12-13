@@ -89,4 +89,8 @@ test_the_probe_reads_the_real_machine_when_no_fixture_is_given() {
   run bash "$REPO/scripts/probe.sh"; assert_rc 0; assert_out "ARCH="; assert_out "MEM_MB="; assert_not_out "MEM_MB=0"
 }
 test_unknown_options_are_refused() { run bash "$REPO/scripts/probe.sh" --nope; assert_rc 2; assert_err "unknown option"; }
+test_an_amd_processor_that_only_reports_through_hwmon_still_has_its_temperature_read() {
+  # a Ryzen 5800X with an RTX 3060 Ti (a real gaming PC): no thermal zone, only k10temp; the hotter NVMe sensor must not count
+  PR ryzen-rtx3060ti; assert_out "THERMAL_MAX_C=41"; assert_out 'GPU_VENDORS="nvidia"'
+}
 run_tests "$@"

@@ -63,6 +63,12 @@ EOF
   kinds="${kinds# }"; case "$kinds" in 'wired wireless'|'wireless wired') kinds=both ;; '') kinds=none ;; esac
   # temperature now (the hottest sensor), whole degrees
   for t in "$r"/sys/class/thermal/thermal_zone*/temp; do [ -r "$t" ] || continue; temp="$(( $(cat "$t" 2>/dev/null || echo 0) / 1000 ))"; [ "$temp" -le "$max" ] || max="$temp"; done
+  # AMD (and some Intel) machines report the processor only through hwmon (k10temp, coretemp, zenpower), with no thermal zone at all
+  for t in "$r"/sys/class/hwmon/hwmon*/temp*_input; do
+    [ -r "$t" ] || continue
+    case "$(cat "$(dirname "$t")/name" 2>/dev/null)" in k10temp|coretemp|zenpower|acpitz) ;; *) continue ;; esac
+    temp="$(( $(cat "$t" 2>/dev/null || echo 0) / 1000 ))"; [ "$temp" -le "$max" ] || max="$temp"
+  done
   # TCP ports something is already listening on
   ports="$(_probe_cmd ss ss -ltnH | awk '{n=split($4,a,":"); print a[n]}' | grep -E '^[0-9]+$' | sort -n | uniq | tr '\n' ' ' | sed 's/ $//')"
   printf 'ARCH=%s\nCPU_MODEL="%s"\nCPU_CORES=%s\nINTEL_GEN=%s\nMEM_MB=%s\nDISK_FREE_GB=%s\nVIRT=%s\nGPU_VENDORS="%s"\nGPU_RENDER_NODE=%s\nHUC=%s\nNETWORK=%s\nTHERMAL_MAX_C=%s\nPORTS_IN_USE="%s"\n' \
