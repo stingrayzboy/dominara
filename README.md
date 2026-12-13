@@ -71,6 +71,9 @@ It downloads the **latest release** from the [Releases page](https://github.com/
 
 **Time:** about 15 minutes after Ubuntu is installed, plus about 7 GB of downloads. **Status:** running on my own mini PC; installed from a blank Ubuntu on fresh VMs many times. **Honest limits:** [read them](#-honest-limits) before you trust it with anything you care about.
 
+<p align="center"><img src="docs/images/wizard-screen.png" alt="The Dominara guided setup in a terminal: the logo, a look at this computer, and a list of things your server can do, ticked with the space bar" width="100%"></p>
+<p align="center"><sub>The guided setup: it looks at your computer, then asks what you want. Nothing is installed until you say so.</sub></p>
+
 ## 🚀 Install
 
 **1. Install Ubuntu Server 26.04 LTS** on a used mini PC (x86, 8 GB of RAM or more, an SSD of 256 GB or more, wired Ethernet). Write the ISO to a USB stick (balenaEtcher), boot from it, choose the minimal install, tick **Install OpenSSH server**, and **on the storage screen set `ubuntu-lv` to the maximum size** (the default leaves half the disk unused; `dominara` checks this and tells you how to fix it). Give the server a **DHCP reservation** on your router, then `ssh <user>@<server-ip>`.
