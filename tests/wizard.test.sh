@@ -268,8 +268,8 @@ test_if_the_database_refuses_nothing_else_is_changed() {
   assert_not_contains "$(cat "$SB/cmds.log")" "systemctl"
 }
 # ---- hardware offers (the NVIDIA card, disk health) ----
-nvstub() { printf '#!/usr/bin/env bash\necho "setup-nvidia $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-nvidia.sh"; printf '#!/usr/bin/env bash\necho "setup-smart $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-smart.sh"; chmod +x "$FAKE/scripts/setup-nvidia.sh" "$FAKE/scripts/setup-smart.sh"; : > "$SB/nv.log"; }
-HWENV() { printf 'env HS_NO_SHELL_RESTART=1 HS_NO_QR_OFFER=1 HS_WIZARD_PASS=--no-start HS_PROBE_ROOT=%s/nvidia-box/root HS_PROBE_FIXTURE=%s/nvidia-box LC_ALL=C.UTF-8 TERM=xterm-256color' "$FX" "$FX"; }
+nvstub() { printf '#!/usr/bin/env bash\necho "setup-nvidia $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-nvidia.sh"; printf '#!/usr/bin/env bash\necho "setup-smart $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-smart.sh"; chmod +x "$FAKE/scripts/setup-nvidia.sh" "$FAKE/scripts/setup-smart.sh"; : > "$SB/nv.log"; mkdir -p "$SB/nvempty"; export HS_NV_ROOT="$SB/nvempty"; }
+HWENV() { mkdir -p "$SB/nvempty"; printf 'env HS_NV_ROOT=%s/nvempty HS_NO_SHELL_RESTART=1 HS_NO_QR_OFFER=1 HS_WIZARD_PASS=--no-start HS_PROBE_ROOT=%s/nvidia-box/root HS_PROBE_FIXTURE=%s/nvidia-box LC_ALL=C.UTF-8 TERM=xterm-256color' "$SB" "$FX" "$FX"; }
 test_without_a_keyboard_the_nvidia_offer_is_named_but_nothing_is_done() {
   world; nvstub; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_out "This computer can also: nvidia"; assert_out "dominara hardware"
   [ ! -s "$SB/nv.log" ] || _fail "the NVIDIA setup ran without being asked"
