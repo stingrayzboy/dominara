@@ -124,7 +124,7 @@ Everything the wizard does is a script you can run yourself. The packages, the s
 ```bash
 sudo apt update && sudo NEEDRESTART_MODE=a apt full-upgrade -y     # NEEDRESTART_MODE=a stops a "restart services?" screen from waiting for a key
 sudo apt install -y podman git curl pciutils rsync samba smbclient smartmontools unattended-upgrades
-sudo apt install -y intel-media-va-driver vainfo ffmpeg && sudo usermod -aG render,video $USER   # Intel graphics. AMD: mesa-va-drivers instead. No GPU, or a VM: skip this line
+sudo apt install -y intel-media-va-driver vainfo ffmpeg && sudo usermod -aG render,video $USER   # Intel graphics. AMD: mesa-va-drivers instead. NVIDIA: scripts/setup-nvidia.sh instead. No GPU, or a VM: skip this line
 sudo loginctl enable-linger $USER             # lets your services start at boot
 git clone https://github.com/stingrayzboy/dominara.git ~/homeserver-config && cd ~/homeserver-config
 ```
@@ -236,7 +236,7 @@ scripts/setup-kodi.sh --undo     # take it away again
 This is a **community-run, open-source** project, and it is only as good as the number of different machines and people it has met. **You do not need to write code to help:**
 
 - ⭐ **Star the repo** so others can find it, and tell one person who wants their own server.
-- 🧪 **Try it on your hardware** and tell us what happened, good or bad: an AMD or NVIDIA machine, a Raspberry Pi or other ARM board, an old PC, a Wi-Fi-only laptop. The hardware step has fixtures for eleven kinds of machine; **a twelfth is a very welcome contribution** (see [`tests/fixtures/machines`](tests/fixtures/machines)).
+- 🧪 **Try it on your hardware** and tell us what happened, good or bad: an AMD graphics card, Intel Arc, a Raspberry Pi or other ARM board, an old PC, a Wi-Fi-only laptop. The hardware step has fixtures for eleven kinds of machine; **a twelfth is a very welcome contribution** (see [`tests/fixtures/machines`](tests/fixtures/machines)).
 - 🐛 **Report a bug** or a confusing sentence: [open an issue](https://github.com/stingrayzboy/dominara/issues). Say what you ran, what you expected and what happened; never paste a password.
 - 📝 **Improve the words.** The wizard speaks to people who have never used a terminal. If anything is unclear to you, it is unclear to them.
 - 🧩 **Add a module.** A module is a folder (`modules/<name>/module.conf` and `next-steps.txt`) and a test: no wizard code to edit. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -244,10 +244,26 @@ This is a **community-run, open-source** project, and it is only as good as the 
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to run the tests (on a Linux VM, never on your own computer), the few rules that never bend, and how a change goes from idea to merged.
 
+## 🖥️ Does it work on my hardware?
+
+Dominara learns one kind of hardware at a time. Each kind it has been run on has its own verified settings (for Grafana, a separate set of dashboards per kind), and what has **not** been run is listed as not tested.
+
+| Hardware | Status | What was checked |
+| --- | --- | --- |
+| **Intel mini PC** (HP EliteDesk 800 G4 Mini, i5-8500T, UHD 630) | ✅ Verified | Everything: all modules, Intel hardware transcoding (VAAPI), Kodi on a screen, Grafana |
+| **Virtual machine** (Hyper-V, no GPU) | ✅ Verified | The guided setup and every module, many times (this is where the tests run) |
+| **AMD processor** (Ryzen 7 5800X, 16 threads, 16 GB) with **NVIDIA graphics** (RTX 3060 Ti), NVMe + SATA disks, Ubuntu 26.04 dual-booted with Windows | ✅ Verified up to the items below | Install of media, photos, files, monitoring, shared folders, web console and the TV box; the NVIDIA driver and container toolkit by one command (`scripts/setup-nvidia.sh`); Jellyfin sees the card and its NVENC encoder ran (12 encodes at once, about 7 live 1080p60 streams in all); Kodi draws on the card and starts NVIDIA's hardware decoder; NVMe and SATA health in Grafana; its own dashboard set (see [Hardware Compatibility](https://github.com/stingrayzboy/dominara/wiki/Hardware-Compatibility)) |
+| **AMD graphics** (Radeon, or a Ryzen with graphics) | ⚠️ Not tested | The code path exists (VAAPI through `mesa-va-drivers`) but no such machine has been available |
+| **Intel Arc**, **ARM boards** (Raspberry Pi), very old PCs | ⚠️ Not tested | Fixtures for the hardware probe only |
+
+Not verified on **any** hardware yet: a film played from a real phone or TV app while the GPU transcodes it, 4K, HDR and HEVC through Kodi, a USB remote and HDMI-CEC. Remote access sign-out, a reboot test of a wizard-built server and a first-time user are also still open (see the Roadmap in the wiki).
+
+Got something not in this table? Run `dominara probe`, and [tell us what happened](https://github.com/stingrayzboy/dominara/issues).
+
 ## ⚠️ Honest limits
 
 - **One copy of your data on a USB drive in the same room is not a backup strategy.** The backup tooling is tested on VMs and **paused on my own server** (the first run overheated it). It only counts once the weekly restore test has passed.
-- Tested on **Intel** machines and VMs. AMD, NVIDIA and ARM paths are untested on real hardware.
+- **Hardware:** verified on an Intel mini PC, a VM, and an AMD Ryzen + NVIDIA RTX PC; AMD graphics, Intel Arc and ARM are untested. The table is in [Does it work on my hardware?](#-does-it-work-on-my-hardware).
 - **Remote access:** the install, including the sign-in with a real phone and account, has been run end to end on a real (virtual) machine. **Signing out again** (`dominara remove remote`) against a real account, and deleting the machine from the admin page, has not yet been verified: treat sign-out as unproven until someone has done it.
 - The Kodi TV box is verified at 1080p H.264; 4K, HEVC, HDR, a real USB remote and HDMI-CEC are not.
 - It is a hobby project written down as I learned it, **with no warranty.** Back up before you trust it with anything you care about.
