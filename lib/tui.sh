@@ -262,7 +262,11 @@ _tui_line() {
     IFS= read -rsn1 k || { TUI_LINE=""; return 1; }
     case "$k" in
       '') printf '\n'; return 0 ;;
-      $'\033') while IFS= read -rsn1 -t 0.05 seq; do case "$seq" in [A-Za-z~]) break ;; esac; done ;;   # swallow the rest of ESC [ ... letter
+      $'\033') IFS= read -rsn1 -t 0.05 seq || continue                      # swallow the rest of the escape sequence
+        case "$seq" in
+          '[') while IFS= read -rsn1 -t 0.05 seq; do case "$seq" in [@-~]) break ;; esac; done ;;   # ESC [ ... one final byte (arrows, Home, Delete, F-keys)
+          O) IFS= read -rsn1 -t 0.05 seq || true ;;                                              # ESC O A: the same arrows in "application" mode
+        esac ;;
       $'\177'|$'\b') if [ -n "$TUI_LINE" ]; then TUI_LINE="${TUI_LINE%?}"; printf '\b \b'; fi ;;
       $'\003') printf '\n'; return 1 ;;
       [[:print:]]) TUI_LINE="$TUI_LINE$k"; printf '%s' "$k" ;;
