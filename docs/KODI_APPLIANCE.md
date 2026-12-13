@@ -53,6 +53,13 @@ Tested on the VM: `Ctrl+Alt+T` showed `homeserver login:`, logged in from the ke
 - **X must start from the active screen (found on the real PC).** If someone is logged in on the console (tty1) when X starts, the system hands X the graphics card "paused"; X then falls back to the generic `fbdev` driver, which gives a **dim, flickering screen**, and crashes, and the service restarts it in a loop. `run-kodi` therefore switches to VT7 first, through one allowed sudo command (`chvt 7`). On the VM this had needed a workaround; on the real box it was the whole problem. (My first guess, the old Intel display driver, was wrong: the log showed `modesetting` was chosen.)
 - I did not add a firewall step: with no Ethernet or Wi-Fi there is nothing to defend. If you do connect it to a network, everything on the host (SSH, Samba, Jellyfin, Immich, ...) answers on that network, as at home.
 
+## On NVIDIA graphics (a Ryzen 7 5800X with an RTX 3060 Ti, 13 December 2026)
+`dominara add settop` needed no change. With the NVIDIA driver installed (see `scripts/setup-nvidia.sh`), X starts on the `nvidia` driver on the
+connected DisplayPort screen (2560x1440, up to 144 Hz), Kodi reports `GL_RENDERER = NVIDIA GeForce RTX 3060 Ti`, and Kodi creates a VDPAU decoder
+context (NVIDIA's hardware decoding; its library `libvdpau_nvidia` comes with the driver; H.264 up to 4096x4096, MPEG-2, VC-1 and MPEG-4 are listed).
+The Intel driver step is skipped (the script installs it only for Intel graphics). **Not verified:** a film actually playing with hardware decoding
+(Kodi's Process Info should say VDPAU), HEVC and 10-bit through VDPAU, audio on this machine, and HDR.
+
 ## Not tested yet (needs the real mini PC)
 - VA-API hardware decoding (`vainfo`, Kodi Process Info should say VAAPI), `intel_gpu_top`.
 - HDMI audio and the DisplayPort-to-HDMI adapter, 4K, HDR.
