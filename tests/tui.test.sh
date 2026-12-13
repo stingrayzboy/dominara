@@ -173,7 +173,7 @@ test_a_narrow_window_makes_a_narrow_box() {
 }
 test_arrow_keys_at_a_yes_no_question_are_ignored_not_printed_as_codes() {
   # on a real terminal (or the Linux text console) pressing Up or Down at "[Y/n]" used to print ^[[A on the screen
-  PT 'tui_init; tui_yesno "Go on?" y; echo "rc=$?"' --keys 'Go on\?.*\]=>\x1b[A\x1b[B\x1b[A\n'
+  PT 'tui_init; tui_yesno "Go on?" y; echo "rc=$?"' --keys 'Go on\?.*\]=>\x1b[A\x1b[B\x1bOA\x1b[3~\n'
   assert_out "rc=0"; assert_not_out "^[["; assert_not_out $'\033[A'
 }
 run_tests "$@"
