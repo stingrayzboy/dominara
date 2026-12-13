@@ -327,12 +327,19 @@ wiz_offer_qr() {
   return 0
 }
 # wiz_next: "Your turn": what only you can do, with the ticks brought up to date, written to ~/SERVER-NEXT-STEPS.txt too
+wiz_pending_restart_note() {
+  [ -e "$WIZ_STATE_DIR/pending-hardware" ] || return 0
+  tui_say ""; tui_warn "A RESTART IS NEEDED to finish the NVIDIA setup:  sudo reboot   (then run  $(hs_brand_cmd)  again: it gives Jellyfin the card by itself)"
+}
 wiz_next() {
   local addr file; addr="$(wiz_addr)"
   tui_banner "$(tui_emoji "🙋")Your turn" "what is left for you"
   echo
   ns_render screen "$addr"
-  if [ "$NS_ANY" = 0 ]; then tui_say "Nothing is installed yet, so there is nothing for you to do. Start with:  $(hs_brand_cmd) wizard"; return 0; fi
+  if [ "$NS_ANY" = 0 ]; then
+    tui_say "Nothing is installed yet, so there is nothing for you to do. Start with:  $(hs_brand_cmd) wizard"
+    wiz_pending_restart_note; return 0
+  fi
   file="$(ns_write_file "$addr")"
   tui_say "This list is saved in $file"
   [ -z "$NS_FIRST_TODO_URL" ] || { [ "$WIZ_QR" = 0 ] || { wiz_offer_qr; ns_qr "$NS_FIRST_TODO_URL"; }; }
@@ -341,9 +348,7 @@ wiz_next() {
   if [ -e "${HS_REBOOT_FILE:-/var/run/reboot-required}" ]; then
     tui_say ""; tui_warn "Ubuntu installed updates that need a restart (a new kernel). Restart when it suits you:  sudo reboot   (your services start again by themselves)"
   fi
-  if [ -e "$WIZ_STATE_DIR/pending-hardware" ]; then
-    tui_say ""; tui_warn "A RESTART IS NEEDED to finish the NVIDIA setup:  sudo reboot   (then run  $(hs_brand_cmd)  again: it gives Jellyfin the card by itself)"
-  fi
+  wiz_pending_restart_note
   # a terminal that was open before the install does not have ~/.local/bin on its PATH yet
   if ! command -v "$HS_BRAND_COMMAND" >/dev/null 2>&1; then
     tui_say ""; tui_say "To type just  $HS_BRAND_COMMAND  in this terminal, run once:  export PATH=\"\$HOME/.local/bin:\$PATH\"   (a new terminal has it already)"
