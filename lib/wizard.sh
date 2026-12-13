@@ -275,7 +275,7 @@ wiz_pick() {
 }
 
 wiz_flow_wizard() {
-  tui_banner "$(tui_emoji "🏠")$HS_BRAND_NAME" "$HS_BRAND_TAGLINE"
+  tui_logo
   tui_box "" "I will ask what you want your server to do, then set it up for you. Nothing is installed until you say so at the end."
   wiz_hardware
   if [ "$WIZ_REFUSED" = 1 ]; then echo; tui_err "I cannot go on until that is fixed. Nothing was changed."; return 1; fi
