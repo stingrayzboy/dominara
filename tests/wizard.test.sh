@@ -19,10 +19,10 @@ test_a_broken_brand_file_is_reported_and_safe_words_are_used() {
 }
 
 # ---- the command ----
-test_the_logo_and_the_licence_line_come_from_the_brand_and_stay_plain_off_a_terminal() {
+test_the_logo_shows_in_help_and_the_installer_and_stays_plain_off_a_terminal() {
   world; D help; assert_rc 0; assert_out "Your domain. Your rules."; assert_out "SELF-HOSTED / SELF-GOVERNED / SELF-RELIANT"; assert_out "Faraz Noor and the Dominara contributors"; assert_out "Apache License 2.0"
   assert_not_out "█"; assert_not_out $'\033'
-  D version; assert_rc 0; assert_out "Faraz Noor and the Dominara contributors"; assert_out "Apache License 2.0"
+  D version; assert_rc 0; assert_not_out "Apache License"; D logo; assert_rc 0; assert_out "SELF-RELIANT"
   run bash -c "export LANG=en_US.UTF-8 COLUMNS=80; . '$REPO/lib/brand.sh'; hs_brand_load; . '$REPO/lib/tui.sh'; tui_init; _logo_fits() { return 0; }; tui_logo"; assert_out "██████╗"; assert_out "SELF-GOVERNED"; assert_out "© 2026 Faraz Noor"
   run bash -c ". '$REPO/lib/logo.sh'; for r in \"\${HS_LOGO_ROWS[@]}\"; do echo \"\${#r}\"; done | sort -u"; assert_eq "65" "$O" "every row of the logo is the same width"
 }

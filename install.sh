@@ -87,6 +87,7 @@ mkdir -p "$tmp/new"; tar -xzf "$tmp/$file" -C "$tmp/new" --strip-components=1 ||
 printf '%s\n' "$TAG" > "$tmp/new/.release-version"
 if [ -e "$DEST" ]; then old="$DEST.before-$TAG-$(date +%Y%m%d%H%M%S)"; mv "$DEST" "$old"; say "The earlier release was moved to $old (your settings and data are not in it)."; fi
 mkdir -p "$(dirname "$DEST")"; mv "$tmp/new" "$DEST"
+if [ -t 1 ]; then "$DEST/scripts/dominara" logo 2>/dev/null || true; fi   # the logo, once, on the first run (on a terminal only)
 say "Unpacked into $DEST"
 # ---- 5. the command, and the wizard ----
 "$DEST/scripts/install-command.sh"
