@@ -101,6 +101,7 @@ After the first run the command is on your PATH. **Everything you do later is on
 | `dominara add [module]` | add something later (a list to tick when you name none) |
 | `dominara remove [module]` | take something off: **keeps your data by default**; deleting it needs you to type the module's name, and can copy it somewhere first |
 | `dominara repair` | start what is installed but not running |
+| `dominara hardware` | set up what this computer's hardware can do for what you installed: the NVIDIA card for Jellyfin (driver, container toolkit, hardware video) and disk health in Grafana. The wizard offers it by itself; it asks first and says when a restart is needed |
 | `dominara db immich\|nextcloud shell\|dump\|reset-password` | the way into the databases (their passwords are generated; **you never type them**) |
 | `dominara probe` | what this computer is, and what the server should do about it |
 | `dominara module ...` | the engine underneath, with every option (`--dry-run`, `--yes`, `--all` ...) |

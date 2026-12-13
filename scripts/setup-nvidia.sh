@@ -74,5 +74,10 @@ elif [ "$have_driver" = 1 ] || [ "$need_restart" = 0 ]; then sudo install -d -m 
 else say "  the toolkit writes it by itself once the new driver is running (after the restart)"; fi
 
 say ""
-if [ "$need_restart" = 1 ]; then say "A RESTART IS NEEDED before the new driver works:  sudo reboot"; say "Then run  scripts/bootstrap.sh  (or  dominara repair ) so Jellyfin is given the card. After that, in Jellyfin: Dashboard > Playback > Transcoding > Nvidia NVENC."
-else say "Done. Run  scripts/bootstrap.sh  so Jellyfin is given the card. Then, in Jellyfin: Dashboard > Playback > Transcoding > Nvidia NVENC."; fi
+# started by the wizard (HS_WIZARD_RUN=1): it says what comes next itself, so only the restart is named here
+if [ "$need_restart" = 1 ]; then
+  say "A RESTART IS NEEDED before the new driver works:  sudo reboot"
+  [ -n "${HS_WIZARD_RUN:-}" ] || say "Then run  scripts/bootstrap.sh  (or  dominara repair ) so Jellyfin is given the card. After that, in Jellyfin: Dashboard > Playback > Transcoding > Nvidia NVENC."
+else
+  [ -n "${HS_WIZARD_RUN:-}" ] || say "Done. Run  scripts/bootstrap.sh  so Jellyfin is given the card. Then, in Jellyfin: Dashboard > Playback > Transcoding > Nvidia NVENC."
+fi

@@ -6,6 +6,7 @@
 #   <command> add [MODULE]     add something (media, photos, files, monitoring, settop, nas, console, backup)
 #   <command> remove [MODULE]  take something off; your data is kept unless you ask for it to go
 #   <command> repair           start what is installed but not running
+#   <command> hardware         set up what this computer's hardware can do for what is installed (the NVIDIA card, disk health)
 #   <command> db immich|nextcloud shell|dump|reset-password    the way into a database (their passwords are generated; you never type them)
 #   <command> probe            what this computer is, and what the server should do about it
 #   <command> module ...       the engine underneath, for every option (module.sh --help)
@@ -21,7 +22,7 @@ here="$(cd "$(dirname "$src")" && pwd)"
 sub="${1:-}"; [ $# -eq 0 ] || shift
 case "$sub" in
   ""|wizard) exec "$here/wizard.sh" wizard "$@" ;;
-  status|next|add|remove|repair) exec "$here/wizard.sh" "$sub" "$@" ;;
+  status|next|add|remove|repair|hardware) exec "$here/wizard.sh" "$sub" "$@" ;;
   db) exec "$here/db.sh" "$@" ;;
   probe) if [ "${1:-}" = --report ] || [ "${1:-}" = --decide ] || [ "${1:-}" = --facts ]; then exec "$here/probe.sh" "$@"; else exec "$here/probe.sh" --report "$@"; fi ;;
   module|modules) exec "$here/module.sh" "$@" ;;
