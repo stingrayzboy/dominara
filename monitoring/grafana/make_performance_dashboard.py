@@ -9,6 +9,10 @@ Everything is plain PromQL over node-exporter, the SMART exporter and the GPU te
 """
 import json
 import pathlib
+import sys
+
+# The profile: no argument = the default dashboards (built and verified on an Intel mini PC). "nvidia" = a PC with an NVIDIA card (profile_nvidia.py).
+PROFILE = sys.argv[1] if len(sys.argv) > 1 else "default"
 
 # Fixed uids, set by provisioning/datasources/datasources.yml. A picker variable ("${ds}") would make an old bookmark or tab with a stale
 # var-ds=<old id> in its URL turn every panel into "No data" (it happened when the data sources were recreated), and there is only one of each.
@@ -363,7 +367,11 @@ dash = {
     "panels": P,
 }
 
-OUT = pathlib.Path(__file__).parent / "dashboards"
+if PROFILE != "default":
+    sys.path.insert(0, str(pathlib.Path(__file__).parent))
+    __import__("profile_" + PROFILE).apply_performance(P, globals())
+OUT = pathlib.Path(__file__).parent / "dashboards" if PROFILE == "default" else pathlib.Path(__file__).parent / "profiles" / PROFILE / "dashboards"
+OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "performance.json").write_text(json.dumps(dash, indent=2) + "\n")
 print(f"wrote performance.json with {len(P)} panels")
 
@@ -436,6 +444,7 @@ L += [logs_panel("SSH sign-ins", 0, y + 1, 12, 9, '{unit="ssh.service"} |~ "Acce
       logs_panel("Updates", 0, y + 10, 12, 8, '{job="journal"} |~ "(?i)unattended-upgrade|apt-daily|Daily apt"', "Automatic security updates."),
       logs_panel("Drive health (smartd and exporter)", 12, y + 10, 12, 8, '{unit=~"smartd.*|smartmontools.*|smartctl-exporter"}', "The SSD's own self-tests and the exporter reading it.")]
 
+if PROFILE != "default": __import__("profile_" + PROFILE).apply_logs(L, globals())
 logs = {
     "title": "Home Server – Logs", "uid": "hs-logs", "schemaVersion": 39, "version": 1, "refresh": "30s",
     "time": {"from": "now-3h", "to": "now"}, "tags": ["homeserver", "logs"], "graphTooltip": 1, "timezone": "browser",

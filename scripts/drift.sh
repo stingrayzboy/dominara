@@ -59,6 +59,8 @@ else ok "all $(ls "$tmp/want" | wc -l | tr -d ' ') unit files match"; fi
 # ---- 2. files copied by hand --------------------------------------------------------------------------------------
 head1 "2. Files copied by hand"
 # repo path | path on the server (relative to the home folder) | optional (a machine without the hardware may not have it) | the unit that must be on this server for the file to belong
+# the dashboards belong to the server's hardware profile (lib/profile.sh): ask the server which one it is (HOST_PROFILE in its settings forces one)
+if ssh "$HOST" 'test -e /proc/driver/nvidia/version && { test -e /etc/cdi/nvidia.yaml || test -e /var/run/cdi/nvidia.yaml; }' 2>/dev/null; then dashdir=monitoring/grafana/profiles/nvidia/dashboards; else dashdir=monitoring/grafana/dashboards; fi
 manifest='monitoring/alloy.alloy|homelab/monitoring/alloy.alloy||alloy
 systemd-user/podman-auto-update.timer.d/schedule.conf|.config/systemd/user/podman-auto-update.timer.d/schedule.conf|
 monitoring/grafana/provisioning/datasources/datasources.yml|homelab/monitoring/grafana-provisioning/datasources/datasources.yml||grafana
@@ -88,10 +90,10 @@ while IFS='|' read -r lp rp opt need; do
     bad "$lp differs from ~/$rp"
     ssh "$HOST" "cat ~/$rp" > "$tmp/remote.file"; diff -u "$lp" "$tmp/remote.file" | mask | head -30 | sed 's/^/      /' || true
   fi
-done <<< "$manifest"
+done <<< "${manifest//monitoring\/grafana\/dashboards\//$dashdir/}"
 
 # ---- 3 to 6: checks that need to run on the server ----------------------------------------------------------------
-scp -q backup/host-snapshot.sh host/system/smartctl-exporter.container monitoring/grafana/dashboards/performance.json monitoring/grafana/dashboards/logs.json "$HOST:$rdir/"
+scp -q backup/host-snapshot.sh host/system/smartctl-exporter.container "$dashdir/performance.json" "$dashdir/logs.json" "$HOST:$rdir/"
 cat > "$tmp/remote.sh" <<'REMOTE'
 #!/usr/bin/env bash
 # Runs on the server. Prints "OK|text", "BAD|text", "SKIP|text" or "HEAD|text". Never prints a secret.

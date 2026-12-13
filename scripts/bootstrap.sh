@@ -79,7 +79,8 @@ if has alloy; then install -m 644 monitoring/alloy.alloy "$L/"; fi
 if has grafana; then
   P="$L/grafana-provisioning"
   install -m 644 monitoring/grafana/provisioning/datasources/datasources.yml "$P/datasources/"
-  install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml monitoring/grafana/dashboards/performance.json monitoring/grafana/dashboards/logs.json "$P/dashboards/"
+  . lib/profile.sh; dashdir="$(hs_profile_dashdir)"; echo "  dashboards: the $(hs_profile) profile"
+  install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
 fi
 echo "  done"
 
