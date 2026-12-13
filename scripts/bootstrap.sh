@@ -72,6 +72,7 @@ has loki && podman unshare chown -R 10001:10001 "$L/loki"
 echo "  done"
 
 say "3/6 Configs and dashboards"
+. lib/profile.sh
 # the two files that hold a setting (the scrape interval, Loki's retention) are filled in from your settings; only a changed file is written
 if has prometheus; then scripts/render-units.sh install monitoring/prometheus.yml "$L/prometheus/prometheus.yml" || exit 1; fi
 if has loki; then scripts/render-units.sh install monitoring/loki-config.yml "$L/loki-config.yml" || exit 1; fi
@@ -79,8 +80,14 @@ if has alloy; then install -m 644 monitoring/alloy.alloy "$L/"; fi
 if has grafana; then
   P="$L/grafana-provisioning"
   install -m 644 monitoring/grafana/provisioning/datasources/datasources.yml "$P/datasources/"
-  . lib/profile.sh; dashdir="$(hs_profile_dashdir)"; echo "  dashboards: the $(hs_profile) profile"
+  dashdir="$(hs_profile_dashdir)"; echo "  dashboards: the $(hs_profile) profile"
   install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
+fi
+# the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
+if has node-exporter && [ "$(hs_profile)" = nvidia ]; then
+  install -m 755 monitoring/gpu-metrics.sh "$L/gpu-metrics.sh"; mkdir -p "$L/textfile" "$HOME/.config/systemd/user"
+  cp systemd-user/gpu-metrics.service systemd-user/gpu-metrics.timer "$HOME/.config/systemd/user/"
+  if [ "$live" = 1 ]; then systemctl --user daemon-reload && systemctl --user enable --now gpu-metrics.timer >/dev/null 2>&1 && echo "  the card's numbers are written every minute for the dashboards (gpu-metrics.timer)"; fi
 fi
 echo "  done"
 

@@ -6,6 +6,7 @@
 #   wizard.sh add [MODULE...]   add something (a list to tick when no module is named)
 #   wizard.sh remove [MODULE...]   take something off, keeping your data unless you say otherwise
 #   wizard.sh repair            start what is installed but not running
+#   wizard.sh hardware          set up what this computer's hardware can do for what is installed (the NVIDIA card, disk health)
 #   options: --plain (no colour, no boxes: for screen readers and slow links), --dry-run (show the plan only), --yes (do not ask to confirm)
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -43,5 +44,6 @@ case "$cmd" in
   add)       wiz_flow_add ${args[@]+"${args[@]}"} && wiz_fresh_shell ;;
   remove)    wiz_flow_remove ${args[@]+"${args[@]}"} ;;
   repair)    wiz_flow_repair ${args[@]+"${args[@]}"} ;;
+  hardware)  wiz_flow_hardware ;;
   *) echo "unknown screen: $cmd (try --help)" >&2; exit 2 ;;
 esac

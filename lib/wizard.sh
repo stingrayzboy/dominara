@@ -4,6 +4,8 @@
 # Design: docs/WIZARD_PLAN.md sections 2, 7 and 8. Nothing is changed until the person says so on the review screen.
 
 WIZ_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$WIZ_HERE/lib/profile.sh"
+WIZ_STATE_DIR="${HS_WIZARD_STATE_DIR:-$HOME/.config/homeserver}"; WIZ_OFFERS=""; WIZ_HW_ACCEPT=""; WIZ_VIRT=none; WIZ_HW_LOOKED=0
 WIZ_QDIR="$WIZ_HERE/quadlet"; WIZ_UDIR="${HS_LC_UNITDIR:-$HOME/.config/containers/systemd}"
 WIZ_QR=1; WIZ_DRY=0; WIZ_YES=0; WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""
 
@@ -50,19 +52,19 @@ wiz_status() {
 # wiz_hardware: look at this computer and say what it means (the probe's decisions). Sets WIZ_REFUSED, WIZ_SETTINGS, WIZ_DROP.
 wiz_hardware() {
   local facts decisions level id text effect mark
-  WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""
+  WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""; WIZ_OFFERS=""; WIZ_VIRT=none; WIZ_HW_LOOKED=1
   facts="$("$WIZ_HERE/scripts/probe.sh" --facts)"; decisions="$("$WIZ_HERE/scripts/probe.sh" --decide)"
   tui_say "I looked at this computer:"
   while IFS='|' read -r level id text effect; do
     [ -n "$level" ] || continue
     case "$level" in ok) mark="$(tui_c green)$(tui_sym ok)$(tui_c reset)" ;; info) mark="$(tui_sym dot)" ;; warn) mark="$(tui_c yellow)$(tui_sym warn)$(tui_c reset)" ;; refuse) mark="$(tui_c red)$(tui_sym err)$(tui_c reset)"; WIZ_REFUSED=1 ;; esac
     printf ' %s %s\n' "$mark" "$text"
-    case "$effect" in set:*) WIZ_SETTINGS="$WIZ_SETTINGS ${effect#set:}" ;; drop:*) WIZ_DROP="$WIZ_DROP ${effect#drop:}" ;; esac
+    case "$effect" in set:*) WIZ_SETTINGS="$WIZ_SETTINGS ${effect#set:}" ;; drop:*) WIZ_DROP="$WIZ_DROP ${effect#drop:}" ;; offer:*) WIZ_OFFERS="$WIZ_OFFERS ${effect#offer:}" ;; esac
   done <<EOF
 $decisions
 EOF
   WIZ_SETTINGS="${WIZ_SETTINGS# }"; WIZ_DROP="${WIZ_DROP# }"
-  : "$facts"
+  WIZ_VIRT="$(printf '%s\n' "$facts" | sed -n 's/^ *VIRT=//p' | head -1)"; : "${WIZ_VIRT:=none}"
 }
 # wiz_write_settings: the hardware step's settings go into the wizard's own layer (never the person's files)
 wiz_write_settings() {
@@ -155,10 +157,102 @@ wiz_ask_updates() {
   case " $WIZ_SETTINGS " in *" UPDATE_UNITS= "*) ;; *) WIZ_SETTINGS="$WIZ_SETTINGS UPDATE_UNITS=" ;; esac
 }
 # wiz_review IDS: the plan in plain words; returns 0 if the person says go
+# ---- hardware offers: what this computer can do that the chosen modules would not use on their own ----------------------------------
+# The probe says what the hardware can do; the wizard OFFERS it (never silently). An offer is listed on the review screen, asked about at a keyboard
+# (default yes), and skipped with --yes or --dry-run (they say "offered, not done" and name the command for later). Today: the NVIDIA card for
+# Jellyfin (driver + container toolkit; needs a restart) and disk health for Grafana (a read-only exporter for the NVMe/SATA disks).
+wiz_hw_candidates() {
+  local ids=" $1 "; WIZ_HW_CAND=""
+  case " $WIZ_OFFERS " in *" nvidia "*) case "$ids" in *" media "*) WIZ_HW_CAND="$WIZ_HW_CAND nvidia" ;; esac ;; esac
+  if [ "$WIZ_VIRT" = none ]; then case "$ids" in *" monitoring "*) [ -e "${HS_SMART_UNIT:-/etc/containers/systemd/smartctl-exporter.container}" ] || WIZ_HW_CAND="$WIZ_HW_CAND smart" ;; esac; fi
+  WIZ_HW_CAND="${WIZ_HW_CAND# }"
+}
+wiz_hw_text() {
+  case "$1" in
+    nvidia) printf '%s' "use the NVIDIA graphics card for video in Jellyfin (installs NVIDIA's driver and container toolkit from NVIDIA's own package source; a restart is needed afterwards)" ;;
+    smart) printf '%s' "show your disks' health in Grafana (a small read-only exporter container for the NVMe and SATA disks it finds)" ;;
+  esac
+}
+# wiz_hw_ask IDS: ask about each candidate; sets WIZ_HW_ACCEPT
+wiz_hw_ask() {
+  local o; WIZ_HW_ACCEPT=""; wiz_hw_candidates "$1"
+  [ -n "$WIZ_HW_CAND" ] || return 0
+  if [ "$WIZ_YES" = 1 ] || [ "$WIZ_DRY" = 1 ] || [ "$TUI_PLAIN" = 1 ] || ! [ -t 0 ]; then
+    tui_say "This computer can also: $WIZ_HW_CAND. Not done now (nothing was asked). To set it up:  $(hs_brand_cmd) hardware"; return 0
+  fi
+  for o in $WIZ_HW_CAND; do
+    echo; tui_say "This computer can do more: $(wiz_hw_text "$o")."
+    if tui_yesno "Set that up too?" y; then WIZ_HW_ACCEPT="$WIZ_HW_ACCEPT $o"; fi
+  done
+  WIZ_HW_ACCEPT="${WIZ_HW_ACCEPT# }"
+  [ -n "$WIZ_HW_ACCEPT" ] || tui_say "Left alone. You can set it up later:  $(hs_brand_cmd) hardware"
+}
+# wiz_hw_run: do what was accepted. A failure here never stops the modules that were chosen: it says so and how to try again.
+wiz_hw_run() {
+  local o
+  for o in $WIZ_HW_ACCEPT; do
+    case "$o" in
+      nvidia)
+        tui_say "Setting up the NVIDIA card (driver and container toolkit) ..."
+        wiz_clear_stale_gpu
+        if HS_WIZARD_RUN=1 "$WIZ_HERE/scripts/setup-nvidia.sh" --yes; then
+          # a new driver only works after a restart; remember that, and finish the setup (Jellyfin, dashboards) by itself the next time
+          if ! hs_nvidia_ready; then mkdir -p "$WIZ_STATE_DIR"; grep -qx nvidia "$WIZ_STATE_DIR/pending-hardware" 2>/dev/null || echo nvidia >> "$WIZ_STATE_DIR/pending-hardware"; fi
+        else tui_warn "The NVIDIA setup did not finish. Your other choices are not affected. Try again later:  $(hs_brand_cmd) hardware"; fi ;;
+      smart)
+        tui_say "Setting up disk health for Grafana ..."
+        "$WIZ_HERE/scripts/setup-smart.sh" --yes || tui_warn "Disk health could not be set up. Your other choices are not affected. Try again later:  $(hs_brand_cmd) hardware" ;;
+    esac
+  done
+}
+# wiz_installed_ids: the modules that are on this server now
+wiz_installed_ids() {
+  local id out=""
+  for id in $(hs_mod_ids); do hs_mod_read "$id" >/dev/null 2>&1 || continue; case "$(hs_mod_state "$WIZ_QDIR" "$WIZ_UDIR" "$id")" in running|installed|stopped|partial) out="$out $id" ;; esac; done
+  printf '%s' "${out# }"
+}
+# wiz_stale_gpu: an older wizard wrote HOST_GPU="none" into ITS OWN settings layer when it saw an NVIDIA card that was not ready yet. That value would keep the
+# card unused after the driver arrives, so it is cleared (only that exact value, only in the wizard's own layer; a choice made by hand is never touched).
+wiz_stale_gpu() { local f; f="$(hs_wizard_file host)"; [ -f "$f" ] && grep -qx 'HOST_GPU="none"' "$f"; }
+wiz_clear_stale_gpu() { wiz_stale_gpu || return 0; hs_wizard_unset host HOST_GPU; tui_say "(An older setup had told Jellyfin not to use the graphics card; that is cleared.)"; }
+# wiz_finish_hardware: after the restart the NVIDIA driver is running: give Jellyfin the card, switch NVENC on, and use the NVIDIA dashboards. It re-runs the
+# normal install for what is already installed (the engine skips what is done), which is where those steps live. It also repairs a server whose card is
+# ready but was left switched off by an older setup (the stale HOST_GPU="none" above).
+wiz_finish_hardware() {
+  local f="$WIZ_STATE_DIR/pending-hardware" id cont="" pend=0 stale=0 media=0
+  [ -e "$f" ] && grep -qx nvidia "$f" && pend=1
+  [ -e "$f" ] && [ "$pend" = 0 ] && rm -f "$f"
+  hs_nvidia_ready && wiz_stale_gpu && stale=1
+  [ "$pend" = 1 ] || [ "$stale" = 1 ] || return 0
+  if ! hs_nvidia_ready; then tui_warn "The NVIDIA setup is waiting for a restart:  sudo reboot   (then run  $(hs_brand_cmd)  again and it finishes by itself)"; return 0; fi
+  for id in $(wiz_installed_ids); do case "$id" in media) media=1 ;; esac; done
+  [ "$media" = 1 ] || { rm -f "$f"; return 0; }
+  tui_say "The NVIDIA driver is running. Finishing the setup: giving Jellyfin the card and switching on its hardware video ..."
+  wiz_clear_stale_gpu
+  for id in $(wiz_installed_ids); do hs_mod_read "$id" >/dev/null 2>&1; [ "$MOD_KIND" = container ] && cont="$cont $id"; done
+  export HS_QUIET_ENGINE=1 HS_INTERNAL_PASSWORDS=generated
+  if "$WIZ_HERE/scripts/module.sh" install ${cont# }; then rm -f "$f"; tui_ok "The NVIDIA card is set up."; else tui_warn "That did not finish. Try:  $(hs_brand_cmd) repair"; fi
+}
+# wiz_flow_hardware: the same offers for a server that is already set up (also what the wizard asks after showing the status)
+wiz_flow_hardware() {
+  local inst; wiz_finish_hardware
+  [ "$WIZ_HW_LOOKED" = 1 ] || wiz_hardware
+  inst="$(wiz_installed_ids)"; [ -n "$inst" ] || { tui_say "Nothing is installed yet, so there is nothing for the hardware to help. Start with:  $(hs_brand_cmd) wizard"; return 0; }
+  wiz_hw_candidates "$inst"
+  [ -n "$WIZ_HW_CAND" ] || { tui_say "Nothing more to set up for this computer's hardware."; return 0; }
+  WIZ_HW_ACCEPT=""
+  if [ "$WIZ_DRY" = 1 ]; then tui_say "(dry run) This computer can: $WIZ_HW_CAND. Nothing was changed."; return 0; fi
+  if [ "$WIZ_YES" = 1 ]; then WIZ_HW_ACCEPT="$WIZ_HW_CAND"; else wiz_hw_ask "$inst"; fi
+  [ -n "$WIZ_HW_ACCEPT" ] || return 0
+  wiz_hw_run; wiz_finish_hardware
+  [ ! -e "$WIZ_STATE_DIR/pending-hardware" ] || { echo; tui_warn "A RESTART IS NEEDED to finish the NVIDIA setup:  sudo reboot   (then run  $(hs_brand_cmd)  again)"; }
+}
+
 wiz_review() {
   local ids="$1" id ram=0 addr k p lines=() shown="" kv
   addr="$(wiz_addr)"
   wiz_ask_updates "$ids"
+  wiz_hw_ask "$ids"
   for id in $ids; do
     hs_mod_read "$id" >/dev/null; ram=$((ram + MOD_RAM_MB))
     lines+=("$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE")
@@ -168,6 +262,7 @@ wiz_review() {
     fi
     for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && lines+=("      will be at http://$addr:$p"); done
   done
+  for id in $WIZ_HW_ACCEPT; do lines+=("" "Also, because of this computer: $(wiz_hw_text "$id")"); done
   wiz_prereq "$ids"
   local pre=(); while IFS= read -r a; do [ -z "$a" ] || pre+=("$a"); done < <(wiz_prereq_lines)
   tui_box "This is what I will do" "${lines[@]}" "" "About $ram MB of memory in all. Nothing is installed until you say yes." ${WIZ_UPDATE_NOTE:+"$WIZ_UPDATE_NOTE"} ${pre[@]+"" "First, with your administrator password:" "${pre[@]}"}
@@ -208,6 +303,7 @@ wiz_install() {
   wiz_write_settings
   wiz_prereq "$ids"; wiz_prereq_run || return 1
   export HS_DROP_UNITS="$WIZ_DROP"
+  [ -z "$WIZ_HW_ACCEPT" ] || wiz_hw_run
   export HS_QUIET_ENGINE=1   # the engine's own words ("bootstrap.sh will install ... no choice is stored") are for people who run it by hand, not for the wizard's screens
   export HS_INTERNAL_PASSWORDS=generated   # the databases' passwords are made and kept, never asked for or shown: dominara db is the way in
   if [ -n "$sys" ]; then "$WIZ_HERE/scripts/module.sh" install ${sys# } || { tui_err "Something did not finish. Nothing else was started. Read the lines above, then run  $(hs_brand_cmd) add ${sys# }  again."; return 1; }; fi
@@ -245,6 +341,9 @@ wiz_next() {
   if [ -e "${HS_REBOOT_FILE:-/var/run/reboot-required}" ]; then
     tui_say ""; tui_warn "Ubuntu installed updates that need a restart (a new kernel). Restart when it suits you:  sudo reboot   (your services start again by themselves)"
   fi
+  if [ -e "$WIZ_STATE_DIR/pending-hardware" ]; then
+    tui_say ""; tui_warn "A RESTART IS NEEDED to finish the NVIDIA setup:  sudo reboot   (then run  $(hs_brand_cmd)  again: it gives Jellyfin the card by itself)"
+  fi
   # a terminal that was open before the install does not have ~/.local/bin on its PATH yet
   if ! command -v "$HS_BRAND_COMMAND" >/dev/null 2>&1; then
     tui_say ""; tui_say "To type just  $HS_BRAND_COMMAND  in this terminal, run once:  export PATH=\"\$HOME/.local/bin:\$PATH\"   (a new terminal has it already)"
@@ -281,7 +380,9 @@ wiz_flow_wizard() {
   if [ "$WIZ_REFUSED" = 1 ]; then echo; tui_err "I cannot go on until that is fixed. Nothing was changed."; return 1; fi
   local any=0 id
   for id in $(hs_mod_ids); do hs_mod_read "$id" >/dev/null; case "$(hs_mod_state "$WIZ_QDIR" "$WIZ_UDIR" "$id")" in running|installed|stopped|partial) any=1 ;; esac; done
-  if [ "$any" = 1 ]; then echo; tui_say "This server already has things installed."; wiz_status
+  if [ "$any" = 1 ]; then echo; tui_say "This server already has things installed."; wiz_finish_hardware; wiz_status
+    # what this computer can do that the installed modules are not using yet (asked at a keyboard only)
+    if [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ]; then wiz_hw_candidates "$(wiz_installed_ids)"; [ -z "$WIZ_HW_CAND" ] || { echo; wiz_flow_hardware; }; fi
     # at a keyboard, offer the picker right away (a person who ran the wizard wants to choose something); never with --yes or --dry-run
     if [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ] && tui_yesno "Add something else now?" y; then echo; wiz_flow_add; fi
     return 0; fi
@@ -340,4 +441,4 @@ wiz_flow_remove() {
   # shellcheck disable=SC2086
   "$WIZ_HERE/scripts/module.sh" remove $ids ${flags[@]+"${flags[@]}"}
 }
-wiz_flow_repair() { "$WIZ_HERE/scripts/module.sh" repair "$@"; }
+wiz_flow_repair() { wiz_finish_hardware; "$WIZ_HERE/scripts/module.sh" repair "$@"; }

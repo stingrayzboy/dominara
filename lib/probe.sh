@@ -129,7 +129,7 @@ hs_rules() {
                   else _rule warn gpu "Intel graphics found but the video device is missing. Jellyfin will use the processor until that is fixed (see the hardware acceleration guide)." "set:HOST_GPU=none"; fi ;;
            amd) _rule warn gpu "AMD graphics found. The server can use it for video, but this project has only tested Intel, so treat it as experimental." "set:HOST_GPU=amd" ;;
            nvidia) if [ "$NVIDIA_READY" = yes ]; then _rule ok gpu "NVIDIA graphics found, with its driver and the container toolkit already set up. Jellyfin will use it for video (NVENC), which saves a lot of heat and power." "set:HOST_GPU=nvidia"
-                   else _rule info gpu "NVIDIA graphics found. Jellyfin will use the processor until the NVIDIA driver and container toolkit are installed. One command does that (it asks first, and needs a restart afterwards):  scripts/setup-nvidia.sh" "set:HOST_GPU=none"; fi ;;
+                   else _rule info gpu "NVIDIA graphics found, but its driver and container toolkit are not installed, so Jellyfin would use the processor. The setup can install them for you (it asks first, and a restart is needed afterwards)." "offer:nvidia"; fi ;;
            *) [ "$VIRT" != none ] || _rule info gpu "A graphics chip was found that I do not recognise ($GPU_VENDORS). Jellyfin will use the processor." "set:HOST_GPU=none" ;;
          esac
        fi ;;

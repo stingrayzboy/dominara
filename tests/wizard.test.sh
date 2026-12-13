@@ -158,10 +158,10 @@ test_jellyfin_does_not_update_itself_unless_you_say_so() {
 }
 test_at_a_keyboard_you_are_asked_and_yes_turns_the_weekly_update_on_and_no_leaves_it_off() {
   world; local E1="env HS_NO_SHELL_RESTART=1 HS_NO_QR_OFFER=1 HS_WIZARD_PASS=--no-start HS_PROBE_ROOT=$FX/nvidia-box/root HS_PROBE_FIXTURE=$FX/nvidia-box LC_ALL=C.UTF-8 TERM=xterm-256color"
-  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
   assert_rc 0; assert_out "Should Jellyfin update itself, every Sunday at 04:00?"; assert_out "Jellyfin will only update when you tell it to."; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'UPDATE_UNITS=""'
   rm -rf "$HOME/.config/homeserver" "$HOME/.config/containers"; world
-  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>y' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>y' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
   assert_rc 0; assert_out "Jellyfin will update itself every Sunday at 04:00 (you chose this)."; if grep -q 'UPDATE_UNITS' "$HOME/.config/homeserver/wizard/services.conf" 2>/dev/null; then _fail "yes should leave the default alone"; fi
 }
 test_modules_without_jellyfin_are_not_asked_about_updates() {
@@ -266,5 +266,35 @@ test_if_the_database_refuses_nothing_else_is_changed() {
   dbworld; touch "$SB/psql-fails"; DB immich reset-password --yes; assert_rc 1; assert_err "refused the change. Nothing was changed."
   assert_eq "oldpassword1111" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; assert_eq "oldpassword1111" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; if ls "$HS_APPDATA"/immich/*.new.* >/dev/null 2>&1; then _fail "a temporary file was left"; fi
   assert_not_contains "$(cat "$SB/cmds.log")" "systemctl"
+}
+# ---- hardware offers (the NVIDIA card, disk health) ----
+nvstub() { printf '#!/usr/bin/env bash\necho "setup-nvidia $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-nvidia.sh"; printf '#!/usr/bin/env bash\necho "setup-smart $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-smart.sh"; chmod +x "$FAKE/scripts/setup-nvidia.sh" "$FAKE/scripts/setup-smart.sh"; : > "$SB/nv.log"; }
+HWENV() { printf 'env HS_NO_SHELL_RESTART=1 HS_NO_QR_OFFER=1 HS_WIZARD_PASS=--no-start HS_PROBE_ROOT=%s/nvidia-box/root HS_PROBE_FIXTURE=%s/nvidia-box LC_ALL=C.UTF-8 TERM=xterm-256color' "$FX" "$FX"; }
+test_without_a_keyboard_the_nvidia_offer_is_named_but_nothing_is_done() {
+  world; nvstub; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_out "This computer can also: nvidia"; assert_out "dominara hardware"
+  [ ! -s "$SB/nv.log" ] || _fail "the NVIDIA setup ran without being asked"
+}
+test_at_a_keyboard_yes_runs_the_nvidia_setup_lists_it_on_the_review_and_remembers_the_restart() {
+  world; nvstub; local E1; E1="$(HWENV)"
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>y' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
+  assert_rc 0; assert_out "Also, because of this computer: use the NVIDIA graphics card"; assert_file_has "$SB/nv.log" "setup-nvidia --yes"
+  assert_file_has "$HOME/.config/homeserver/pending-hardware" "nvidia"; assert_out "A RESTART IS NEEDED to finish the NVIDIA setup"
+}
+test_at_a_keyboard_no_leaves_the_card_alone_and_names_the_later_command() {
+  world; nvstub; local E1; E1="$(HWENV)"
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
+  assert_rc 0; assert_out "dominara hardware"; [ ! -s "$SB/nv.log" ] || _fail "the NVIDIA setup ran after a no"; assert_no_file "$HOME/.config/homeserver/pending-hardware"
+}
+test_the_hardware_command_sets_up_what_an_installed_server_could_use_and_a_failure_stops_nothing() {
+  world; nvstub; lc_install jellyfin; MACHINE=nvidia-box D hardware --plain --yes; assert_rc 0; assert_file_has "$SB/nv.log" "setup-nvidia --yes"; assert_file_has "$HOME/.config/homeserver/pending-hardware" "nvidia"
+  rm -f "$HOME/.config/homeserver/pending-hardware"; printf '#!/usr/bin/env bash\nexit 1\n' > "$FAKE/scripts/setup-nvidia.sh"
+  MACHINE=nvidia-box D hardware --plain --yes; assert_rc 0; assert_out "The NVIDIA setup did not finish"
+}
+test_after_the_restart_the_pending_nvidia_step_finishes_by_itself_and_is_forgotten() {
+  world; nvstub; lc_install jellyfin; mkdir -p "$HOME/.config/homeserver" "$SB/nvroot/proc/driver/nvidia" "$SB/nvroot/etc/cdi"; echo nvidia > "$HOME/.config/homeserver/pending-hardware"
+  : > "$SB/nvroot/proc/driver/nvidia/version"
+  MACHINE=nvidia-box D hardware --plain; assert_out "waiting for a restart"; assert_file_has "$HOME/.config/homeserver/pending-hardware" "nvidia"
+  : > "$SB/nvroot/etc/cdi/nvidia.yaml"; export HS_NV_ROOT="$SB/nvroot"; MACHINE=nvidia-box D hardware --plain; unset HS_NV_ROOT
+  assert_out "The NVIDIA driver is running. Finishing the setup"; assert_no_file "$HOME/.config/homeserver/pending-hardware"
 }
 run_tests "$@"
