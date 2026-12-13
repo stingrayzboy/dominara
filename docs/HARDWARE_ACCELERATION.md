@@ -6,8 +6,10 @@ look finished while not working.
 
 > **What is verified, and what is not.** Verified on my server (Intel integrated graphics in an HP EliteDesk 800 G4 Mini): the
 > device is inside the Jellyfin container, `vainfo` lists the Intel driver, and a real hardware H.264 encode ran at about 21x real
-> time. **Not verified:** a transcode started from a real Jellyfin client, and every AMD and NVIDIA path below, which comes from
-> the upstream projects' documentation. I have no AMD or NVIDIA GPU on a Linux machine to test with.
+> time. **Verified on NVIDIA (13 December 2026):** a Ryzen 7 5800X
+> with an RTX 3060 Ti on Ubuntu 26.04: the driver (620, open kernel module), NVIDIA's container toolkit (1.20) and a CDI spec were installed by
+> `scripts/setup-nvidia.sh`, and a rootless Podman container lists the card with `nvidia-smi`. **Not verified:** a transcode started from a real
+> Jellyfin client on any GPU, the AMD path (from the upstream projects' documentation; no AMD graphics on Linux here), and NVENC inside Jellyfin itself.
 
 ## 1. Find out what you have
 
@@ -44,7 +46,7 @@ Copy no GPU file and stop here.
 | --- | --- | --- | --- | --- |
 | **Intel CPU with integrated graphics** (most "Core" chips; mini PCs like the EliteDesk) | VAAPI (or Intel QSV) | `intel-media-va-driver` for 5th gen (Broadwell) and newer; `i965-va-driver` only for older chips | `20-gpu-intel-or-amd.conf.example` | **Verified** |
 | **AMD GPU or APU** (Radeon, Ryzen with graphics) | VAAPI | `mesa-va-drivers` | `20-gpu-intel-or-amd.conf.example` (same file) | Untested. Encode support varies by generation: check `vainfo` for `VAEntrypointEncSlice` |
-| **NVIDIA GPU** | NVENC / NVDEC | NVIDIA driver + NVIDIA Container Toolkit + a CDI spec | `20-gpu-nvidia.conf.example` | Untested. Consumer cards cap simultaneous NVENC streams: check NVIDIA's table |
+| **NVIDIA GPU** | NVENC / NVDEC | NVIDIA driver + NVIDIA Container Toolkit + a CDI spec | `20-gpu-nvidia.conf.example` | **Container side verified** (`scripts/setup-nvidia.sh` installs the driver, toolkit and CDI spec; the card is visible in a rootless container). NVENC inside Jellyfin not yet run. Consumer cards cap simultaneous NVENC streams: check NVIDIA's table |
 | **Intel Arc** | VAAPI through the iHD driver | `intel-media-va-driver`, and a recent kernel | `20-gpu-intel-or-amd.conf.example` | Untested |
 | **Raspberry Pi, Rockchip and other ARM boards** | V4L2 / RKMPP, different containers | n/a | Not covered here | Not covered |
 | **No GPU** (including any virtual machine) | CPU ("software") transcoding | `ffmpeg` is already in the Jellyfin image | **Copy no GPU file** | Verified: Jellyfin runs and answers |
@@ -55,7 +57,7 @@ Copy no GPU file and stop here.
 | --- | --- | --- |
 | HP EliteDesk 800 G4 Mini, Intel Core i5-8500T (the real server) | Intel integrated graphics (Intel lists UHD 630 for this chip) | VAAPI works inside the container |
 | Hyper-V virtual machine (the test bed) | None. A synthetic display only (`/dev/dri/card1`, no `renderD128`) | Software path. Jellyfin runs, no GPU lines |
-| The Windows PC hosting that VM (AMD Ryzen 7 5800X, NVIDIA RTX 3060 Ti) | Has a GPU, **but Hyper-V on client Windows cannot pass a GPU to a Linux VM** | Unusable for this: a good example of "has a GPU" not meaning "the VM can use it" |
+| The Windows PC hosting that VM (AMD Ryzen 7 5800X, NVIDIA RTX 3060 Ti) | Has a GPU, **but Hyper-V on client Windows cannot pass a GPU to a Linux VM** | Unusable *as a VM*. The same PC dual-booted into Ubuntu Server is the NVIDIA test machine: the Ryzen 5800X has **no integrated graphics**, so the RTX card is the only GPU, `/dev/dri/renderD128` belongs to the NVIDIA driver (not VAAPI), and the processor temperature is only visible through `k10temp` |
 
 If you plan to pick hardware for this server, the cheapest reliable choice is a machine with an **Intel CPU that has integrated graphics**:
 no extra card, little power, and the path that is verified here. (The Ryzen 5800X above is an example of a good CPU with *no* integrated graphics.)
@@ -74,7 +76,7 @@ no extra card, little power, and the path that is verified here. (The Ryzen 5800
      podman exec jellyfin /usr/lib/jellyfin-ffmpeg/ffmpeg -hide_banner -init_hw_device vaapi=va:/dev/dri/renderD128 \
        -f lavfi -i testsrc=duration=1:size=320x240 -vf 'format=nv12,hwupload' -c:v h264_vaapi -f null -
      ```
-   - NVIDIA: `podman exec jellyfin nvidia-smi` lists the card.
+   - NVIDIA: `podman exec jellyfin nvidia-smi` lists the card. To get the driver, toolkit and CDI spec in one step: `scripts/setup-nvidia.sh` (it asks first; a new driver needs a restart; `--undo` takes the toolkit away again and leaves the driver). Then `scripts/bootstrap.sh` adds the Jellyfin drop-in on its own (`HOST_GPU=auto` or `nvidia`).
 4. **Switch it on in Jellyfin. It is off by default.** Dashboard, Playback, Transcoding: choose **VAAPI** (Intel, AMD), **Intel QuickSync** (Intel), or
    **Nvidia NVENC**; set the VA-API device to `/dev/dri/renderD128`; tick the codecs your GPU supports for hardware decoding
    (`vainfo` shows them: H.264, HEVC, VP9, AV1 vary by generation); tick **Enable hardware encoding**. Save.

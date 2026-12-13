@@ -42,6 +42,8 @@ $(_probe_cmd lspci lspci -nn)
 EOF
   vendors="${vendors# }"; [ -n "$vendors" ] || vendors=none
   node=no; [ -e "$r/dev/dri/renderD128" ] && node=yes
+  # NVIDIA is ready for containers when its driver is loaded AND the container toolkit has written a CDI description of the card
+  nvready=no; [ -e "$r/proc/driver/nvidia/version" ] && { [ -e "$r/etc/cdi/nvidia.yaml" ] || [ -e "$r/var/run/cdi/nvidia.yaml" ]; } && nvready=yes
   # Intel's low-power encoder firmware: only readable by root; anything else is "unknown", never a guess
   for f in "$r"/sys/kernel/debug/dri/*/gt*/uc/huc_info "$r"/sys/kernel/debug/dri/*/i915_huc_load_status; do
     [ -r "$f" ] || continue
@@ -65,8 +67,8 @@ EOF
   for t in "$r"/sys/class/thermal/thermal_zone*/temp; do [ -r "$t" ] || continue; temp="$(( $(cat "$t" 2>/dev/null || echo 0) / 1000 ))"; [ "$temp" -le "$max" ] || max="$temp"; done
   # TCP ports something is already listening on
   ports="$(_probe_cmd ss ss -ltnH | awk '{n=split($4,a,":"); print a[n]}' | grep -E '^[0-9]+$' | sort -n | uniq | tr '\n' ' ' | sed 's/ $//')"
-  printf 'ARCH=%s\nCPU_MODEL="%s"\nCPU_CORES=%s\nINTEL_GEN=%s\nMEM_MB=%s\nDISK_FREE_GB=%s\nVIRT=%s\nGPU_VENDORS="%s"\nGPU_RENDER_NODE=%s\nHUC=%s\nNETWORK=%s\nTHERMAL_MAX_C=%s\nPORTS_IN_USE="%s"\n' \
-    "$arch" "${model//\"/}" "$cores" "$gen" "$mem" "$free" "$virt" "$vendors" "$node" "$huc" "$kinds" "$max" "$ports"
+  printf 'ARCH=%s\nCPU_MODEL="%s"\nCPU_CORES=%s\nINTEL_GEN=%s\nMEM_MB=%s\nDISK_FREE_GB=%s\nVIRT=%s\nGPU_VENDORS="%s"\nGPU_RENDER_NODE=%s\nNVIDIA_READY=%s\nHUC=%s\nNETWORK=%s\nTHERMAL_MAX_C=%s\nPORTS_IN_USE="%s"\n' \
+    "$arch" "${model//\"/}" "$cores" "$gen" "$mem" "$free" "$virt" "$vendors" "$node" "$nvready" "$huc" "$kinds" "$max" "$ports"
 }
 
 # _rule LEVEL ID TEXT EFFECT
@@ -75,7 +77,7 @@ _rule() { printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4"; }
 # hs_rules: facts on stdin, decisions on stdout. HS_WANTED_PORTS (a list) is checked against what already listens, except HS_OURS_PORTS (ours already).
 hs_rules() {
   local k v line gb p clash=""
-  ARCH=""; CPU_MODEL=""; CPU_CORES=0; INTEL_GEN=""; MEM_MB=0; DISK_FREE_GB=0; VIRT=none; GPU_VENDORS=none; GPU_RENDER_NODE=no; HUC=unknown; NETWORK=none; THERMAL_MAX_C=0; PORTS_IN_USE=""
+  ARCH=""; CPU_MODEL=""; CPU_CORES=0; INTEL_GEN=""; MEM_MB=0; DISK_FREE_GB=0; VIRT=none; GPU_VENDORS=none; GPU_RENDER_NODE=no; NVIDIA_READY=no; HUC=unknown; NETWORK=none; THERMAL_MAX_C=0; PORTS_IN_USE=""
   local rq='^([A-Z_]+)="([^"]*)"$' rp='^([A-Z_]+)=([A-Za-z0-9._-]*)$'
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ $line =~ $rq ]]; then printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
@@ -120,7 +122,8 @@ hs_rules() {
            intel) if [ "$GPU_RENDER_NODE" = yes ]; then _rule ok gpu "Intel graphics found. Jellyfin will use it for video, which saves a lot of heat and power." "set:HOST_GPU=intel"
                   else _rule warn gpu "Intel graphics found but the video device is missing. Jellyfin will use the processor until that is fixed (see the hardware acceleration guide)." "set:HOST_GPU=none"; fi ;;
            amd) _rule warn gpu "AMD graphics found. The server can use it for video, but this project has only tested Intel, so treat it as experimental." "set:HOST_GPU=amd" ;;
-           nvidia) _rule info gpu "NVIDIA graphics found. Using it needs extra steps that are not automatic, so Jellyfin will use the processor. The hardware acceleration guide explains how to add it by hand." "set:HOST_GPU=none" ;;
+           nvidia) if [ "$NVIDIA_READY" = yes ]; then _rule ok gpu "NVIDIA graphics found, with its driver and the container toolkit already set up. Jellyfin will use it for video (NVENC), which saves a lot of heat and power." "set:HOST_GPU=nvidia"
+                   else _rule info gpu "NVIDIA graphics found. Jellyfin will use the processor until the NVIDIA driver and container toolkit are installed. One command does that (it asks first, and needs a restart afterwards):  scripts/setup-nvidia.sh" "set:HOST_GPU=none"; fi ;;
            *) [ "$VIRT" != none ] || _rule info gpu "A graphics chip was found that I do not recognise ($GPU_VENDORS). Jellyfin will use the processor." "set:HOST_GPU=none" ;;
          esac
        fi ;;

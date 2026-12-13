@@ -57,8 +57,12 @@ test_a_virtual_machine_skips_the_graphics_steps_and_says_why() {
 test_amd_graphics_are_used_but_called_experimental_and_plenty_of_memory_needs_no_ceilings() {
   PR amd-desktop --decide; has warn gpu; assert_out "set:HOST_GPU=amd"; assert_out "only tested Intel"; assert_out "plenty, so no memory ceilings"; lacks huc
 }
-test_nvidia_is_explained_and_left_out_exactly_as_the_guide_does() {
-  PR nvidia-box --decide; has info gpu; assert_out "set:HOST_GPU=none"; assert_out "extra steps"; lacks huc
+test_nvidia_without_its_driver_and_toolkit_is_left_out_and_the_one_command_is_named() {
+  PR nvidia-box --decide; has info gpu; assert_out "set:HOST_GPU=none"; assert_out "scripts/setup-nvidia.sh"; lacks huc
+  PR nvidia-box; assert_out "NVIDIA_READY=no"
+}
+test_nvidia_with_its_driver_and_the_container_toolkit_ready_is_used_for_video() {
+  PR nvidia-ready; assert_out "NVIDIA_READY=yes"; PR nvidia-ready --decide; has ok gpu; assert_out "set:HOST_GPU=nvidia"; assert_out "NVENC"
 }
 test_two_graphics_chips_make_the_wizard_ask() {
   PR two-gpus --decide; has warn gpu; assert_out "offer:choose-gpu"

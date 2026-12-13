@@ -103,19 +103,28 @@ else
     echo "  Jellyfin now announces port $PORT_JELLYFIN (was $cur) in $D/10-local.conf"
   fi
 fi
-# HOST_GPU: auto = use the GPU if there is one (never NVIDIA: it needs extra steps), none = add nothing, intel or amd = add it when the device exists
+# HOST_GPU: auto = use the GPU if there is one, none = add nothing, intel or amd = add it when /dev/dri exists, nvidia = add it when the NVIDIA driver and container toolkit are ready
 gpu="$HOST_GPU"
+nv_card=0; command -v lspci >/dev/null && lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -qi nvidia && nv_card=1
+nv_ready=0; [ -e /proc/driver/nvidia/version ] && { [ -e /etc/cdi/nvidia.yaml ] || [ -e /var/run/cdi/nvidia.yaml ]; } && nv_ready=1
 if ! has jellyfin; then :
 elif [ "$gpu" = none ]; then
   echo "  HOST_GPU=none: no GPU settings are added for Jellyfin"
+elif [ "$gpu" = nvidia ] || { [ "$gpu" = auto ] && [ "$nv_card" = 1 ] && [ "$nv_ready" = 1 ]; }; then
+  if [ "$nv_ready" = 1 ]; then
+    [ -e "$D/20-gpu.conf" ] || cp host/quadlet-overrides.example/jellyfin.container.d/20-gpu-nvidia.conf.example "$D/20-gpu.conf"
+    echo "  NVIDIA GPU found, with its driver and container toolkit: hardware transcoding (NVENC) is allowed for Jellyfin"
+  else
+    echo "  HOST_GPU=nvidia, but the NVIDIA driver or container toolkit is not ready: no GPU settings were added. Run scripts/setup-nvidia.sh, restart, then this again."
+  fi
 else
   if [ ! -e "$D/20-gpu.conf" ] && [ -e /dev/dri/renderD128 ]; then
-    if [ "$gpu" = auto ] && command -v lspci >/dev/null && lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -qi nvidia; then echo "  NVIDIA GPU found: needs extra steps, see docs/HARDWARE_ACCELERATION.md (not set up)"
+    if [ "$gpu" = auto ] && [ "$nv_card" = 1 ]; then echo "  NVIDIA GPU found, but its driver or container toolkit is not set up: Jellyfin will use the processor. To change that run scripts/setup-nvidia.sh, restart, then this again."
     else cp host/quadlet-overrides.example/jellyfin.container.d/20-gpu-intel-or-amd.conf.example "$D/20-gpu.conf"; echo "  GPU found (/dev/dri/renderD128): hardware transcoding is allowed for Jellyfin"; fi
   elif [ "$gpu" != auto ] && [ ! -e /dev/dri/renderD128 ]; then
     echo "  HOST_GPU=$gpu, but there is no /dev/dri/renderD128 on this machine: no GPU settings were added"
   fi
-  if [ -e /dev/dri/renderD128 ] && ! id -nG | tr ' ' '\n' | grep -qx render; then
+  if [ -e /dev/dri/renderD128 ] && [ "$nv_card" = 0 ] && ! id -nG | tr ' ' '\n' | grep -qx render; then
     echo "  NOTE: you are not in the 'render' group, so Jellyfin cannot use the GPU yet. Run:  sudo usermod -aG render,video $(id -un)   then reboot (once, at the end)."
   fi
 fi
