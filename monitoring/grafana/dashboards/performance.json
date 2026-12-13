@@ -446,7 +446,7 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (max(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\"}))",
+          "expr": "max without (instance) (max(node_hwmon_temp_celsius * on(chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"coretemp|k10temp|zenpower\"}))",
           "legendFormat": "",
           "instant": false,
           "range": true,
@@ -749,7 +749,8 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "noValue": "SMART not set up"
         },
         "overrides": [
           {
@@ -800,7 +801,7 @@
       "id": 11,
       "type": "stat",
       "title": "SSD life left",
-      "description": "The drive's wear gauge. It counts down as the flash is written.",
+      "description": "The drive's wear gauge (SATA: lifetime remaining; NVMe: 100 minus percentage used). It counts down as the flash is written.",
       "gridPos": {
         "x": 16,
         "y": 5,
@@ -813,7 +814,7 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (smartctl_device_attribute{attribute_value_type=\"value\",attribute_name=\"Percent_Lifetime_Remain\"})",
+          "expr": "max without (instance) (max(smartctl_device_attribute{attribute_value_type=\"value\",attribute_name=\"Percent_Lifetime_Remain\"}) or max(100 - smartctl_device_percentage_used))",
           "legendFormat": "",
           "instant": false,
           "range": true,
@@ -847,7 +848,8 @@
           "color": {
             "mode": "thresholds"
           },
-          "decimals": 0
+          "decimals": 0,
+          "noValue": "SMART not set up"
         },
         "overrides": []
       },
@@ -2158,7 +2160,7 @@
       "id": 33,
       "type": "stat",
       "title": "SSD temperature",
-      "description": "From the drive.",
+      "description": "From the drive (SMART), or from the drive's own temperature sensor when SMART is not set up.",
       "gridPos": {
         "x": 12,
         "y": 49,
@@ -2171,7 +2173,7 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (smartctl_device_temperature{temperature_type=\"current\"})",
+          "expr": "max without (instance) (max(smartctl_device_temperature{temperature_type=\"current\"}) or max(node_hwmon_temp_celsius * on(chip) group_left() node_hwmon_chip_names{chip_name=\"nvme\"}))",
           "legendFormat": "",
           "instant": false,
           "range": true,
@@ -2306,6 +2308,39 @@
             "uid": "prometheus"
           },
           "refId": "F"
+        },
+        {
+          "expr": "max without (instance) (smartctl_device_media_errors)",
+          "legendFormat": "media errors (NVMe)",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "G"
+        },
+        {
+          "expr": "max without (instance) (smartctl_device_critical_warning)",
+          "legendFormat": "critical warning (NVMe)",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "H"
+        },
+        {
+          "expr": "max without (instance) (smartctl_device_num_err_log_entries)",
+          "legendFormat": "error log entries (NVMe)",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "I"
         }
       ],
       "fieldConfig": {
@@ -2326,7 +2361,8 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "noValue": "SMART not set up"
         },
         "overrides": [
           {
@@ -2558,7 +2594,8 @@
           "color": {
             "mode": "fixed",
             "fixedColor": "green"
-          }
+          },
+          "noValue": "Not set up (the remote module)"
         },
         "overrides": [
           {
@@ -2736,7 +2773,7 @@
       "id": 41,
       "type": "timeseries",
       "title": "CPU cores",
-      "description": "Each line is one core sensor. The chip throttles at 100 \u00b0C.",
+      "description": "The processor's temperature sensors (Intel: one per core; AMD: the package, Tctl). The chip slows itself down at about 90 to 100 \u00b0C.",
       "gridPos": {
         "x": 0,
         "y": 67,
@@ -2749,8 +2786,8 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (node_hwmon_temp_celsius{chip=\"platform_coretemp_0\"})",
-          "legendFormat": "{{sensor}}",
+          "expr": "max without (instance) (node_hwmon_temp_celsius * on(chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"coretemp|k10temp|zenpower\"})",
+          "legendFormat": "{{chip_name}} {{sensor}}",
           "instant": false,
           "range": true,
           "datasource": {
@@ -2795,7 +2832,7 @@
       "id": 42,
       "type": "timeseries",
       "title": "Case, board and SSD",
-      "description": "Cooler parts, for comparison.",
+      "description": "Cooler parts, for comparison: whatever sensors this machine has (disk, board, chipset).",
       "gridPos": {
         "x": 14,
         "y": 67,
@@ -2808,8 +2845,8 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (node_hwmon_temp_celsius{chip=~\"thermal_thermal_zone0|pci0000:00_0000:00:1d.0_0000:03:00.0|platform_pch_cannonlake\"})",
-          "legendFormat": "{{chip}}",
+          "expr": "max without (instance) (node_hwmon_temp_celsius * on(chip) group_left(chip_name) node_hwmon_chip_names{chip_name!~\"coretemp|k10temp|zenpower|r8169.*|hidpp.*|ucsi.*\"})",
+          "legendFormat": "{{chip_name}} {{sensor}}",
           "instant": false,
           "range": true,
           "datasource": {
@@ -2820,7 +2857,7 @@
         },
         {
           "expr": "max without (instance) (smartctl_device_temperature{temperature_type=\"current\"})",
-          "legendFormat": "SSD",
+          "legendFormat": "SSD (SMART)",
           "instant": false,
           "range": true,
           "datasource": {
@@ -2906,7 +2943,8 @@
           "color": {
             "mode": "fixed",
             "fixedColor": "red"
-          }
+          },
+          "noValue": "Not reported by this CPU (Intel only)"
         },
         "overrides": []
       },
@@ -2973,7 +3011,8 @@
           "color": {
             "mode": "thresholds"
           },
-          "decimals": 1
+          "decimals": 1,
+          "noValue": "Not reported by this CPU (Intel only)"
         },
         "overrides": []
       },
@@ -3044,7 +3083,8 @@
           "color": {
             "mode": "thresholds"
           },
-          "decimals": 0
+          "decimals": 0,
+          "noValue": "Not reported by this CPU (Intel only)"
         },
         "overrides": []
       },

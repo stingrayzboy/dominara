@@ -122,7 +122,8 @@ GPU = "clamp(100 * (1 - rate(homeserver_gpu_rc6_seconds_total[1m])), 0, 100)"
 DISK_BUSY = f'100 * rate(node_disk_io_time_seconds_total{{device="$disk"}}[{R}])'
 NET_RX = f'rate(node_network_receive_bytes_total{{device="$nic"}}[{R}])'
 NET_TX = f'rate(node_network_transmit_bytes_total{{device="$nic"}}[{R}])'
-HOT = 'max(node_hwmon_temp_celsius{chip="platform_coretemp_0"})'
+CPU_TEMP = 'node_hwmon_temp_celsius * on(chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~"coretemp|k10temp|zenpower"}'
+HOT = f'max({CPU_TEMP})'
 ROOT_AVAIL = 'node_filesystem_avail_bytes{mountpoint="/"}'
 ROOT_SIZE = 'node_filesystem_size_bytes{mountpoint="/"}'
 SMART = 'smartctl_device_attribute{attribute_value_type="raw",attribute_name="%s"}'
@@ -156,8 +157,8 @@ P += [
          thr((None, "red"), (1, "green")), spark=False, bg=True,
          overrides=[{"matcher": {"id": "byName", "options": "Value"}, "properties": [
              {"id": "mappings", "value": [{"type": "value", "options": {"1": {"text": "PASSED", "color": "green"}, "0": {"text": "FAILING", "color": "red"}}}]}]}]),
-    stat("SSD life left", 16, y, 4, 4, [tgt(SMART.replace("raw", "value") % "Percent_Lifetime_Remain")], "percent",
-         "The drive's wear gauge. It counts down as the flash is written.", None, thr((None, "red"), (20, "yellow"), (50, "green")), spark=False, decimals=0),
+    stat("SSD life left", 16, y, 4, 4, [tgt('max(%s) or max(100 - smartctl_device_percentage_used)' % (SMART.replace("raw", "value") % "Percent_Lifetime_Remain"))], "percent",
+         "The drive's wear gauge (SATA: lifetime remaining; NVMe: 100 minus percentage used). It counts down as the flash is written.", None, thr((None, "red"), (20, "yellow"), (50, "green")), spark=False, decimals=0),
     stat("Targets up", 20, y, 4, 4, [tgt("sum(up) / count(up) * 100")], "percent", "Monitoring sources answering. Under 100% means an exporter is down.", None,
          thr((None, "red"), (100, "green")), spark=False, decimals=0),
 ]
@@ -229,7 +230,7 @@ P += [
     stat("Free space change", 8, y + 9, 4, 6, [tgt(f"delta({ROOT_AVAIL}[$__range])")], "bytes",
          "How much the free space on the system disk grew (+) or shrank (-) over the time range above. A straight-line forecast is not shown: one big copy would make it lie.",
          None, thr((None, "orange"), (-1, "text"), (0, "green")), spark=False),
-    stat("SSD temperature", 12, y + 9, 4, 6, [tgt('smartctl_device_temperature{temperature_type="current"}')], "celsius", "From the drive.", None,
+    stat("SSD temperature", 12, y + 9, 4, 6, [tgt('max(smartctl_device_temperature{temperature_type="current"}) or max(node_hwmon_temp_celsius * on(chip) group_left() node_hwmon_chip_names{chip_name="nvme"})')], "celsius", "From the drive (SMART), or from the drive's own temperature sensor when SMART is not set up.", None,
          thr((None, "green"), (50, "yellow"), (60, "red")), decimals=0),
     stat("Wear and error counters", 16, y + 9, 8, 6, [
         tgt(SMART % "Reallocate_NAND_Blk_Cnt", "bad blocks moved"),
@@ -237,7 +238,10 @@ P += [
         tgt(SMART % "UDMA_CRC_Error_Count", "cable errors"),
         tgt(SMART % "Reported_Uncorrect", "reported errors"),
         tgt(SMART % "Current_Pending_ECC_Cnt", "pending"),
-        tgt(SMART % "Unexpect_Power_Loss_Ct", "power losses")], "short",
+        tgt(SMART % "Unexpect_Power_Loss_Ct", "power losses"),
+        tgt("smartctl_device_media_errors", "media errors (NVMe)"),
+        tgt("smartctl_device_critical_warning", "critical warning (NVMe)"),
+        tgt("smartctl_device_num_err_log_entries", "error log entries (NVMe)")], "short",
          "Lifetime counts since the drive was made. Red = a non-zero bad-block or uncorrectable count. Yellow = cable errors, which are old history unless the number grows. Blue = times the drive lost power without a clean shutdown.",
          None, thr((None, "green"), (1, "red")), spark=False, text="value_and_name", bg=True,
          overrides=[
@@ -270,11 +274,11 @@ P += [
 y = 66
 P.append(row("🌡️ Temperatures", y))
 P += [
-    ts("CPU cores", 0, y + 1, 14, 8, [tgt('node_hwmon_temp_celsius{chip="platform_coretemp_0"}', "{{sensor}}")], "celsius",
-       "Each line is one core sensor. The chip throttles at 100 °C.", mn=20, mx=105, fill=0),
+    ts("CPU cores", 0, y + 1, 14, 8, [tgt(CPU_TEMP, "{{chip_name}} {{sensor}}")], "celsius",
+       "The processor's temperature sensors (Intel: one per core; AMD: the package, Tctl). The chip slows itself down at about 90 to 100 °C.", mn=20, mx=105, fill=0),
     ts("Case, board and SSD", 14, y + 1, 10, 8, [
-        tgt('node_hwmon_temp_celsius{chip=~"thermal_thermal_zone0|pci0000:00_0000:00:1d.0_0000:03:00.0|platform_pch_cannonlake"}', "{{chip}}"),
-        tgt('smartctl_device_temperature{temperature_type="current"}', "SSD")], "celsius", "Cooler parts, for comparison.", mn=20, fill=0),
+        tgt('node_hwmon_temp_celsius * on(chip) group_left(chip_name) node_hwmon_chip_names{chip_name!~"coretemp|k10temp|zenpower|r8169.*|hidpp.*|ucsi.*"}', "{{chip_name}} {{sensor}}"),
+        tgt('smartctl_device_temperature{temperature_type="current"}', "SSD (SMART)")], "celsius", "Cooler parts, for comparison: whatever sensors this machine has (disk, board, chipset).", mn=20, fill=0),
 ]
 
 P += [
@@ -364,6 +368,15 @@ dash = {
 }
 
 OUT = pathlib.Path(__file__).parent / "dashboards"
+NOVALUE = {
+    "SSD health": "SMART not set up", "SSD life left": "SMART not set up", "Wear and error counters": "SMART not set up",
+    "Tailscale": "Not set up (the remote module)",
+    "CPU thermal throttling": "Not reported by this CPU (Intel only)", "Slowed by heat in this period": "Not reported by this CPU (Intel only)",
+    "Throttle events in this period": "Not reported by this CPU (Intel only)",
+}
+for _p in P:
+    if _p.get("title") in NOVALUE and _p["type"] != "row":
+        _p["fieldConfig"]["defaults"]["noValue"] = NOVALUE[_p["title"]]
 (OUT / "performance.json").write_text(json.dumps(dash, indent=2) + "\n")
 print(f"wrote performance.json with {len(P)} panels")
 
