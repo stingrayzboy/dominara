@@ -252,6 +252,24 @@ tui_choose() {
   done
 }
 
+# _tui_line: read one typed line into TUI_LINE the way a line prompt does, but where the keyboard can send arrow keys (a real terminal) swallow them instead of printing
+# "^[[B" on the screen: arrows and other escape sequences are ignored; Backspace works; Enter ends the line. Without a terminal it is a plain `read`.
+# Returns 1 at end of input.
+_tui_line() {
+  local k seq; TUI_LINE=""
+  if [ "$TUI_RAW" != 1 ]; then IFS= read -r TUI_LINE || return 1; return 0; fi
+  while :; do
+    IFS= read -rsn1 k || { TUI_LINE=""; return 1; }
+    case "$k" in
+      '') printf '\n'; return 0 ;;
+      $'\033') while IFS= read -rsn1 -t 0.05 seq; do case "$seq" in [A-Za-z~]) break ;; esac; done ;;   # swallow the rest of ESC [ ... letter
+      $'\177'|$'\b') if [ -n "$TUI_LINE" ]; then TUI_LINE="${TUI_LINE%?}"; printf '\b \b'; fi ;;
+      $'\003') printf '\n'; return 1 ;;
+      [[:print:]]) TUI_LINE="$TUI_LINE$k"; printf '%s' "$k" ;;
+    esac
+  done
+}
+
 # tui_yesno PROMPT [y|n]: 0 for yes, 1 for no. ? shows TUI_HELP. b goes back (returns 10), q quits (returns 11). Enter takes the default (n unless told).
 tui_yesno() {
   local prompt="$1" def="${2:-n}" hint line
@@ -259,7 +277,7 @@ tui_yesno() {
   TUI_NAV=ok
   while :; do
     printf '%s [%s] ' "$prompt" "$hint"
-    IFS= read -r line || { TUI_NAV=quit; return 11; }
+    _tui_line || { TUI_NAV=quit; return 11; }; line="$TUI_LINE"
     case "$line" in
       '') [ "$def" = y ] && return 0; return 1 ;;
       y|Y|yes|YES|Yes) return 0 ;; n|N|no|NO|No) return 1 ;;
@@ -275,7 +293,7 @@ tui_ask() {
   local prompt="$1" def="${2:-}" line
   TUI_NAV=ok
   if [ -n "$def" ]; then printf '%s [%s] ' "$prompt" "$def"; else printf '%s ' "$prompt"; fi
-  IFS= read -r line || { TUI_NAV=quit; return 11; }
+  _tui_line || { TUI_NAV=quit; return 11; }; line="$TUI_LINE"
   case "$line" in b|B) TUI_NAV=back; return 10 ;; q|Q) TUI_NAV=quit; return 11 ;; esac
   [ -n "$line" ] || line="$def"
   TUI_TEXT="$line"; return 0

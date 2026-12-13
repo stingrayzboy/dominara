@@ -171,4 +171,9 @@ test_a_narrow_window_makes_a_narrow_box() {
   run_pty --timeout 15 --size 50x24 -- env NO_COLOR=1 LC_ALL=C.UTF-8 TERM=xterm bash -c ". '$TUI'; tui_init; echo w=\$TUI_WIDTH; tui_box T 'a longer sentence that needs to wrap across several lines in a narrow window'"
   assert_out "w=50"; local longest=0 l; while IFS= read -r l; do l="${l%$'\r'}"; [ "${#l}" -le "$longest" ] || longest="${#l}"; done <<< "$O"; [ "$longest" -le 50 ] || _fail "a line is $longest wide in a 50 column window"
 }
+test_arrow_keys_at_a_yes_no_question_are_ignored_not_printed_as_codes() {
+  # on a real terminal (or the Linux text console) pressing Up or Down at "[Y/n]" used to print ^[[A on the screen
+  PT 'tui_init; tui_yesno "Go on?" y; echo "rc=$?"' --keys 'Go on\?.*\]=>\x1b[A\x1b[B\x1b[A\n'
+  assert_out "rc=0"; assert_not_out "^[["; assert_not_out $'\033[A'
+}
 run_tests "$@"

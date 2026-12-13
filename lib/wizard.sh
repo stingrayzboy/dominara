@@ -281,7 +281,10 @@ wiz_flow_wizard() {
   if [ "$WIZ_REFUSED" = 1 ]; then echo; tui_err "I cannot go on until that is fixed. Nothing was changed."; return 1; fi
   local any=0 id
   for id in $(hs_mod_ids); do hs_mod_read "$id" >/dev/null; case "$(hs_mod_state "$WIZ_QDIR" "$WIZ_UDIR" "$id")" in running|installed|stopped|partial) any=1 ;; esac; done
-  if [ "$any" = 1 ]; then echo; tui_say "This server already has things installed."; wiz_status; return 0; fi
+  if [ "$any" = 1 ]; then echo; tui_say "This server already has things installed."; wiz_status
+    # at a keyboard, offer the picker right away (a person who ran the wizard wants to choose something); never with --yes or --dry-run
+    if [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ] && tui_yesno "Add something else now?" y; then echo; wiz_flow_add; fi
+    return 0; fi
   echo; wiz_pick wizard "What should your server do for you?" || { tui_say "Nothing was changed."; return 0; }
   [ -n "$WIZ_PICKED" ] || { tui_say "You did not choose anything, so there is nothing to do. Nothing was changed."; return 0; }
   WIZ_PICKED="$(wiz_confirm_remote "$WIZ_PICKED")"
