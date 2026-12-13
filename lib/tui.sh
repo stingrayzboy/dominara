@@ -313,3 +313,7 @@ tui_spin() {
   while kill -0 "$pid" 2>/dev/null; do f="${frames:i%${#frames}:1}"; printf '\r%s%s%s %s' "$(tui_c accent)" "$f" "$(tui_c reset)" "$label"; i=$((i+1)); sleep 0.1; done
   printf '\r\033[2K'; wait "$pid"
 }
+
+# the big logo (tui_logo, tui_licence)
+# shellcheck source=logo.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/logo.sh"

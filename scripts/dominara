@@ -25,8 +25,11 @@ case "$sub" in
   db) exec "$here/db.sh" "$@" ;;
   probe) if [ "${1:-}" = --report ] || [ "${1:-}" = --decide ] || [ "${1:-}" = --facts ]; then exec "$here/probe.sh" "$@"; else exec "$here/probe.sh" --report "$@"; fi ;;
   module|modules) exec "$here/module.sh" "$@" ;;
-  version|--version|-V) echo "$HS_BRAND_NAME ($HS_BRAND_COMMAND) $(git -C "$here/.." describe --tags --always 2>/dev/null || echo unknown)" ;;
+  version|--version|-V)
+    echo "$HS_BRAND_NAME ($HS_BRAND_COMMAND) $(cat "$here/../.release-version" 2>/dev/null || git -C "$here/.." describe --tags --always 2>/dev/null || echo unknown)"
+    . "$here/../lib/tui.sh"; tui_init; tui_licence ;;
   help|-h|--help)
+    . "$here/../lib/tui.sh"; tui_init; tui_logo
     echo "$HS_BRAND_NAME: ${HS_BRAND_TAGLINE:-manage your server}"; echo
     awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0" | sed "s/<command>/$HS_BRAND_COMMAND/g" | sed '1d' ;;
   *) echo "$HS_BRAND_COMMAND: I do not know \"$sub\". Try:  $HS_BRAND_COMMAND help" >&2; exit 2 ;;
