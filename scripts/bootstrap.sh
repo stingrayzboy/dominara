@@ -164,6 +164,8 @@ if [ "$start" = 1 ]; then
     case " $(echo $want_units) " in *" $u "*) continue ;; esac
     if systemctl --user is-active --quiet "$u" 2>/dev/null; then echo "  NOTE: $u is running but is not in SERVICES_ENABLED. It is left running. To stop it: systemctl --user stop $u"; fi
   done
+  # the GPU device is not enough: Jellyfin ships with hardware acceleration switched off. Turn it on (NVIDIA only so far) while it is still "none"; never over a choice
+  if has jellyfin; then scripts/jellyfin-hwaccel.sh || true; fi
   scripts/check.sh || true
 else
   echo; echo "Next: systemctl --user daemon-reload && systemctl --user start $SERVICES_ENABLED && systemctl --user enable --now podman-auto-update.timer"
