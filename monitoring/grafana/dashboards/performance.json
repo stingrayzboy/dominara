@@ -222,7 +222,7 @@
       "id": 3,
       "type": "stat",
       "title": "GPU",
-      "description": "Intel graphics busy time. Hardware transcoding shows here.",
+      "description": "Graphics busy time (Intel, or NVIDIA when it has a card). Hardware transcoding shows here.",
       "gridPos": {
         "x": 8,
         "y": 0,
@@ -235,7 +235,7 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (clamp(100 * (1 - rate(homeserver_gpu_rc6_seconds_total[1m])), 0, 100))",
+          "expr": "max without (instance) (clamp(100 * (1 - rate(homeserver_gpu_rc6_seconds_total[1m])), 0, 100) or homeserver_nvidia_utilization_percent{kind=\"gpu\"})",
           "legendFormat": "",
           "instant": false,
           "range": true,
@@ -1616,7 +1616,7 @@
     {
       "id": 24,
       "type": "row",
-      "title": "\ud83c\udf9e\ufe0f GPU (Intel UHD 630)",
+      "title": "\ud83c\udf9e\ufe0f GPU",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1643,7 +1643,7 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (clamp(100 * (1 - rate(homeserver_gpu_rc6_seconds_total[1m])), 0, 100))",
+          "expr": "max without (instance) (clamp(100 * (1 - rate(homeserver_gpu_rc6_seconds_total[1m])), 0, 100) or homeserver_nvidia_utilization_percent{kind=\"gpu\"})",
           "legendFormat": "GPU busy",
           "instant": false,
           "range": true,
@@ -1663,6 +1663,28 @@
             "uid": "prometheus"
           },
           "refId": "B"
+        },
+        {
+          "expr": "max without (instance) (homeserver_nvidia_utilization_percent{kind=\"encoder\"})",
+          "legendFormat": "NVENC busy",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C"
+        },
+        {
+          "expr": "max without (instance) (homeserver_nvidia_utilization_percent{kind=\"decoder\"})",
+          "legendFormat": "NVDEC busy",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "D"
         }
       ],
       "fieldConfig": {
@@ -1764,6 +1786,17 @@
             "uid": "prometheus"
           },
           "refId": "B"
+        },
+        {
+          "expr": "max without (instance) (homeserver_nvidia_clock_mhz{kind=\"graphics\"})",
+          "legendFormat": "NVIDIA graphics",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C"
         }
       ],
       "fieldConfig": {

@@ -118,7 +118,7 @@ def text(title, x, y, w, h, md):
 R = "$__rate_interval"
 CPU = f'100 * (1 - avg(rate(node_cpu_seconds_total{{mode="idle"}}[{R}])))'
 MEM_USED = "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)"
-GPU = "clamp(100 * (1 - rate(homeserver_gpu_rc6_seconds_total[1m])), 0, 100)"
+GPU = 'clamp(100 * (1 - rate(homeserver_gpu_rc6_seconds_total[1m])), 0, 100) or homeserver_nvidia_utilization_percent{kind="gpu"}'
 DISK_BUSY = f'100 * rate(node_disk_io_time_seconds_total{{device="$disk"}}[{R}])'
 NET_RX = f'rate(node_network_receive_bytes_total{{device="$nic"}}[{R}])'
 NET_TX = f'rate(node_network_transmit_bytes_total{{device="$nic"}}[{R}])'
@@ -137,7 +137,7 @@ y = 0
 P += [
     stat("CPU", 0, y, 4, 5, [tgt(CPU)], "percent", "Busy share of all 6 logical cores.", "blue", ok_steps, mn=0, mx=100, decimals=0),
     stat("Memory", 4, y, 4, 5, [tgt(MEM_USED)], "percent", "Memory in use by programs. Cache is counted as free.", "purple", ok_steps, mn=0, mx=100, decimals=0),
-    stat("GPU", 8, y, 4, 5, [tgt(GPU)], "percent", "Intel graphics busy time. Hardware transcoding shows here.", "green", ok_steps, mn=0, mx=100, decimals=0),
+    stat("GPU", 8, y, 4, 5, [tgt(GPU)], "percent", "Graphics busy time (Intel, or NVIDIA when it has a card). Hardware transcoding shows here.", "green", ok_steps, mn=0, mx=100, decimals=0),
     stat("Disk", 12, y, 4, 5, [tgt(DISK_BUSY)], "percent", "How much of the time the disk was busy with requests.", "orange", ok_steps, mn=0, mx=100, decimals=0),
     stat("Network", 16, y, 4, 5, [tgt(NET_RX, "↓ in"), tgt(NET_TX, "↑ out")], "binBps", "Wired network traffic in and out.", "teal",
          text="value_and_name"),
@@ -201,14 +201,14 @@ P += [
 
 # ---- 5. GPU ------------------------------------------------------------------------------------
 y = 30
-P.append(row("🎞️ GPU (Intel UHD 630)", y))
+P.append(row("🎞️ GPU", y))
 P += [
-    ts("Who is doing the work?", 0, y + 1, 16, 8, [tgt(GPU, "GPU busy"), tgt(CPU, "CPU busy")], "percent",
+    ts("Who is doing the work?", 0, y + 1, 16, 8, [tgt(GPU, "GPU busy"), tgt(CPU, "CPU busy"), tgt('homeserver_nvidia_utilization_percent{kind="encoder"}', "NVENC busy"), tgt('homeserver_nvidia_utilization_percent{kind="decoder"}', "NVDEC busy")], "percent",
        "During a transcode with hardware acceleration on, GPU busy rises and CPU stays low. If a stream plays and only the CPU climbs, hardware transcoding is off.",
        mx=100, overrides=[
            {"matcher": {"id": "byName", "options": "GPU busy"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]},
            {"matcher": {"id": "byName", "options": "CPU busy"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}]}]),
-    ts("GPU clock", 16, y + 1, 8, 8, [tgt('homeserver_gpu_frequency_mhz{kind="actual"}', "actual"), tgt('homeserver_gpu_frequency_mhz{kind="max"}', "max")],
+    ts("GPU clock", 16, y + 1, 8, 8, [tgt('homeserver_gpu_frequency_mhz{kind="actual"}', "actual"), tgt('homeserver_gpu_frequency_mhz{kind="max"}', "max"), tgt('homeserver_nvidia_clock_mhz{kind="graphics"}', "NVIDIA graphics")],
        "none", "MHz. Actual reads 0 while the GPU sleeps.", "green"),
 ]
 

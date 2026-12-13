@@ -3,6 +3,8 @@
 #   gpu.prom             integrated-GPU metrics. Intel (i915) only: it reads the files the kernel already
 #                        exposes under /sys/class/drm/card*/gt/gt0. AMD and NVIDIA need their own exporters
 #                        (docs/HARDWARE_ACCELERATION.md).
+#   nvidia.prom          NVIDIA card metrics (busy %, video encoder/decoder busy %, temperature, power, clocks, memory), read with the
+#                        nvidia-smi that comes with the driver. Only where nvidia-smi answers; nothing is written otherwise.
 #   cpu_throttle.prom    how often and for how long the CPU slowed itself down because it was too hot.
 #                        node-exporter does not export these kernel counters in a container. Intel and AMD
 #                        x86 kernels; nothing is written where the files do not exist.
@@ -15,7 +17,7 @@ set -euo pipefail
 OUT="${1:-$HOME/homelab/monitoring/textfile}"
 mkdir -p "$OUT"
 tmp=$(mktemp "$OUT/.gpu.XXXXXX")
-trap 'rm -f "$tmp" "$OUT"/.thr.* 2>/dev/null' EXIT
+trap 'rm -f "$tmp" "$OUT"/.thr.* "$OUT"/.nv.* 2>/dev/null' EXIT
 
 found=0
 {
@@ -66,6 +68,30 @@ if [ -r "$T/cpu0/thermal_throttle/package_throttle_count" ]; then
   } > "$tmp2"
   chmod 644 "$tmp2"; mv -f "$tmp2" "$OUT/cpu_throttle.prom"
 fi
+
+
+# ---- NVIDIA (through the driver's own nvidia-smi: no extra container, no extra package) ----------------
+if command -v nvidia-smi >/dev/null 2>&1 && q="$(nvidia-smi --query-gpu=index,utilization.gpu,utilization.memory,utilization.encoder,utilization.decoder,temperature.gpu,power.draw,clocks.gr,clocks.mem,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null)" && [ -n "$q" ]; then
+  tmp3=$(mktemp "$OUT/.nv.XXXXXX")
+  {
+    echo '# HELP homeserver_nvidia_utilization_percent NVIDIA card busy time: kind is gpu, memory, encoder (NVENC) or decoder (NVDEC).'
+    echo '# TYPE homeserver_nvidia_utilization_percent gauge'
+    echo "$q" | awk -F', *' '{ for (i=1;i<=NF;i++) gsub(/ /,"",$i); k[2]="gpu"; k[3]="memory"; k[4]="encoder"; k[5]="decoder"; for (j=2;j<=5;j++) if ($j ~ /^[0-9.]+$/) printf "homeserver_nvidia_utilization_percent{gpu=\"%s\",kind=\"%s\"} %s\n", $1, k[j], $j }'
+    echo '# HELP homeserver_nvidia_temperature_celsius NVIDIA card temperature.'
+    echo '# TYPE homeserver_nvidia_temperature_celsius gauge'
+    echo "$q" | awk -F', *' '$6 ~ /^[0-9.]+$/ { printf "homeserver_nvidia_temperature_celsius{gpu=\"%s\"} %s\n", $1, $6 }'
+    echo '# HELP homeserver_nvidia_power_watts NVIDIA card power draw.'
+    echo '# TYPE homeserver_nvidia_power_watts gauge'
+    echo "$q" | awk -F', *' '$7 ~ /^[0-9.]+$/ { printf "homeserver_nvidia_power_watts{gpu=\"%s\"} %s\n", $1, $7 }'
+    echo '# HELP homeserver_nvidia_clock_mhz NVIDIA clocks: kind is graphics or memory.'
+    echo '# TYPE homeserver_nvidia_clock_mhz gauge'
+    echo "$q" | awk -F', *' '{ if ($8 ~ /^[0-9.]+$/) printf "homeserver_nvidia_clock_mhz{gpu=\"%s\",kind=\"graphics\"} %s\n", $1, $8; if ($9 ~ /^[0-9.]+$/) printf "homeserver_nvidia_clock_mhz{gpu=\"%s\",kind=\"memory\"} %s\n", $1, $9 }'
+    echo '# HELP homeserver_nvidia_memory_bytes NVIDIA card memory: kind is used or total.'
+    echo '# TYPE homeserver_nvidia_memory_bytes gauge'
+    echo "$q" | awk -F', *' '{ if ($10 ~ /^[0-9.]+$/) printf "homeserver_nvidia_memory_bytes{gpu=\"%s\",kind=\"used\"} %d\n", $1, $10*1048576; if ($11 ~ /^[0-9.]+$/) printf "homeserver_nvidia_memory_bytes{gpu=\"%s\",kind=\"total\"} %d\n", $1, $11*1048576 }'
+  } > "$tmp3"
+  chmod 644 "$tmp3"; mv -f "$tmp3" "$OUT/nvidia.prom"
+else rm -f "$OUT/nvidia.prom"; fi
 
 # No Intel GPU found: write nothing, so the panels show "No data" instead of a made-up zero.
 if [ "$found" = 1 ]; then chmod 644 "$tmp"; mv -f "$tmp" "$OUT/gpu.prom"; else rm -f "$OUT/gpu.prom"; fi
