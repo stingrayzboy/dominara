@@ -27,6 +27,12 @@ mk_host_snapshot() {   # a pretend ~/backup-host with real tarballs, as host-sna
 }
 plan() { run bash "$RS" --password-file "$SB/pw" --mount "$SB/mnt" "$@"; }
 
+test_mount_path_rejects_fstab_whitespace_and_record_injection() {
+  require_linux || return 0; rsrv_world
+  run bash "$RS" --mode clone --mount $'/mnt/backup\n/dev/sda /evil ext4 defaults 0 0' --password-file "$SB/pw"
+  assert_rc 2; assert_err "mount path must be an absolute path"; assert_not_called '^sudo'
+}
+
 test_a_mode_is_required() {
   require_linux || return 0; rsrv_world; run bash "$RS"; assert_rc 2; assert_err "--mode disaster"; run bash "$RS" --mode nonsense; assert_rc 2
 }

@@ -15,6 +15,15 @@ test_help_and_unknown_option() {
   require_linux || return 0; setup; run bash "$SBK" --help; assert_rc 0; assert_out "--device /dev/sdb"; assert_not_out "set -euo pipefail" "help printed code"; assert_not_out 'here="$(cd'
   run bash "$SBK" --bogus; assert_rc 2; assert_err "unknown option"
 }
+test_mount_path_rejects_fstab_whitespace_and_record_injection() {
+  require_linux || return 0; setup
+  run bash "$SBK" --mount "$MNT" --mount "/mnt/backup with-space" --generate
+  assert_rc 2; assert_err "mount path must be an absolute path"; assert_not_called '^sudo'
+  run bash "$SBK" --mount "$MNT" --mount $'/mnt/backup\n/dev/sda /evil ext4 defaults 0 0' --generate
+  assert_rc 2; assert_err "mount path must be an absolute path"; assert_not_called '^sudo'
+  run bash "$SBK" --mount "$MNT" --mount /mnt/../etc --generate
+  assert_rc 2; assert_err "mount path must be an absolute path"; assert_not_called '^sudo'
+}
 test_refuses_root() { require_linux || return 0; setup; stub id 'if [ "$1" = -u ]; then echo 0; else exec /usr/bin/id "$@"; fi'; sb; assert_rc 1; assert_err "not root"; }
 test_an_already_prepared_drive_is_left_alone() {
   require_linux || return 0; setup; sb --generate; assert_rc 0; assert_out "Already set up: $MNT is mounted"; assert_not_called 'wipefs'; assert_not_called 'mkfs'; assert_not_called 'sfdisk'
