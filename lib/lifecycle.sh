@@ -63,9 +63,29 @@ _lc_sysunit_exists() { _lc_have systemctl && systemctl cat "$1" >/dev/null 2>&1;
 
 # hs_lc_blocked PATH: says why a path must not be deleted (a link, or a mount point at or under it) and returns 0; returns 1 when it is fine
 hs_lc_blocked() {
-  local p="$1" m
-  if [ -L "$p" ]; then echo "is a link to $(readlink "$p"): the link and its target are left alone"; return 0; fi
-  if mountpoint -q "$p" 2>/dev/null; then echo "is a mounted drive: it is left alone"; return 0; fi
+  local p="$1" m root cur
+  case "$p" in
+    "$HOME/homeserver"/*) root="$HOME/homeserver" ;;
+    "$HOME/homelab"/*) root="$HOME/homelab" ;;
+    "$HOME/backup-host"|"$HOME/backup-host"/*) root="$HOME/backup-host" ;;
+    *) root="$p" ;;
+  esac
+  # Check every path component we might traverse, including the managed root.
+  cur="$p"
+  while :; do
+    if [ -L "$cur" ]; then
+      if [ "$cur" = "$p" ]; then echo "is a link to $(readlink "$cur"): the link and its target are left alone"
+      else echo "is inside a path with a link at $cur ($(readlink "$cur")): the link and its target are left alone"; fi
+      return 0
+    fi
+    if mountpoint -q "$cur" 2>/dev/null; then
+      if [ "$cur" = "$p" ]; then echo "is a mounted drive: it is left alone"
+      else echo "is inside a mounted drive at $cur: it is left alone"; fi
+      return 0
+    fi
+    [ "$cur" = "$root" ] && break
+    cur="${cur%/*}"; [ -n "$cur" ] || cur=/
+  done
   if _lc_have findmnt; then m="$(findmnt -rno TARGET 2>/dev/null | grep -F -- "$p/" | head -1)"; [ -z "$m" ] || { echo "has a mounted drive inside it ($m): it is left alone"; return 0; }; fi
   return 1
 }
@@ -316,6 +336,7 @@ hs_lc_remove() {
   for rel in $MOD_CONFIG_PATHS; do
     p="$HOME/$rel"; [ -e "$p" ] || [ -L "$p" ] || continue
     if ! hs_lc_safe_path "$p"; then _lc_say "NOT touching $p (outside the folders this project owns)"; left=1; continue; fi
+    if why="$(hs_lc_blocked "$p")"; then _lc_say "kept $p: $why"; left=1; continue; fi
     _lc_act "$dry" "remove the configuration copy $p" _lc_rm "$p"
   done
   # 9. the data

@@ -34,6 +34,16 @@ _HS_CFG_LINE_RE='^([A-Z][A-Z0-9_]*)=("[^"$`\\]*"|"\$HOME/[^"$`\\]*"|\$HOME/[A-Za
 _hs_cfg_err()  { HS_CFG_ERRORS="$HS_CFG_ERRORS$1${_HS_CFG_NL}"; }
 _hs_cfg_warn() { HS_CFG_WARNINGS="$HS_CFG_WARNINGS$1${_HS_CFG_NL}"; }
 
+# fstab fields are whitespace-delimited. Restrict mount points so CLI overrides
+# cannot inject another record or produce a malformed entry.
+hs_fstab_mount_valid() {
+  local p="$1"
+  [[ $p =~ ^/[A-Za-z0-9._/-]+$ ]] || return 1
+  [ "$p" != / ] || return 1
+  case "$p" in *//*|*/./*|*/../*|*/.|*/..) return 1 ;; esac
+  return 0
+}
+
 # _hs_cfg_type_ok TYPE EXTRA VALUE: returns 0 when VALUE is a good TYPE; sets _HS_CFG_WHY otherwise
 _hs_cfg_type_ok() {
   local t="$1" x="$2" v="$3" a b c d o w; _HS_CFG_WHY=""

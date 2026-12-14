@@ -98,6 +98,20 @@ test_a_linked_data_folder_is_never_followed() {
   lc_world; lc_all; lc_data; mkdir -p "$SB/elsewhere"; echo precious > "$SB/elsewhere/x"; rm -rf "$HOME/homeserver/data/photos"; ln -s "$SB/elsewhere" "$HOME/homeserver/data/photos"
   mod remove photos --yes --delete-data --confirm-delete photos; assert_rc 1; assert_out "kept $HOME/homeserver/data/photos: it is a link to $SB/elsewhere"; assert_eq precious "$(cat "$SB/elsewhere/x")"; assert_out "LEFT"
 }
+test_a_symlinked_parent_of_module_data_is_never_followed() {
+  lc_world; lc_all; lc_data; mkdir -p "$SB/elsewhere/photos"; echo precious > "$SB/elsewhere/photos/keep.txt"
+  rm -rf "$HOME/homeserver/data"; ln -s "$SB/elsewhere" "$HOME/homeserver/data"
+  mod remove photos --yes --delete-data --confirm-delete photos; assert_rc 1
+  assert_out "kept $HOME/homeserver/data/photos: it is inside a path with a link at $HOME/homeserver/data"
+  assert_eq precious "$(cat "$SB/elsewhere/photos/keep.txt")"; assert_out "LEFT"
+}
+test_a_symlinked_parent_of_configuration_copies_is_never_followed() {
+  lc_world; lc_all; lc_data; mkdir -p "$SB/elsewhere/monitoring/prometheus"; echo precious > "$SB/elsewhere/monitoring/prometheus/prometheus.yml"
+  rm -rf "$HOME/homelab/monitoring"; ln -s "$SB/elsewhere/monitoring" "$HOME/homelab/monitoring"
+  mod remove monitoring --yes --delete-data --confirm-delete monitoring; assert_rc 1
+  assert_out "is inside a path with a link at $HOME/homelab/monitoring"
+  assert_eq precious "$(cat "$SB/elsewhere/monitoring/prometheus/prometheus.yml")"
+}
 test_a_mounted_drive_in_a_data_folder_is_never_crossed() {
   lc_world; lc_all; lc_data; echo "$HOME/homeserver/data/photos" > "$SB/mounts"; mod remove photos --yes --delete-data --confirm-delete photos; assert_rc 1; assert_out "is a mounted drive: it is left alone"; assert_file "$HOME/homeserver/data/photos/keep.txt"
   echo "$HOME/homeserver/appdata/nextcloud/inside" > "$SB/mounts"; mod remove files --yes --delete-data --confirm-delete files; assert_out "has a mounted drive inside it"; assert_file "$HOME/homeserver/appdata/nextcloud/keep.txt"

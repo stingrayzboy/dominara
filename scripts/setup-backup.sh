@@ -27,6 +27,7 @@ while [ $# -gt 0 ]; do
   esac; shift
 done
 [ "$(id -u)" != 0 ] || { echo "Run this as your normal user, not root: the backup belongs to you. It uses sudo only where needed." >&2; exit 1; }
+hs_fstab_mount_valid "$MOUNT" || { echo "The mount path must be an absolute path without spaces, control characters, or . / .. components (for example /mnt/backup). Nothing was changed." >&2; exit 2; }
 person=0; if [ -t 0 ] && [ -t 1 ]; then person=1; fi
 say() { printf '%s\n' "$*"; }; rule() { say "------------------------------------------------------------------------"; }
 PWF="$RESTIC_PASSWORD_FILE"

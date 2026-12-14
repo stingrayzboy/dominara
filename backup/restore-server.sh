@@ -36,6 +36,7 @@ while [ $# -gt 0 ]; do
 done
 case "$MODE" in disaster|clone) ;; *) echo "Say what you are doing: --mode disaster (replace this machine's disk) or --mode clone (an additional server)." >&2; exit 2 ;; esac
 [ "$(id -u)" != 0 ] || { echo "Run as your normal user, not root." >&2; exit 1; }
+hs_fstab_mount_valid "$MOUNT" || { echo "The mount path must be an absolute path without spaces, control characters, or . / .. components (for example /mnt/backup). Nothing was changed." >&2; exit 2; }
 skip() { case ",$SKIP," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 say() { printf '%s\n' "$*"; }; rule() { say "------------------------------------------------------------------------"; }
 step() { rule; say "$*"; rule; }
