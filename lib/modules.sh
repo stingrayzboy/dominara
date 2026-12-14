@@ -131,7 +131,8 @@ hs_receipt_body() {
     for f in $MOD_SECRETS; do
       case "$f" in immich) secrets="$secrets $HOME/homeserver/appdata/immich/server.env $HOME/homeserver/appdata/immich/postgres.env" ;;
         nextcloud) secrets="$secrets $HOME/homeserver/appdata/nextcloud/server.env $HOME/homeserver/appdata/nextcloud/postgres.env" ;;
-        grafana) secrets="$secrets $HOME/homeserver/appdata/grafana/grafana.env" ;; esac
+        grafana) secrets="$secrets $HOME/homeserver/appdata/grafana/grafana.env" ;;
+        ai) secrets="$secrets $HOME/homeserver/appdata/ai-gateway/gateway.env" ;; esac
     done
   else
     for f in $MOD_DETECT_FILES; do [ -e "$HS_LC_SYSROOT$f" ] && sysf="$sysf $f"; done

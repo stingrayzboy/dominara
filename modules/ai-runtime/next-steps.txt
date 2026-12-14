@@ -1,0 +1,4 @@
+TITLE: Choose and download a local model
+URL:
+WHY: The runtime starts without a model. Model files are downloaded only after you review and approve their source, license, size and memory estimate.
+STEP: On the server, run scripts/ai-model.sh list to review the local catalog, then scripts/ai-model.sh install qwen3-4b-q4km to approve and import this model. It checks the downloaded file against its pinned SHA-256.

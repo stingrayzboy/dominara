@@ -1,6 +1,6 @@
 # Local AI platform: architecture decisions
 
-**Status: architecture proposal with a one-host runtime spike.** Nothing here installs an AI module yet. This file records decisions for future AI modules (the umbrella issue is #23), what already exists, and how each claim is labelled. Hardware advice and resource-aware manifest fields are read-only implementation groundwork in the separate follow-up PR. Runtime measurements below are experimental evidence, not product validation. If this file disagrees with the code, the code wins; fix this file.
+**Status: Phase 1 implementation in progress.** The `ai-runtime` and `ai-gateway` modules now provide a pinned local inference runtime, an opt-in reviewed model download, and a loopback-only API gateway. They are not enabled by default. The architecture decisions below still describe future work where marked. Hardware and runtime measurements are experimental evidence, not broad product validation. If this file disagrees with the code, the code wins; fix this file.
 
 **The idea.** Your server runs the AI. Your AI understands your server. You decide what your AI is allowed to do. Two separate applications share replaceable
 infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (a private general assistant). Both are optional, and the project is fully functional with no AI module installed. **Inference and AI data stay on the user's machine.** Runtime/model downloads may use the internet only after the person reviews and approves the version, source, size and license. No hosted inference, external AI API, telemetry, or cloud fallback is in scope.
@@ -14,7 +14,7 @@ infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (
 | **Experimentally validated** | run once on real hardware, with the result written down |
 | **Physically verified** | repeated on real hardware, with the measurements published |
 
-Right now: the hardware assessment (decision 8) and manifest fields (decision 9) are **implemented**, and their machines are **simulated**. No AI module exists. A bounded runtime/model spike has been run once on real hardware; see **Runtime spike** below. It does not establish support across machines or workloads.
+Right now: the hardware assessment (decision 8) and manifest fields (decision 9) are **implemented**, and their machines are **simulated**. Phase 1 modules are implemented in this branch, but still need repository CI and a real offline-inference check before they can be called validated. A bounded runtime/model spike has been run once on real hardware; see **Runtime spike** below. It does not establish support across machines or workloads.
 
 ## Decisions
 
@@ -80,10 +80,15 @@ Both runtimes used the same Qwen3-4B Q4_K_M GGUF model (2.32 GiB, Apache-2.0, SH
 | Ollama 0.40.22 | `docker.io/ollama/ollama:latest`, digest `sha256:427a038b83452dcc780021326c41efad71d50a025602bb2afa61d7551948a3fd` | First request: 57.6 s (30.2 s load, 26.4 s first prompt evaluation) | 120.99 tokens/s, 1.08 s for 128 tokens | 100% GPU; reported 2.9 GiB model footprint. Must set `OLLAMA_NO_CLOUD=1`; without it the runtime attempted cloud metadata lookups even though the network was disconnected. |
 | llama.cpp server 1.1.1-dev (`0f8f3d7b9`) | `ghcr.io/ggml-org/llama.cpp:server-cuda`, digest `sha256:c08cc993e430f6da8ee37d1ecea616d1228ad2bcda4aea025cf723dbe1e88348` | Model ready in about 3.3 s | 120.8 and 121.6 tokens/s, 1.10 and 1.07 s for 128 tokens | Direct GGUF load; server exposes OpenAI-compatible routes. The tested tag was a development build, so production must use and pin a supported release. |
 
-**What this tells us:** generation speed was effectively tied on this card. llama.cpp is the provisional Phase 1 candidate because its tested server started faster and its image was smaller (4.43 GiB vs. Ollama's 5.08 GiB), and it did not attempt a hosted service call. This is not a final support commitment: repeat the comparison with a pinned stable llama.cpp image before shipping. Ollama remains viable if its simpler model management wins in implementation, but cloud behavior must be explicitly disabled and tested. Peak host memory availability fell to about 6.6 GiB during the Ollama run; the 6 GiB reserve remains important. The artifacts and containers were removed afterward; disk returned to 51 GiB free and all pre-existing services remained healthy.
+**What this tells us:** generation speed was effectively tied on this card. The spike's llama.cpp image started faster and was smaller, but it was a development build. Phase 1 instead pins the tested Ollama artifact to version `0.40.22` by digest and imports the reviewed GGUF locally; the larger image and slower first request are accepted for a versioned runtime with a tested model-import path. `OLLAMA_NO_CLOUD=1` is set, and the runtime and gateway share an internal-only Podman network. This remains experimental, not a broad support commitment. Peak host memory availability fell to about 6.6 GiB during the Ollama run; the 6 GiB limit/reserve remains important. The artifacts and containers were removed afterward; disk returned to 51 GiB free and all pre-existing services remained healthy.
+
+## Phase 1 use
+
+The AI modules are opt-in and are not part of the default service list. On a server with this version installed, add the gateway (which also selects its required runtime) with `scripts/module.sh install ai-gateway`. Bootstrap generates two private bearer tokens and starts both containers. Then run `scripts/ai-model.sh list` to see the local catalog and `scripts/ai-model.sh install qwen3-4b-q4km` to review, download and import the pinned model. The API is available at `http://127.0.0.1:8188/v1`; use the `AI_COPILOT_TOKEN` or `AI_PERSONAL_TOKEN` from `~/homeserver/appdata/ai-gateway/gateway.env` on that machine. Phase 1 has no web UI, streaming, tool execution, history storage, or remote fallback.
 
 ## What is next
 
-1. **Phase 1:** build `ai-runtime` and `ai-gateway` using a pinned stable runtime image, reviewed/pinned model downloads, egress disabled for AI services, and a real offline-inference check.
+1. Validate Phase 1 in CI and on the Linux test host: install both modules, approve/download/import the pinned model, disable host internet access, and complete one request through the gateway. The gateway supports non-streaming text chat, one request at a time, and at most 512 generated tokens. Its bearer tokens are separate per workspace; both currently share the same model and resource policy.
 2. **Phase 2:** the read-only Homelab Copilot, starting with the structured evidence layer (#58, #59), which needs no model.
-3. Repeat hardware and runtime checks on other supported machine/GPU combinations before describing them as supported.
+3. Add explicit NVIDIA CDI opt-in and verify the GPU path. The Phase 1 runtime currently uses bounded CPU resources and does not attach a GPU automatically.
+4. Repeat hardware and runtime checks on other supported machine/GPU combinations before describing them as supported.
