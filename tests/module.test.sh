@@ -17,7 +17,7 @@ test_list_describes_every_module_in_plain_words() {
 }
 test_status_on_a_clean_machine_says_nothing_is_installed_and_what_would_be() {
   setup; mod status; assert_rc 0; assert_out "Modules on this server"; assert_not_out "running"; assert_not_out "stopped"; assert_out "Installing next (SERVICES_ENABLED): $DEFAULT"
-  assert_eq 9 "$(printf '%s\n' "$O" | grep -c '^  [a-z]* .*absent')" "every module absent"
+  assert_eq 11 "$(printf '%s\n' "$O" | grep -c '^  [a-z]* .*absent')" "every module absent"
 }
 test_status_on_a_server_built_the_readme_way_shows_four_running_modules() {
   setup; all_units; mod status; assert_rc 0
@@ -85,8 +85,8 @@ test_select_adds_what_a_module_requires() {
 test_select_orders_the_services_as_the_default_does() {
   setup; mod select monitoring files media; assert_out "services: jellyfin nextcloud prometheus grafana loki alloy"
 }
-test_choosing_every_module_stores_nothing_because_it_is_the_default() {
-  setup; mod select media; assert_file "$HOME/.config/homeserver/wizard/services.conf"; mod select all; assert_rc 0; assert_out "That is every module, the default: no choice is stored."; assert_no_file "$HOME/.config/homeserver/wizard/services.conf"
+test_choosing_all_modules_stores_the_opt_in_ai_modules() {
+  setup; mod select all; assert_rc 0; assert_out "ai-runtime"; assert_out "ai-gateway"; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" "ai-runtime"; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" "ai-gateway"
 }
 test_select_dry_run_changes_nothing_and_clear_goes_back_to_every_module() {
   setup; mod select media --dry-run; assert_out "(dry run: nothing was written)"; assert_no_file "$HOME/.config/homeserver/wizard"

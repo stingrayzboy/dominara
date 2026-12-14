@@ -48,7 +48,7 @@ test_print_flag_shows_generated_passwords_once() {
   gen --print; assert_rc 0
   assert_out "$(val "$SB/t/immich/postgres.env" POSTGRES_PASSWORD)"
   assert_out "$(val "$SB/t/nextcloud/server.env" NEXTCLOUD_ADMIN_PASSWORD)"
-  assert_out "GENERATED PASSWORDS"
+  assert_out "GENERATED CREDENTIALS"
 }
 test_nextcloud_trusted_domain_comes_from_address() {
   gen --address 10.0.0.77; assert_rc 0
@@ -101,7 +101,7 @@ test_typed_password_is_used_and_not_echoed() {
 }
 test_enter_generates_and_shows_the_password_to_a_person() {
   run_pty --expect "Immich.*> =>" --expect "Nextcloud database.*> =>" --expect "admin password.*> =>" --expect "Enter for.*> =>" --expect "Grafana.*> =>" -- bash "$S" --templates "$REPO/env" --target "$SB/t"
-  assert_rc 0; assert_out "GENERATED PASSWORDS"
+  assert_rc 0; assert_out "GENERATED CREDENTIALS"
   assert_out "$(val "$SB/t/grafana/grafana.env" GF_SECURITY_ADMIN_PASSWORD)"
   assert_mode "$SB/t/grafana/grafana.env" 600
 }

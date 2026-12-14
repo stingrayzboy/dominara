@@ -12,11 +12,12 @@ setup() {
 }
 boot() { run bash "$B" --no-start "$@"; }
 U() { echo "$HOME/.config/containers/systemd"; }
+default_units() { (cd "$REPO" && bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"'); }
 
 test_creates_every_folder_the_units_mount() {
   require_linux || return 0; setup; boot; assert_rc 0
-  local d bad=""
-  for d in $(grep -h '^Volume=%h/' "$REPO"/quadlet/*.container | sed 's/^Volume=%h\///; s/:.*//' | grep -vE '\.(yml|yaml|alloy)$' | sort -u); do [ -d "$HOME/$d" ] || bad="$bad $d"; done
+  local d bad="" u
+  for d in $(for u in $(default_units); do grep -h '^Volume=%h/' "$REPO/quadlet/$u.container"; done | sed 's/^Volume=%h\///; s/:.*//' | grep -vE '\.(yml|yaml|alloy)$' | sort -u); do [ -d "$HOME/$d" ] || bad="$bad $d"; done
   assert_eq "" "$bad" "folders a unit mounts that bootstrap did not create"
   for d in data/photos data/nextcloud media/movies media/tv media/music media/homevideos shared appdata/immich appdata/nextcloud appdata/grafana; do assert_dir "$HOME/homeserver/$d"; done
 }
