@@ -22,7 +22,7 @@ test_status_on_a_clean_machine_says_nothing_is_installed_and_what_would_be() {
 test_status_on_a_server_built_the_readme_way_shows_four_running_modules() {
   setup; all_units; mod status; assert_rc 0
   for m in media photos files monitoring; do assert_eq 1 "$(printf '%s\n' "$O" | grep -c "^  $m .* running")" "$m running"; done
-  assert_eq 5 "$(printf '%s\n' "$O" | grep -Ec '^  (settop|nas|console|remote|backup) .* absent$')" "the five system modules are not installed"; assert_not_out "not in SERVICES_ENABLED"
+  assert_eq 5 "$(printf '%s\n' "$O" | grep -Ec '^  (settop|nas|console|remote|backup)[[:space:]]+absent')" "the five system modules are not installed"; assert_not_out "not in SERVICES_ENABLED"
 }
 test_a_partly_installed_module_says_which_unit_is_missing_or_stopped() {
   setup; have prometheus; mod status; assert_out "partial"; assert_out "grafana: not installed"
