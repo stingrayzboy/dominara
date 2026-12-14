@@ -88,7 +88,7 @@ The AI modules are opt-in and are not part of the default service list. On a ser
 
 ## What is next
 
-1. Validate Phase 1 in CI and on the Linux test host: install both modules, approve/download/import the pinned model, disable host internet access, and complete one request through the gateway. The gateway supports non-streaming text chat, one request at a time, and at most 512 generated tokens. Its bearer tokens are separate per workspace; both currently share the same model and resource policy.
+1. Validate Phase 1 in CI and on the Linux test host: install both modules, approve/download/import the pinned model, and run `scripts/ai-check.sh`. It verifies the Podman network is internal and completes a request through the local gateway. The gateway supports non-streaming text chat, one request at a time, and at most 512 generated tokens. Its bearer tokens are separate per workspace; both currently share the same model and resource policy.
 2. **Phase 2:** the read-only Homelab Copilot, starting with the structured evidence layer (#58, #59), which needs no model.
 3. Add explicit NVIDIA CDI opt-in and verify the GPU path. The Phase 1 runtime currently uses bounded CPU resources and does not attach a GPU automatically.
 4. Repeat hardware and runtime checks on other supported machine/GPU combinations before describing them as supported.
