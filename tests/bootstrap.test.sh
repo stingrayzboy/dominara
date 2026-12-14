@@ -23,7 +23,10 @@ test_creates_every_folder_the_units_mount() {
 }
 test_installs_every_unit_file() {
   require_linux || return 0; setup; boot; assert_rc 0
-  local f; for f in "$REPO"/quadlet/*; do assert_file "$(U)/$(basename "$f")"; done
+  local f; for f in $(default_units) $(cd "$REPO" && bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_unit_networks quadlet "$(hs_services_closure quadlet "$SERVICES_ENABLED")"'); do
+    f="$REPO/quadlet/$f"; [ -f "$f" ] || f="$REPO/quadlet/$f.container"; assert_file "$(U)/$(basename "$f")"
+  done
+  assert_no_file "$(U)/ai-gateway.container"; assert_no_file "$(U)/ai-runtime.container"
 }
 test_installs_monitoring_configs_and_dashboards() {
   require_linux || return 0; setup; boot; assert_rc 0
@@ -194,7 +197,7 @@ test_a_mistake_in_the_settings_stops_before_anything_is_changed() {
 dropins() { find "$(U)" -name '50-config.conf' 2>/dev/null | sort | sed "s#$(U)/##" | tr '\n' ' '; }
 test_with_the_default_settings_bootstrap_writes_no_drop_ins() {
   require_linux || return 0; setup; boot; assert_rc 0; assert_eq "" "$(dropins)" "drop-ins with the default settings"; assert_out "no drop-ins needed"
-  local f; for f in "$REPO"/quadlet/*; do assert_eq "$(sum_of "$f")" "$(sum_of "$(U)/$(basename "$f")")" "$(basename "$f") differs from git"; done
+  local f; for f in $(default_units); do f="$REPO/quadlet/$f.container"; assert_eq "$(sum_of "$f")" "$(sum_of "$(U)/$(basename "$f")")" "$(basename "$f") differs from git"; done
 }
 test_a_limit_in_the_settings_becomes_a_drop_in_next_to_the_unit_and_goes_away_again() {
   require_linux || return 0; setup; usercfg services 'SVC_GRAFANA_MEMORY_MAX=512m' 'UPDATE_UNITS="jellyfin nextcloud"'; boot; assert_rc 0
