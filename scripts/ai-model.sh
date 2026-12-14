@@ -20,7 +20,7 @@ repo="Qwen/Qwen3-4B-GGUF"
 revision="bc640142c66e1fdd12af0bd68f40445458f3869b"
 filename="Qwen3-4B-Q4_K_M.gguf"
 sha256="7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
-runtime_model_id="dominara-qwen3-4b-q4km"
+runtime_model_id="qwen3-4b-q4km"
 target="$HOME/homeserver/appdata/ai/models/$filename"
 base_url="https://huggingface.co/$repo/resolve/$revision/$filename?download=true"
 

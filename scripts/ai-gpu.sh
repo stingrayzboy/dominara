@@ -18,6 +18,8 @@ case "$action" in
     command -v nvidia-ctk >/dev/null 2>&1 || { echo "nvidia-ctk is required; no host packages were installed." >&2; exit 1; }
     nvidia-ctk cdi list 2>/dev/null | grep -qx 'nvidia.com/gpu=all' || { echo "NVIDIA CDI device nvidia.com/gpu=all is unavailable." >&2; exit 1; }
     [ -f "$unit_dir/ai-runtime.container" ] || { echo "ai-runtime is not installed." >&2; exit 1; }
+    [ ! -L "$dropin" ] || { echo "Refusing to follow a symbolic link at the GPU drop-in path: $dropin" >&2; exit 1; }
+    [ ! -L "$(dirname "$dropin")" ] || { echo "Refusing to follow a symbolic link at the GPU drop-in directory: $(dirname "$dropin")" >&2; exit 1; }
     if [ -e "$dropin" ]; then
       grep -qxF "$marker" "$dropin" && { echo "NVIDIA CDI is already enabled."; exit 0; }
       echo "Refusing to overwrite an existing user drop-in: $dropin" >&2; exit 1

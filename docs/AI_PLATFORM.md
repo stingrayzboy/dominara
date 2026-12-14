@@ -1,6 +1,6 @@
 # Local AI platform: architecture decisions
 
-**Status: Phase 1 implementation in progress.** The `ai-runtime` and `ai-gateway` modules now provide a pinned local inference runtime, an opt-in reviewed model download, and a loopback-only API gateway. They are not enabled by default. The architecture decisions below still describe future work where marked. Hardware and runtime measurements are experimental evidence, not broad product validation. If this file disagrees with the code, the code wins; fix this file.
+**Status: Phase 1 runtime foundation implemented; closeout validation is in progress.** The `ai-runtime` and `ai-gateway` modules provide a pinned local inference runtime, an opt-in reviewed model download, and a loopback-only API gateway. They are not enabled by default. The AI container network is internal and local inference has passed one host check; hardware and runtime measurements remain experimental evidence, not broad product validation. The architecture decisions below still describe future work where marked. If this file disagrees with the code, the code wins; fix this file.
 
 **The idea.** Your server runs the AI. Your AI understands your server. You decide what your AI is allowed to do. Two separate applications share replaceable
 infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (a private general assistant). Both are optional, and the project is fully functional with no AI module installed. **Inference and AI data stay on the user's machine.** Runtime/model downloads may use the internet only after the person reviews and approves the version, source, size and license. No hosted inference, external AI API, telemetry, or cloud fallback is in scope.
@@ -14,7 +14,7 @@ infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (
 | **Experimentally validated** | run once on real hardware, with the result written down |
 | **Physically verified** | repeated on real hardware, with the measurements published |
 
-Right now: the hardware assessment (decision 8) and manifest fields (decision 9) are **implemented**, and their machines are **simulated**. Phase 1 passed one real-host inference check; repository CI and checks on other machines are still outstanding. See **Phase 1 hardware check** and **Runtime spike** below. Neither establishes broad support across machines or workloads.
+Right now: the hardware assessment (decision 8) and manifest fields (decision 9) are **implemented**, and their machines are **simulated**. Phase 1 passed repository CI and one real-host inference check; checks on other machines are still outstanding. See **Phase 1 hardware check** and **Runtime spike** below. Neither establishes broad support across machines or workloads.
 
 ## Decisions
 
@@ -36,6 +36,8 @@ Downloads are shown first (source, version, license, size and estimated memory) 
 
 ### 4. The gateway and the two workspaces
 One provider-neutral, OpenAI-style API on the private container network. Each workspace (copilot, personal) has its own token, quota, history store and local-model policy. **AI services have no outbound access by default**: inference, prompts, responses and telemetry stay local. Runtime/model downloads happen only through the explicit reviewed setup/update action. If the local model is missing or busy, return a clear error; never contact a hosted service. Internet providers are out of scope for this phase.
+
+**Phase 1 status:** the gateway issues separate Copilot and Personal bearer tokens, but currently shares one model and one global in-flight request limit. It has no per-workspace quotas, model policy or history store. These workspace-specific controls are deferred to the interface phases that introduce them: Copilot in Phase 2 and Personal AI in Phase 3. They remain requirements for those phases and must be enforced in application code.
 
 ### 5. Security is code, not a prompt
 Permission stages: **OBSERVE** (read-only, allowlisted, redacted; the default), **PLAN** (a structured plan that changes nothing), **EXECUTE** (off by default; only after an approval bound to the exact operation,
@@ -62,8 +64,7 @@ The existing hardware probe reads the machine; its optional `--ai` mode (`lib/ai
 New probe facts (all read-only): `MEM_AVAILABLE_MB`, `CHASSIS` (tower, compact, laptop, server, vm, unknown), `GPU_VRAM_MB`, `NVIDIA_VRAM_MB`, `NVIDIA_VRAM_FREE_MB`, `RAM_SLOTS_FREE`, `RAM_MAX_GB`, `PCIE_X16_FREE`.
 
 ### 9. What a module can say about what it needs
-Optional manifest keys, read and validated by `lib/modules.sh`: `DISK_MB` (whole number), `VRAM_MB` (whole number) and `GPU` (`none`, `optional`, `required`). No existing module sets them, so nothing changes today.
-The AI modules will, and the review screen will check them against the probe.
+Optional manifest keys, read and validated by `lib/modules.sh`: `DISK_MB` (whole number), `VRAM_MB` (whole number) and `GPU` (`none`, `optional`, `required`). The AI modules declare estimates in these fields. They are not yet compared with probe results on an install review screen; the hardware assessment remains advice and does not block installation.
 
 ### 10. MCP is an interface
 MCP exposes approved capabilities to agents; it does not host models, own the lifecycle or grant permission. The existing lifecycle engine stays the only way anything is installed, changed or removed.
@@ -84,7 +85,7 @@ Both runtimes used the same Qwen3-4B Q4_K_M GGUF model (2.32 GiB, Apache-2.0, SH
 
 ## Phase 1 use
 
-The AI modules are opt-in and are not part of the default service list. On a server with this version installed, add the gateway (which also selects its required runtime) with `scripts/module.sh install ai-gateway`. Bootstrap generates two private bearer tokens and starts both containers. Then run `scripts/ai-model.sh list` to see the local catalog and `scripts/ai-model.sh install qwen3-4b-q4km` to review, download and import the pinned model. The API is available at `http://127.0.0.1:8188/v1`; use the `AI_COPILOT_TOKEN` or `AI_PERSONAL_TOKEN` from `~/homeserver/appdata/ai-gateway/gateway.env` on that machine. Phase 1 has no web UI, streaming, tool execution, history storage, or remote fallback.
+The AI modules are opt-in and are not part of the default service list. On a server with this version installed, add the gateway (which also selects its required runtime) with `scripts/module.sh install ai-gateway`. Bootstrap generates two private bearer tokens and starts both containers. Then run `scripts/ai-model.sh list` to see the local catalog and `scripts/ai-model.sh install qwen3-4b-q4km` to review, download and import the pinned model. On upgrades from the earlier Phase 1 build, run the install command once to register the model under its product-neutral catalog ID; the verified model file is reused. The API is available at `http://127.0.0.1:8188/v1`; use the `AI_COPILOT_TOKEN` or `AI_PERSONAL_TOKEN` from `~/homeserver/appdata/ai-gateway/gateway.env` on that machine. Phase 1 has no web UI, streaming, tool execution, history storage, per-workspace quotas or model policies, or remote fallback.
 
 ## Phase 1 hardware check
 
@@ -92,7 +93,7 @@ Validated once on `gamingrig` (Ryzen 7 5800X, 15 GiB RAM, RTX 3060 Ti with 8 GiB
 
 ## What is next
 
-1. Add/run repository CI for Phase 1. `scripts/ai-check.sh` has passed on the Linux host; it verifies that the Podman network is internal and completes an authenticated request through the local gateway. The gateway supports non-streaming text chat, one request at a time, and at most 512 generated tokens. Its bearer tokens are separate per workspace; both currently share the same model and resource policy.
-2. **Phase 2:** the read-only Homelab Copilot, starting with the structured evidence layer (#58, #59), which needs no model.
+1. Finish Phase 1 closeout with gateway/model/GPU safety regression tests; repository CI is green. `scripts/ai-check.sh` verified the internal Podman network and an authenticated local completion. The host had internet for the reviewed model download; inference traffic stayed on the isolated network.
+2. **Phase 2:** implement structured diagnostics (#59), then expose bounded read-only MCP tools (#58). This work needs no model and must not add mutation or arbitrary shell access.
 3. NVIDIA CDI access was explicitly enabled and GPU inference verified on the test host. No GPU is attached automatically on other machines.
-4. Repeat hardware and runtime checks on other supported machine/GPU combinations before describing them as supported.
+4. Repeat hardware and runtime checks on other supported machine/GPU combinations before describing them as supported; CPU load and concurrent-request behavior have not been measured beyond the configured single-request limit.
