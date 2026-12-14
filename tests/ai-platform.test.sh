@@ -23,7 +23,7 @@ test_gpu_enable_refuses_a_dangling_dropin_symlink() {
   mkdir -p "$dir"
   ln -s "$SB/escaped-file" "$dir/20-gpu-nvidia.conf"
   run env XDG_CONFIG_HOME="$XDG_CONFIG_HOME" bash "$REPO/scripts/ai-gpu.sh" enable
-  assert_rc 1; assert_err "Refusing to follow a symbolic link"; assert_no_file "$SB/escaped-file"; assert_not_called '^systemctl'
+  assert_rc 1; assert_err "Refusing to follow a symbolic link in the GPU drop-in path"; assert_no_file "$SB/escaped-file"; assert_not_called '^systemctl'
 }
 
 test_gpu_enable_refuses_a_symlinked_dropin_directory() {
@@ -31,7 +31,24 @@ test_gpu_enable_refuses_a_symlinked_dropin_directory() {
   mkdir -p "$SB/outside"
   ln -s "$SB/outside" "$XDG_CONFIG_HOME/containers/systemd/ai-runtime.container.d"
   run env XDG_CONFIG_HOME="$XDG_CONFIG_HOME" bash "$REPO/scripts/ai-gpu.sh" enable
-  assert_rc 1; assert_err "symbolic link at the GPU drop-in directory"; assert_eq "" "$(ls -A "$SB/outside")" "outside directory must stay empty"
+  assert_rc 1; assert_err "symbolic link in the GPU drop-in path"; assert_eq "" "$(ls -A "$SB/outside")" "outside directory must stay empty"
+}
+
+test_gpu_enable_refuses_a_symlinked_containers_ancestor() {
+  setup_gpu
+  mkdir -p "$SB/outside"
+  rm -rf "$XDG_CONFIG_HOME/containers"
+  ln -s "$SB/outside" "$XDG_CONFIG_HOME/containers"
+  run env XDG_CONFIG_HOME="$XDG_CONFIG_HOME" bash "$REPO/scripts/ai-gpu.sh" enable
+  assert_rc 1; assert_err "symbolic link in the GPU drop-in path"; assert_eq "" "$(ls -A "$SB/outside")" "outside directory must stay empty"
+}
+
+test_gpu_enable_refuses_a_symlinked_xdg_config_home() {
+  setup_gpu
+  mv "$XDG_CONFIG_HOME" "$SB/real-config"
+  ln -s "$SB/real-config" "$XDG_CONFIG_HOME"
+  run env XDG_CONFIG_HOME="$XDG_CONFIG_HOME" bash "$REPO/scripts/ai-gpu.sh" enable
+  assert_rc 1; assert_err "symbolic link in the GPU drop-in path"; assert_file "$SB/real-config/containers/systemd/ai-runtime.container"
 }
 
 test_model_install_declined_at_review_does_not_download_or_import() {

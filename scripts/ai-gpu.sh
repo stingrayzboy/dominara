@@ -8,6 +8,21 @@ unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
 dropin="$unit_dir/ai-runtime.container.d/20-gpu-nvidia.conf"
 marker="# Managed by scripts/ai-gpu.sh"
 
+# Check each path component, not just the final directory. `mkdir -p` and a
+# redirection follow symlinked parents, which could otherwise write outside
+# the user's systemd configuration tree.
+reject_symlink_ancestors() {
+  local candidate="$1" parent
+  while [ "$candidate" != "." ] && [ "$candidate" != "/" ]; do
+    [ ! -L "$candidate" ] || { echo "Refusing to follow a symbolic link in the GPU drop-in path: $candidate" >&2; return 1; }
+    parent="${candidate%/*}"
+    [ "$parent" != "$candidate" ] || parent="."
+    [ -n "$parent" ] || parent="/"
+    candidate="$parent"
+  done
+}
+reject_symlink_ancestors "$dropin" || exit 1
+
 case "$action" in
   status)
     if [ -f "$dropin" ] && grep -qxF "$marker" "$dropin"; then echo "NVIDIA CDI is enabled for ai-runtime."
@@ -18,8 +33,6 @@ case "$action" in
     command -v nvidia-ctk >/dev/null 2>&1 || { echo "nvidia-ctk is required; no host packages were installed." >&2; exit 1; }
     nvidia-ctk cdi list 2>/dev/null | grep -qx 'nvidia.com/gpu=all' || { echo "NVIDIA CDI device nvidia.com/gpu=all is unavailable." >&2; exit 1; }
     [ -f "$unit_dir/ai-runtime.container" ] || { echo "ai-runtime is not installed." >&2; exit 1; }
-    [ ! -L "$dropin" ] || { echo "Refusing to follow a symbolic link at the GPU drop-in path: $dropin" >&2; exit 1; }
-    [ ! -L "$(dirname "$dropin")" ] || { echo "Refusing to follow a symbolic link at the GPU drop-in directory: $(dirname "$dropin")" >&2; exit 1; }
     if [ -e "$dropin" ]; then
       grep -qxF "$marker" "$dropin" && { echo "NVIDIA CDI is already enabled."; exit 0; }
       echo "Refusing to overwrite an existing user drop-in: $dropin" >&2; exit 1
