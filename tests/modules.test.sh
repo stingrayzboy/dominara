@@ -6,8 +6,8 @@ setup() { mkrepo; export HS_MODULES_DIR="$FAKE/modules"; }
 # mx 'code': run code in a shell that has the libraries loaded
 mx() { run bash -c '. "$1/lib/config.sh"; hs_config_load services; . "$1/lib/render.sh"; . "$1/lib/modules.sh"; cd "$1"; eval "$2"' _ "$FAKE" "$1"; }
 
-test_the_nine_modules_are_listed_in_display_order() {
-  setup; mx 'hs_mod_ids | tr "\n" " "'; assert_rc 0; assert_eq "media photos files monitoring settop nas console remote backup " "$O"
+test_the_eleven_modules_are_listed_in_display_order() {
+  setup; mx 'hs_mod_ids | tr "\n" " "'; assert_rc 0; assert_eq "media photos files monitoring settop nas console remote backup ai-runtime ai-gateway " "$O"
 }
 test_every_manifest_is_valid_and_says_what_it_is() {
   setup; mx 'for i in $(hs_mod_ids); do hs_mod_read $i || echo "BAD $i"; [ -n "$MOD_TITLE" ] && [ -n "$MOD_SUMMARY" ] && [ "$MOD_RAM_MB" -gt 0 ] || echo "EMPTY $i"; done'; assert_rc 0; assert_eq "" "$O" "invalid manifests"
@@ -43,22 +43,25 @@ monitoring
 files" "$O"
 }
 test_the_active_modules_follow_the_enabled_services() {
-  setup; mx 'hs_mod_active quadlet "$SERVICES_ENABLED" | tr "\n" " "'; assert_eq "media photos files monitoring " "$O" "the default is every container module"
+  setup; mx 'hs_mod_active quadlet "$SERVICES_ENABLED" | tr "\n" " "'; assert_eq "media photos files monitoring " "$O" "the default container modules exclude opt-in AI"
   mx 'hs_mod_active quadlet "jellyfin" | tr "\n" " "'; assert_eq "media " "$O"
+  mx 'hs_mod_active quadlet "jellyfin" >/dev/null'; assert_rc 0 "inactive opt-in modules must not fail the lookup"
   mx 'hs_mod_active quadlet "grafana nextcloud" | tr "\n" " "'; assert_eq "files monitoring " "$O" "grafana brings monitoring in"
   mx 'hs_mod_active quadlet "immich-machine-learning" | tr "\n" " "'; assert_eq "photos " "$O"
 }
 test_the_networks_a_set_of_units_needs() {
   setup; mx 'hs_unit_networks quadlet jellyfin | tr "\n" " "'; assert_eq "" "$O" "jellyfin has no network file"
   mx 'hs_unit_networks quadlet immich-server immich-database nextcloud | tr "\n" " "'; assert_eq "immich.network nextcloud.network " "$O"
-  mx 'hs_unit_networks quadlet $(hs_units_in quadlet) | tr "\n" " "'; assert_eq "immich.network monitoring.network nextcloud.network " "$O"
+  mx 'hs_unit_networks quadlet $(hs_units_in quadlet) | tr "\n" " "'; assert_eq "ai-runtime.network immich.network monitoring.network nextcloud.network " "$O"
 }
 test_what_every_module_requires_exists() {
   setup; mx 'for i in $(hs_mod_ids); do hs_mod_read $i; for r in $MOD_REQUIRES; do hs_mod_read $r >/dev/null 2>&1 || echo "$i requires missing $r"; done; done'; assert_eq "" "$O"
 }
-test_the_default_install_is_exactly_the_files_in_quadlet() {
+test_the_default_install_uses_only_its_required_units_and_networks() {
   setup; mx 'for u in $(hs_services_closure quadlet "$SERVICES_ENABLED"); do echo "$u.container"; done; hs_unit_networks quadlet $(hs_services_closure quadlet "$SERVICES_ENABLED")'
-  assert_eq "$(ls "$FAKE/quadlet" | sort | tr '\n' ' ')" "$(printf '%s\n' "$O" | sort | tr '\n' ' ')" "bootstrap.sh by default must install every file in quadlet/"
+  assert_eq "alloy.container grafana.container immich-database.container immich-machine-learning.container immich-redis.container immich-server.container immich.network jellyfin.container loki.container monitoring.network nextcloud-database.container nextcloud-redis.container nextcloud.container nextcloud.network node-exporter.container prometheus.container " "$(printf '%s\n' "$O" | sort | tr '\n' ' ')" "the default unit and network set"
+  assert_not_out "ai-runtime.container" "local AI modules are opt-in"
+  assert_not_out "ai-gateway.container" "local AI modules are opt-in"
 }
 
 # ---- reality: what is installed ----
