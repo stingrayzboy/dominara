@@ -82,10 +82,11 @@ test_every_volume_source_is_under_the_home_folder() {
 }
 # what the default settings enable, worked out the way bootstrap.sh and check.sh do
 default_expected() { bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_expected quadlet'; }
-test_check_sh_works_out_what_it_expects_and_the_defaults_expect_every_container_and_healthcheck() {
-  local running healthy
-  running=$(sed -n 's/^ContainerName=//p' quadlet/*.container | wc -l | tr -d ' ')
-  healthy=$(grep -lE '^HealthCmd=' quadlet/*.container | wc -l | tr -d ' ')
+default_units() { bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"'; }
+test_check_sh_works_out_what_it_expects_and_default_container_health_checks_match() {
+  local running healthy u
+  running=$(for u in $(default_units); do grep -c '^ContainerName=' "quadlet/$u.container"; done | awk '{n+=$1} END {print n+0}')
+  healthy=$(for u in $(default_units); do grep -q '^HealthCmd=' "quadlet/$u.container" && echo "$u"; done | wc -l | tr -d ' ')
   assert_eq "$running $healthy" "$(default_expected)" "the default settings expect a different number of containers or healthchecks than quadlet/ has"
   grep -q 'hs_services_expected' scripts/check.sh || _fail "check.sh does not work out its expectations from the enabled services"
   if grep -qE '\-ge [0-9]+ \]' scripts/check.sh; then _fail "check.sh has a hardcoded count again"; fi
@@ -95,7 +96,7 @@ test_bootstrap_starts_the_enabled_services_and_the_defaults_reach_every_unit() {
   grep -q 'systemctl --user start \$SERVICES_ENABLED' scripts/bootstrap.sh || _fail "bootstrap.sh does not start SERVICES_ENABLED"
   closure=" $(bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"' | tr '\n' ' ') "
   # every container is either enabled by default or pulled in (Requires=) by one that is: a unit that nothing reaches would never run
-  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
+  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-gateway) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
   assert_eq "" "$bad" "units the default settings would never start"
   for unit in $(sed -n 's/^SERVICES_ENABLED="\([^"]*\)".*/\1/p' config/services.example.conf); do [ -f "quadlet/$unit.container" ] || bad="$bad $unit(no unit)"; done
   assert_eq "" "$bad" "default enabled services without a unit file"
@@ -235,13 +236,14 @@ test_every_setting_in_the_example_files_is_read_by_some_script() {
 }
 test_every_container_has_a_memory_and_a_cpu_setting_and_nothing_else_has() {
   local u k bad="" want have
-  for u in $(cd quadlet && ls *.container | sed 's/\.container$//'); do
+  for u in $(default_units); do
     k="SVC_$(echo "$u" | tr 'a-z-' 'A-Z_')"; for t in MEMORY_MAX CPUS; do grep -q "^${k}_$t=" config/services.example.conf || bad="$bad ${k}_$t(missing)"; done
   done
-  want=$(cd quadlet && ls *.container | wc -l | tr -d ' '); have=$(grep -c '^SVC_[A-Z_]*_MEMORY_MAX=' config/services.example.conf)
+  want=$(default_units | wc -l | tr -d ' '); have=$(grep -c '^SVC_[A-Z_]*_MEMORY_MAX=' config/services.example.conf)
   assert_eq "$want" "$have" "memory settings versus container units"
   assert_eq "$want" "$(grep -c '^SVC_[A-Z_]*_CPUS=' config/services.example.conf)" "CPU settings versus container units"
   assert_eq "" "$bad" "container units without their limit settings"
+  for u in ai-runtime ai-gateway; do grep -q '^MemoryMax=' "quadlet/$u.container" || bad="$bad $u(no fixed memory limit)"; grep -q '^CPUQuota=' "quadlet/$u.container" || bad="$bad $u(no fixed CPU limit)"; done
   grep -q 'SVC_' lib/render.sh || _fail "lib/render.sh no longer reads the SVC_ settings"
   # the defaults must say what the tracked units already say, or the default settings would make drop-ins
   assert_eq "1g" "$(sed -n 's/^SVC_LOKI_MEMORY_MAX=\([^ ]*\).*/\1/p' config/services.example.conf)" "loki"; assert_eq "384m" "$(sed -n 's/^SVC_ALLOY_MEMORY_MAX=\([^ ]*\).*/\1/p' config/services.example.conf)" "alloy"

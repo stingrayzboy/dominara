@@ -71,6 +71,7 @@ hs_mod_active() {
     hs_mod_read "$id" >/dev/null 2>&1 || continue; [ "$MOD_KIND" = container ] || continue
     for u in $(hs_mod_units "$qdir" "$id"); do printf '%s\n' "$units" | grep -qx -- "$u" && { echo "$id"; break; }; done
   done
+  return 0
 }
 
 # hs_unit_networks QDIR UNITS...: the .network files those units need (Network=NAME.network), one per line, each once
