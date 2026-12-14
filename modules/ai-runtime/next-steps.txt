@@ -3,3 +3,4 @@ URL:
 WHY: The runtime starts without a model. Model files are downloaded only after you review and approve their source, license, size and memory estimate.
 STEP: On the server, run scripts/ai-model.sh list to review the local catalog, then scripts/ai-model.sh install qwen3-4b-q4km to approve and import this model. It checks the downloaded file against its pinned SHA-256.
 STEP: Run scripts/ai-check.sh to verify the isolated network and complete a local inference request without printing the token or prompt.
+STEP: NVIDIA owners can run scripts/ai-gpu.sh enable to review and opt in to GPU access, then run scripts/ai-check.sh again.
