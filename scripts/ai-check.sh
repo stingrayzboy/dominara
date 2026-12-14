@@ -30,6 +30,7 @@ payload = json.dumps({
     "messages": [{"role": "user", "content": "Reply with exactly: offline inference OK"}],
     "max_tokens": 32,
     "temperature": 0,
+    "reasoning_effort": "none",
 }).encode()
 request = urllib.request.Request(
     "http://127.0.0.1:8188/v1/chat/completions",

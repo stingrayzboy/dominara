@@ -107,7 +107,7 @@ class Gateway(BaseHTTPRequestHandler):
             return
         try:
             forwarded = {"model": MODEL_ID, "messages": request["messages"], "max_tokens": tokens}
-            for key in ("temperature", "top_p", "frequency_penalty", "presence_penalty", "seed", "stop"):
+            for key in ("temperature", "top_p", "frequency_penalty", "presence_penalty", "seed", "stop", "reasoning_effort", "reasoning"):
                 if key in request:
                     forwarded[key] = request[key]
             upstream = urllib.request.Request(
