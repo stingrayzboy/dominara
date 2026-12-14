@@ -87,6 +87,9 @@ if hasmod ai-gateway; then
   if ! cmp -s services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py" 2>/dev/null; then
     install -m 644 services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py"
   fi
+  if ! cmp -s services/ai-gateway/healthcheck.py "$H/appdata/ai-gateway/code/healthcheck.py" 2>/dev/null; then
+    install -m 644 services/ai-gateway/healthcheck.py "$H/appdata/ai-gateway/code/healthcheck.py"
+  fi
 fi
 # the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
 if has node-exporter && [ "$(hs_profile)" = nvidia ]; then
