@@ -1,0 +1,4 @@
+TITLE: Connect a local AI client
+URL: http://127.0.0.1:8188/v1
+WHY: The gateway accepts OpenAI-compatible chat requests from this server only. Use the Copilot or Personal token created during setup.
+STEP: Configure a client with base URL http://127.0.0.1:8188/v1 and the token for its workspace. The first phase supports non-streaming chat with the selected local model only.
