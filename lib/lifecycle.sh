@@ -79,7 +79,7 @@ hs_lc_facts() {
   LC_UNITS=""; LC_NAMES=""; LC_IMAGES=""; LC_NETS=""
   for u in $(hs_mod_units "$qdir" "$id"); do
     f="$HS_LC_UNITDIR/$u.container"; [ -f "$f" ] || continue
-    LC_UNITS="$LC_UNITS $u"; LC_NAMES="$LC_NAMES $(sed -n 's/^ContainerName=//p' "$f" | head -1)"; LC_IMAGES="$LC_IMAGES $(sed -n 's/^Image=//p' "$f" | head -1)"
+    LC_UNITS="$LC_UNITS $u"; _hs_first_value "$f" ContainerName; LC_NAMES="$LC_NAMES $REPLY"; _hs_first_value "$f" Image; LC_IMAGES="$LC_IMAGES $REPLY"
     for n in $(sed -n 's/^Network=\(.*\)\.network$/\1/p' "$f"); do
       [ -f "$HS_LC_UNITDIR/$n.network" ] && LC_NETS="$LC_NETS $(sed -n 's/^NetworkName=//p' "$HS_LC_UNITDIR/$n.network" | head -1)|$n"
     done
@@ -95,7 +95,7 @@ hs_lc_interrupted() { local f; for f in "$HS_CFG_MACHINE_DIR"/removing/*.state; 
 # two Image= lines are the same image when they name the same repository and tag: one may also pin a digest (@sha256:...), which is still the same image
 _lc_image_users() {
   local want="${1%%@*}" f img
-  for f in "$HS_LC_UNITDIR"/*.container; do [ -f "$f" ] || continue; img="$(sed -n 's/^Image=//p' "$f" | head -1)"; [ "${img%%@*}" = "$want" ] && printf '%s ' "$(basename "$f" .container)"; done
+  for f in "$HS_LC_UNITDIR"/*.container; do [ -f "$f" ] || continue; _hs_first_value "$f" Image; img="$REPLY"; if [ "${img%%@*}" = "$want" ]; then f="${f##*/}"; printf '%s ' "${f%.container}"; fi; done
   return 0
 }
 _lc_network_users() {
@@ -109,8 +109,8 @@ _lc_other_spellings() {
   local base="${1%%@*}" repo="${1%%[:@]*}" tag="" r t dg f img keep=0
   case "${base##*/}" in *:*) tag="${base##*:}" ;; esac
   for f in "$HS_LC_UNITDIR"/*.container; do [ -f "$f" ] || continue
-    case " $LC_UNITS " in *" $(basename "$f" .container) "*) continue ;; esac
-    img="$(sed -n 's/^Image=//p' "$f" | head -1)"; [ "${img%%[:@]*}" = "$repo" ] && keep=1
+    t="${f##*/}"; case " $LC_UNITS " in *" ${t%.container} "*) continue ;; esac
+    _hs_first_value "$f" Image; img="$REPLY"; [ "${img%%[:@]*}" = "$repo" ] && keep=1
   done
   podman images --digests --format '{{.Repository}} {{.Tag}} {{.Digest}}' 2>/dev/null | while read -r r t dg; do
     [ "$r" = "$repo" ] || continue
