@@ -3,7 +3,8 @@
 # Design: docs/WIZARD_PLAN.md. A module is a folder, so adding a service means adding a folder, not editing a script.
 #
 # A manifest is flat KEY=value, read line by line against a strict pattern and never sourced (like the settings). @HOME@ in a value stands for the home folder.
-# Keys: TITLE SUMMARY KIND(container|system) ORDER UNITS REQUIRES RAM_MB DISK_NOTE PORTS FOLDERS HOMELAB SECRETS
+# Keys: TITLE SUMMARY KIND(container|system) ORDER UNITS REQUIRES RAM_MB DISK_MB DISK_NOTE GPU VRAM_MB PORTS FOLDERS HOMELAB SECRETS
+#       (DISK_MB and VRAM_MB: whole numbers, MB; GPU: none|optional|required. For modules that need more than a processor: nothing reads them yet except the hardware assessment, lib/ai.sh)
 #       DATA_PATHS CONFIG_PATHS (relative to the home folder: data is kept unless the person asks to delete it, config copies always go) SHARED_WITH
 #       DETECT_FILES DETECT_MARKER("file|text") DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS
 #       OPTIONAL_UNITS (units of this module the person may leave out: it is not "partial" without them)
@@ -17,7 +18,7 @@ HS_MOD_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${HS_MODULES_DIR:=$HS_MOD_LIB_DIR/../modules}"
 : "${HS_CFG_MACHINE_DIR:=$HOME/.config/homeserver}"
 : "${HS_LC_SYSROOT:=}"   # tests point this at a pretend root for the machine's own files (/etc, /usr/local); on a real machine it is empty
-_HS_MOD_KEYS=" TITLE SUMMARY KIND ORDER UNITS REQUIRES RAM_MB DISK_NOTE PORTS FOLDERS HOMELAB SECRETS DATA_PATHS CONFIG_PATHS SHARED_WITH DETECT_FILES DETECT_MARKER DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS OPTIONAL_UNITS INSTALLER SYS_PACKAGES SYS_PACKAGES_OLD SYS_FILES SYS_CONFIG SYS_USERS USER_UNIT_FILES KEEP_PATHS KEEP_NOTE "
+_HS_MOD_KEYS=" TITLE SUMMARY KIND ORDER UNITS REQUIRES RAM_MB DISK_MB DISK_NOTE GPU VRAM_MB PORTS FOLDERS HOMELAB SECRETS DATA_PATHS CONFIG_PATHS SHARED_WITH DETECT_FILES DETECT_MARKER DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS OPTIONAL_UNITS INSTALLER SYS_PACKAGES SYS_PACKAGES_OLD SYS_FILES SYS_CONFIG SYS_USERS USER_UNIT_FILES KEEP_PATHS KEEP_NOTE "
 _HS_MOD_LINE_RE='^([A-Z][A-Z0-9_]*)="([^"$`\\]*)"[[:space:]]*(#.*)?$|^([A-Z][A-Z0-9_]*)=([A-Za-z0-9._/:@%+,=~-]*)[[:space:]]*(#.*)?$'
 
 # hs_mod_ids: the module ids, in display order (ORDER, then name)
@@ -46,6 +47,8 @@ hs_mod_read() {
     printf -v "MOD_$key" '%s' "$val"
   done < "$f"
   case "$MOD_KIND" in container|system) ;; *) echo "modules: $f: KIND must be container or system" >&2; bad=1 ;; esac
+  for k in RAM_MB DISK_MB VRAM_MB; do key="MOD_$k"; [[ -z "${!key}" || "${!key}" =~ ^[0-9]+$ ]] || { echo "modules: $f: $k must be a whole number (MB)" >&2; bad=1; }; done
+  case "$MOD_GPU" in ''|none|optional|required) ;; *) echo "modules: $f: GPU must be none, optional or required" >&2; bad=1 ;; esac
   [ -n "$MOD_TITLE" ] && [ -n "$MOD_SUMMARY" ] || { echo "modules: $f: TITLE and SUMMARY are required (they are what the person reads)" >&2; bad=1; }
   return $bad
 }

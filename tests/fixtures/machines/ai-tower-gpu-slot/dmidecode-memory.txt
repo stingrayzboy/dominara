@@ -1,0 +1,19 @@
+Handle 0x0031, DMI type 16, 23 bytes
+Physical Memory Array
+	Location: System Board Or Motherboard
+	Use: System Memory
+	Maximum Capacity: 32 GB
+	Number Of Devices: 4
+
+Handle 0x0032, DMI type 17, 40 bytes
+Memory Device
+	Size: 4 GB
+Handle 0x0033, DMI type 17, 40 bytes
+Memory Device
+	Size: 4 GB
+Handle 0x0034, DMI type 17, 40 bytes
+Memory Device
+	Size: No Module Installed
+Handle 0x0035, DMI type 17, 40 bytes
+Memory Device
+	Size: No Module Installed
