@@ -1,0 +1,10 @@
+Handle 0x0040, DMI type 9, 17 bytes
+System Slot Information
+	Designation: PCIEX16_1
+	Type: x16 PCI Express 3
+	Current Usage: Available
+Handle 0x0041, DMI type 9, 17 bytes
+System Slot Information
+	Designation: PCIEX1_1
+	Type: x1 PCI Express 3
+	Current Usage: Available

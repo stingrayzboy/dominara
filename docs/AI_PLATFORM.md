@@ -1,6 +1,6 @@
 # Local AI platform: architecture decisions
 
-**Status: architecture proposal with a one-host runtime spike.** Nothing here installs an AI module or changes the host. This file records decisions for future AI modules (the umbrella issue is #23), what already exists, and how each claim should be labelled. Hardware advice and resource-aware manifest work is handled in a separate follow-up PR. Runtime measurements below are experimental evidence, not product validation. If this file disagrees with the code, the code wins; fix this file.
+**Status: architecture proposal with a one-host runtime spike.** Nothing here installs an AI module yet. This file records decisions for future AI modules (the umbrella issue is #23), what already exists, and how each claim is labelled. Hardware advice and resource-aware manifest fields are read-only implementation groundwork in the separate follow-up PR. Runtime measurements below are experimental evidence, not product validation. If this file disagrees with the code, the code wins; fix this file.
 
 **The idea.** Your server runs the AI. Your AI understands your server. You decide what your AI is allowed to do. Two separate applications share replaceable
 infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (a private general assistant). Both are optional, and the project is fully functional with no AI module installed. **Inference and AI data stay on the user's machine.** Runtime/model downloads may use the internet only after the person reviews and approves the version, source, size and license. No hosted inference, external AI API, telemetry, or cloud fallback is in scope.
@@ -14,7 +14,7 @@ infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (
 | **Experimentally validated** | run once on real hardware, with the result written down |
 | **Physically verified** | repeated on real hardware, with the measurements published |
 
-At this stage, these are architecture decisions and proposed capabilities. No AI module exists. Hardware assessment and resource-aware manifest work is in a separate follow-up PR. A bounded runtime/model spike has been run once on real hardware; see **Runtime spike** below. It does not establish support across machines or workloads.
+Right now: the hardware assessment (decision 8) and manifest fields (decision 9) are **implemented**, and their machines are **simulated**. No AI module exists. A bounded runtime/model spike has been run once on real hardware; see **Runtime spike** below. It does not establish support across machines or workloads.
 
 ## Decisions
 
@@ -50,16 +50,20 @@ is untrusted text: it can never grant a permission or override a policy.
 The AI must not starve the other services. Memory the computer keeps for itself and the other services before the AI gets any is a number the person can change (`HS_AI_RESERVE_MB`, default 6 GB). Concurrency and limits are explicit settings of the modules, with safe defaults. The spike below fit a 4B Q4 model on an 8 GiB NVIDIA card at one request and 2,048-token context; larger models and contexts remain untested.
 
 ### 8. Is this computer a good place for AI? (advice, never a block)
-The future hardware assessment should extend the existing read-only probe to explain whether a machine is a reasonable place for local AI, **why, and what would improve it**.
-- **It must never block.** A weak machine should get a clear warning and an offer to skip; a person who chooses to continue must still be able to install the selected modules.
-- **It should explain resource limits.** Consider total and currently available memory, free video memory on supported GPUs, storage, virtual machines and existing workload. Current availability can change while the system is running.
-- **It should give upgrade advice only when evidence supports it.** For example, a tower with a known free full-length slot might suit a supported graphics card; an unknown slot state must remain unknown.
-- **It must never guess.** Memory slots and PCI Express slots need administrator rights to read; without them, advice should say so rather than name a purchase as certain.
-- **Hardware support needs evidence.** Only GPUs validated by this project should count as acceleration. Other graphics can be reported without claiming inference support.
-- **Model sizes are planning estimates, not measurements.** Explain context and concurrency trade-offs, account for runtime overhead and current workload, and avoid promising fit or speed from RAM or VRAM alone. Real fit and speed need a real run.
+The existing hardware probe reads the machine; its optional `--ai` mode (`lib/ai.sh`) uses the same facts to say whether AI makes sense here, and **if it does not, why, and what to buy first**.
+- **It never blocks.** The assessment has no `refuse` level and no `drop:` effect. A weak machine gets a clear warning and an offer to skip; if the person insists, the modules install. This is tested for every saved machine.
+- **It explains.** Total and currently available memory, current free NVIDIA video memory, free disk, virtual machine or not, each with its reason. Current availability can change while the system is running.
+- **It says what to buy first, when the machine can be upgraded.** A tower or server case: a graphics card in a free full-length slot comes first, then memory in free slots (with the board's maximum); with
+  no free slot, memory comes first. A small case: memory only. A laptop: another computer. A virtual machine: more memory, or the real computer.
+- **It never guesses.** Memory slots and PCI Express slots need administrator rights to read; without them they are `unknown` and the advice says so and names no first purchase.
+- **Only NVIDIA counts as speeding AI up** because it is the one maker verified in this project. Other graphics are reported but treated as processor-only.
+- **The sizes are planning estimates, not measurements** (4-bit models: about 3B parameters 2.5 GB, 8B 6 GB, 14B 10.5 GB, 32B 20.5 GB, plus a 1.5 GB allowance for one request). Longer context, concurrent requests, runtime overhead and other workloads can require more. Real fit and speed need a real run.
+
+New probe facts (all read-only): `MEM_AVAILABLE_MB`, `CHASSIS` (tower, compact, laptop, server, vm, unknown), `GPU_VRAM_MB`, `NVIDIA_VRAM_MB`, `NVIDIA_VRAM_FREE_MB`, `RAM_SLOTS_FREE`, `RAM_MAX_GB`, `PCIE_X16_FREE`.
 
 ### 9. What a module can say about what it needs
-AI modules may declare optional resource requirements in their manifests, such as disk space and GPU/VRAM needs. Any schema extension should remain optional for existing modules and should be checked against probe facts during a user-visible review.
+Optional manifest keys, read and validated by `lib/modules.sh`: `DISK_MB` (whole number), `VRAM_MB` (whole number) and `GPU` (`none`, `optional`, `required`). No existing module sets them, so nothing changes today.
+The AI modules will, and the review screen will check them against the probe.
 
 ### 10. MCP is an interface
 MCP exposes approved capabilities to agents; it does not host models, own the lifecycle or grant permission. The existing lifecycle engine stays the only way anything is installed, changed or removed.

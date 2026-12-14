@@ -103,7 +103,7 @@ After the first run the command is on your PATH. **Everything you do later is on
 | `dominara repair` | start what is installed but not running |
 | `dominara hardware` | set up what this computer's hardware can do for what you installed: the NVIDIA card for Jellyfin (driver, container toolkit, hardware video) and disk health in Grafana. The wizard offers it by itself; it asks first and says when a restart is needed |
 | `dominara db immich\|nextcloud shell\|dump\|reset-password` | the way into the databases (their passwords are generated; **you never type them**) |
-| `dominara probe` | what this computer is, and what the server should do about it |
+| hardware probe (`--ai`) | what this computer is, and whether it suits AI; gives upgrade advice when it does not (read-only advice, never a block) |
 | `dominara module ...` | the engine underneath, with every option (`--dry-run`, `--yes`, `--all` ...) |
 | `dominara help` | the same list, on the server |
 
@@ -281,14 +281,14 @@ Dominara is free and open-source software under the **[Apache License 2.0](LICEN
 | --- | --- |
 | `scripts/dominara`, `scripts/wizard.sh`, `lib/wizard.sh` | the command and the wizard's screens (`brand.conf` names the product and command) |
 | `scripts/module.sh`, `lib/lifecycle.sh`, `modules/` | the engine: what each module is, and install, repair and remove |
-| `scripts/probe.sh`, `lib/probe.sh` | the hardware step and its rules |
+| `scripts/probe.sh`, `lib/probe.sh`, `lib/ai.sh` | the hardware step and its rules; whether the computer suits AI |
 | `scripts/db.sh` | the way into the databases |
 | `lib/tui.sh` | the terminal library (boxes, lists, prompts) with fallbacks for any terminal |
 | `install.sh`, `scripts/make-release.sh` | the one-line installer and release tooling |
 | `quadlet/` | One `.container` per service (plus the networks) |
 | `scripts/` | also `bootstrap.sh` (installs the chosen containers), `check.sh`, `setup-*.sh`, `deploy.sh`, `drift.sh` |
 | `monitoring/`, `host/`, `env/`, `systemd-user/`, `backup/` | Configs, dashboards, examples to adapt (placeholders, never real identifiers), secret templates, timers, backup scripts |
-| `docs/` | `PROJECT_CONTEXT.md` (everything we know and why), `WIZARD_PLAN.md`, `PLATFORM_PLAN.md`, `RUNBOOK.md`, `HARDWARE_ACCELERATION.md`, `AI_PLATFORM.md` (the architecture plan for local AI), `KODI_APPLIANCE.md` |
+| `docs/` | `PROJECT_CONTEXT.md` (everything we know and why), `WIZARD_PLAN.md`, `PLATFORM_PLAN.md`, `RUNBOOK.md`, `HARDWARE_ACCELERATION.md`, `AI_PLATFORM.md` (the plan for local AI, and the hardware advice), `KODI_APPLIANCE.md` |
 | `AGENTS.md` | Rules for an AI agent that helps build or run the server |
 
 **Build it with an AI agent.** Open this repo in Claude Code, Cursor or Codex and point it at [`AGENTS.md`](AGENTS.md); try *"Read AGENTS.md and README.md. Check whether my server is ready. Only run read-only commands."* Keep your hands on the human parts (the installer, your router, passwords) and on anything that deletes.

@@ -20,6 +20,13 @@ test_a_manifest_is_read_never_run_and_refuses_what_it_does_not_know() {
   printf 'KIND=system\n' > "$d/module.conf"; mx 'hs_mod_read x'; assert_rc 1; assert_err "TITLE and SUMMARY are required"
   mx 'hs_mod_read nope'; assert_rc 1; assert_err 'no module called "nope"'
 }
+test_a_manifest_may_say_how_much_disk_and_which_graphics_it_needs_and_a_wrong_value_is_refused() {
+  setup; local d="$SB/mods/x"; mkdir -p "$d"; export HS_MODULES_DIR="$SB/mods"
+  printf 'TITLE="t"\nSUMMARY="s"\nKIND=container\nDISK_MB=6000\nGPU=optional\nVRAM_MB=8192\n' > "$d/module.conf"; mx 'hs_mod_read x && echo "$MOD_DISK_MB $MOD_GPU $MOD_VRAM_MB"'; assert_rc 0; assert_eq "6000 optional 8192" "$O"
+  printf 'TITLE="t"\nSUMMARY="s"\nKIND=container\nGPU=maybe\n' > "$d/module.conf"; mx 'hs_mod_read x'; assert_rc 1; assert_err "GPU must be none, optional or required"
+  printf 'TITLE="t"\nSUMMARY="s"\nKIND=container\nDISK_MB=lots\n' > "$d/module.conf"; mx 'hs_mod_read x'; assert_rc 1; assert_err "DISK_MB must be a whole number"
+  export HS_MODULES_DIR="$FAKE/modules"; mx 'hs_mod_read media && echo "[$MOD_DISK_MB][$MOD_GPU][$MOD_VRAM_MB]"'; assert_eq "[][][]" "$O"
+}
 test_home_in_a_manifest_means_the_home_folder() {
   setup; local d="$SB/mods/x"; mkdir -p "$d"; export HS_MODULES_DIR="$SB/mods"; printf 'TITLE="t"\nSUMMARY="s"\nKIND=system\nDETECT_FILES="@HOME@/a @HOME@/b"\n' > "$d/module.conf"
   mx 'hs_mod_read x; echo "$MOD_DETECT_FILES"'; assert_eq "$HOME/a $HOME/b" "$O"
