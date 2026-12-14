@@ -288,7 +288,7 @@ Dominara is free and open-source software under the **[Apache License 2.0](LICEN
 | `quadlet/` | One `.container` per service (plus the networks) |
 | `scripts/` | also `bootstrap.sh` (installs the chosen containers), `check.sh`, `setup-*.sh`, `deploy.sh`, `drift.sh` |
 | `monitoring/`, `host/`, `env/`, `systemd-user/`, `backup/` | Configs, dashboards, examples to adapt (placeholders, never real identifiers), secret templates, timers, backup scripts |
-| `docs/` | `PROJECT_CONTEXT.md` (everything we know and why), `WIZARD_PLAN.md`, `PLATFORM_PLAN.md`, `RUNBOOK.md`, `HARDWARE_ACCELERATION.md`, `KODI_APPLIANCE.md` |
+| `docs/` | `PROJECT_CONTEXT.md` (everything we know and why), `WIZARD_PLAN.md`, `PLATFORM_PLAN.md`, `RUNBOOK.md`, `HARDWARE_ACCELERATION.md`, `AI_PLATFORM.md` (the architecture plan for local AI), `KODI_APPLIANCE.md` |
 | `AGENTS.md` | Rules for an AI agent that helps build or run the server |
 
 **Build it with an AI agent.** Open this repo in Claude Code, Cursor or Codex and point it at [`AGENTS.md`](AGENTS.md); try *"Read AGENTS.md and README.md. Check whether my server is ready. Only run read-only commands."* Keep your hands on the human parts (the installer, your router, passwords) and on anything that deletes.
