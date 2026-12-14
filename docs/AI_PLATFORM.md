@@ -2,8 +2,12 @@
 
 **Status: Phase 1 runtime foundation implemented; closeout validation is in progress.** The `ai-runtime` and `ai-gateway` modules provide a pinned local inference runtime, an opt-in reviewed model download, and a loopback-only API gateway. They are not enabled by default. The AI container network is internal and local inference has passed one host check; hardware and runtime measurements remain experimental evidence, not broad product validation. The architecture decisions below still describe future work where marked. If this file disagrees with the code, the code wins; fix this file.
 
-**The idea.** Your server runs the AI. Your AI understands your server. You decide what your AI is allowed to do. Two separate applications share replaceable
-infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (a private general assistant). Both are optional, and the project is fully functional with no AI module installed. **Inference and AI data stay on the user's machine.** Runtime/model downloads may use the internet only after the person reviews and approves the version, source, size and license. No hosted inference, external AI API, telemetry, or cloud fallback is in scope.
+**The idea.** Dominara provides two high-level, independently selectable capabilities:
+
+- **AI Server** hosts a local model runtime (Ollama or llama.cpp) behind the Dominara AI Gateway. It may run on a capable Dominara-managed machine and serve authenticated clients on the same private network.
+- **AI Client** provides a local GPT-style web interface for conversations and session history. It runs on a Dominara-managed machine, binds to localhost by default, and can use an AI Server on the same machine or a selected server elsewhere on the LAN. A thin client can provide the UI while a more capable machine does inference.
+
+The existing `ai-runtime` and `ai-gateway` modules are the Phase 1 server foundation; the high-level `ai-server` and `ai-client` modules and client UI are not implemented yet. OpenCode remains a separate client application that can connect to an authenticated AI Server Gateway from another machine; Dominara does not deploy OpenCode or mount its repositories. Future Homelab Copilot capabilities remain separately permissioned and use the same server API without merging their tools or data with general conversations. **Inference stays on the selected model host; client conversations stay with the client unless a feature explicitly sends them to the selected server for inference.** Runtime/model downloads may use the internet only after the person reviews and approves the version, source, size and license. No cloud inference, telemetry, or silent fallback is in scope.
 
 ## How claims are labelled
 
@@ -18,26 +22,35 @@ Right now: the hardware assessment (decision 8) and manifest fields (decision 9)
 
 ## Decisions
 
-### 1. Modules, and what depends on what
-Every deployable part is an ordinary module (manifest, units, data paths, health, removal that keeps data). The first set, and only the first set, is:
+### 1. High-level capabilities and deployment modules
+Every deployable part is an ordinary module (manifest, units, data paths, health, removal that keeps data). The intended high-level capabilities are:
 
 ```
-ai-runtime  <-  ai-gateway  <-  ai-personal
-                     ^       <-  ai-copilot  <-(optional)-  ai-mcp
+ai-server (high-level selection)
+  ├── ai-runtime (Ollama or llama.cpp)
+  └── ai-gateway (authenticated model API)
+
+ai-client (local GPT-style web UI and conversation history)
+  └── configured AI Server endpoint (local or LAN)
+
+OpenCode on a user device ──authenticated API──> ai-server Gateway
 ```
-An interface needs only the gateway, and the gateway needs only a runtime, so **either interface installs without the other, and without MCP**. Not built until something needs it: `ai-knowledge` (documents and retrieval) and `ai-agent`. `ai-external-providers` is outside the current local-only scope and needs a new product decision before it is considered. Names are provisional until modules exist.
+
+`ai-runtime` and `ai-gateway` are the implemented low-level Phase 1 modules. `ai-server` and `ai-client` are the intended high-level selections; decide during implementation whether they should be manifest modules or editable selections that resolve to lower-level modules, following lifecycle conventions. A client can select a local server or configure an authenticated server endpoint on another Dominara machine. Client and server installation are independent; neither machine needs to install both. OpenCode is installed and managed by its user on a workstation and is not a Dominara server module. Homelab Copilot remains an optional, separately permissioned capability; it must not acquire access to Personal AI history or tools. `ai-knowledge` (documents/retrieval) and `ai-agent` are not built. Cloud providers remain out of scope unless a later product decision explicitly enables them.
 
 ### 2. Profiles are presets
-"Homelab Copilot", "Personal AI" and "Full AI" only tick ordinary modules on the review screen. The person can see and change every tick. No hidden service, download, account, timer or open port.
+"AI Server", "AI Client" and "Full AI" are convenience selections, never hidden deployments. The person sees and can change every module selection before approval. A client can be configured for the local server or a selected LAN server. No hidden service, download, account, timer or open port.
 
 ### 3. Who owns the models
 Models live under `ai-runtime`'s data path, so removing an interface never removes a model, and removing the runtime keeps them unless the person deletes the data (same rule as every module).
 Downloads are shown first (source, version, license, size and estimated memory) and need a yes. Pin selected artifacts by digest where the source supports it. Downloading is a setup/update action, never an inference-time dependency.
 
-### 4. The gateway and the two workspaces
-One provider-neutral, OpenAI-style API on the private container network. Each workspace (copilot, personal) has its own token, quota, history store and local-model policy. **AI services have no outbound access by default**: inference, prompts, responses and telemetry stay local. Runtime/model downloads happen only through the explicit reviewed setup/update action. If the local model is missing or busy, return a clear error; never contact a hosted service. Internet providers are out of scope for this phase.
+### 4. Server API, clients and workspace boundaries
+The AI Server exposes a provider-neutral, OpenAI-style API. Its Gateway is loopback-only by default; the owner may explicitly enable authenticated private-LAN access for client devices. Never expose it publicly or open router ports automatically. Client requests are authenticated with separate, revocable client/workspace credentials. Client UI sessions and conversation history remain on the AI Client; the server processes prompts to produce inference and does not become the session database. OpenCode can connect directly to the server API without running on the server.
 
-**Phase 1 status:** the gateway issues separate Copilot and Personal bearer tokens, but currently shares one model and one global in-flight request limit. It has no per-workspace quotas, model policy or history store. These workspace-specific controls are deferred to the interface phases that introduce them: Copilot in Phase 2 and Personal AI in Phase 3. They remain requirements for those phases and must be enforced in application code.
+**AI services have no outbound access by default**: inference, prompts, responses and telemetry stay on the selected local network boundary. Runtime/model downloads happen only through the explicit reviewed setup/update action. If the local model is missing or busy, return a clear error; never contact a hosted service. Internet providers are out of scope for this phase.
+
+**Phase 1 status:** the Gateway issues separate Copilot and Personal bearer tokens, but currently binds the published API to `127.0.0.1`, shares one model and one global in-flight request limit, and has no client-token registry, streaming, tool calls, per-workspace quotas or model policies. The AI Client UI and session store do not exist. LAN access and multi-client registration must be opt-in, authenticated and bounded.
 
 ### 5. Security is code, not a prompt
 Permission stages: **OBSERVE** (read-only, allowlisted, redacted; the default), **PLAN** (a structured plan that changes nothing), **EXECUTE** (off by default; only after an approval bound to the exact operation,
@@ -93,7 +106,8 @@ Validated once on `gamingrig` (Ryzen 7 5800X, 15 GiB RAM, RTX 3060 Ti with 8 GiB
 
 ## What is next
 
-1. Finish Phase 1 closeout with gateway/model/GPU safety regression tests; repository CI is green. `scripts/ai-check.sh` verified the internal Podman network and an authenticated local completion. The host had internet for the reviewed model download; inference traffic stayed on the isolated network.
-2. **Phase 2:** implement structured diagnostics (#59), then expose bounded read-only MCP tools (#58). This work needs no model and must not add mutation or arbitrary shell access.
-3. NVIDIA CDI access was explicitly enabled and GPU inference verified on the test host. No GPU is attached automatically on other machines.
-4. Repeat hardware and runtime checks on other supported machine/GPU combinations before describing them as supported; CPU load and concurrent-request behavior have not been measured beyond the configured single-request limit.
+1. Phase 1 closeout is merged. The current server foundation is the optional `ai-runtime` + `ai-gateway`; the only physical inference validation is one run on the Ryzen 7 5800X / RTX 3060 Ti machine.
+2. **AI Server:** implement explicit authenticated private-LAN Gateway access and revocable client credentials, with loopback as the default. Verify OpenCode and other OpenAI-compatible clients against the selected local runtime; do not deploy OpenCode on the server.
+3. **AI Client:** add the optional localhost-first GPT-style web UI, local conversation history, and a setup flow to select the local AI Server or configure an authenticated LAN server endpoint.
+4. Continue with structured diagnostics (#59) and bounded read-only MCP tools (#58) for a separately permissioned Homelab Copilot. MCP remains optional and must not add mutation or arbitrary shell access in its first milestone.
+5. NVIDIA CDI access was explicitly enabled and GPU inference verified on the gaming rig. The lower-powered mini-PC is a distinct machine; don't infer AI suitability from the gaming rig's results. CPU inference, longer contexts and concurrent requests remain unvalidated.
