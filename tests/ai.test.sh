@@ -39,7 +39,7 @@ test_a_twelve_gb_computer_without_a_card_is_weak_and_the_wizard_is_told_to_ask()
   AI ai-weak-mini; assert_out "warn|ai-verdict|This computer is a weak place for AI"; assert_out "|offer:ai-skip"
 }
 test_a_small_machine_is_not_the_right_one_and_the_reason_is_given() {
-  AI ai-tower-unknown; assert_out "not the right machine for AI: not even a small model fits"; assert_out "offer:ai-skip"
+  AI ai-tower-unknown; assert_out "not the right machine for AI: the current estimate does not leave enough memory for even a small model"; assert_out "offer:ai-skip"
   AI vm-small; assert_out "not the right machine for AI"; assert_out "This is a virtual machine"; assert_out "Give this virtual machine more memory"
 }
 
