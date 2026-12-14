@@ -137,7 +137,7 @@ test_the_units_the_servers_own_settings_do_not_ask_for_are_drift_when_they_are_t
   require_linux || return 0; setup; export SRV_ENABLED=jellyfin; clean_sums; clean_remote; drift; assert_rc 1; assert_out "differ from git"; assert_out "Only in"
 }
 test_when_the_servers_settings_cannot_be_read_every_unit_is_expected_and_it_says_so() {
-  require_linux || return 0; setup; unset SRV_ENABLED; clean_sums; clean_remote; drift; assert_out "could not read the server's settings, so every unit in git is expected"; assert_out "all 16 unit files match"
+  require_linux || return 0; setup; unset SRV_ENABLED; clean_sums; clean_remote; drift; assert_out "could not read the server's settings, so every unit in git is expected"; assert_out "all 19 unit files match"
 }
 test_the_remote_check_is_told_which_units_are_wanted_and_skips_grafana_without_it() {
   require_linux || return 0; setup; only_jellyfin_on_the_server; clean_sums; clean_remote; drift; assert_file_has "$SB/remote.sh.sent" 'wanted="$2"'; assert_file_has "$SB/remote.sh.sent" "Grafana is not one of the services on this server"

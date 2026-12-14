@@ -26,7 +26,7 @@ hs_mod_ids() {
   local d id ord
   for d in "$HS_MODULES_DIR"/*/; do
     [ -f "${d}module.conf" ] || continue; id="$(basename "$d")"
-    ord="$(sed -n 's/^ORDER=\([0-9]*\).*/\1/p' "${d}module.conf" | head -1)"; printf '%05d %s\n' "${ord:-99999}" "$id"
+    ord="$(sed -n 's/^ORDER="\{0,1\}\([0-9][0-9]*\)"\{0,1\}$/\1/p' "${d}module.conf" | head -1)"; printf '%05d %s\n' "${ord:-99999}" "$id"
   done | sort | awk '{print $2}'
 }
 
