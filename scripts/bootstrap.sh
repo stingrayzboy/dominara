@@ -84,8 +84,8 @@ if has grafana; then
   install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
 fi
 if hasmod ai-gateway; then
-  if ! cmp -s services/ai-gateway/gateway.py "$H/appdata/ai-gateway/gateway.py" 2>/dev/null; then
-    install -m 644 services/ai-gateway/gateway.py "$H/appdata/ai-gateway/gateway.py"
+  if ! cmp -s services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py" 2>/dev/null; then
+    install -m 644 services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py"
   fi
 fi
 # the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
