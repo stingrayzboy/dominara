@@ -9,7 +9,7 @@ User=65532:65532
 ReadOnly=true
 Network=ai-runtime.network
 PublishPort=127.0.0.1:8188:8188
-Volume=%h/homeserver/appdata/ai-gateway/gateway.py:/app/gateway.py:ro,Z
+Volume=%h/homeserver/appdata/ai-gateway/code:/app:ro,Z
 EnvironmentFile=%h/homeserver/appdata/ai-gateway/gateway.env
 Environment=AI_RUNTIME_URL=http://ai-runtime:11434
 Environment=AI_MODEL_ID=dominara-qwen3-4b-q4km
