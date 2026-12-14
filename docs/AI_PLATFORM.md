@@ -14,7 +14,7 @@ infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (
 | **Experimentally validated** | run once on real hardware, with the result written down |
 | **Physically verified** | repeated on real hardware, with the measurements published |
 
-Right now: the hardware assessment (decision 8) and manifest fields (decision 9) are **implemented**, and their machines are **simulated**. Phase 1 modules are implemented in this branch, but still need repository CI and a real offline-inference check before they can be called validated. A bounded runtime/model spike has been run once on real hardware; see **Runtime spike** below. It does not establish support across machines or workloads.
+Right now: the hardware assessment (decision 8) and manifest fields (decision 9) are **implemented**, and their machines are **simulated**. Phase 1 passed one real-host inference check; repository CI and checks on other machines are still outstanding. See **Phase 1 hardware check** and **Runtime spike** below. Neither establishes broad support across machines or workloads.
 
 ## Decisions
 
@@ -86,9 +86,13 @@ Both runtimes used the same Qwen3-4B Q4_K_M GGUF model (2.32 GiB, Apache-2.0, SH
 
 The AI modules are opt-in and are not part of the default service list. On a server with this version installed, add the gateway (which also selects its required runtime) with `scripts/module.sh install ai-gateway`. Bootstrap generates two private bearer tokens and starts both containers. Then run `scripts/ai-model.sh list` to see the local catalog and `scripts/ai-model.sh install qwen3-4b-q4km` to review, download and import the pinned model. The API is available at `http://127.0.0.1:8188/v1`; use the `AI_COPILOT_TOKEN` or `AI_PERSONAL_TOKEN` from `~/homeserver/appdata/ai-gateway/gateway.env` on that machine. Phase 1 has no web UI, streaming, tool execution, history storage, or remote fallback.
 
+## Phase 1 hardware check
+
+Validated once on `gamingrig` (Ryzen 7 5800X, 15 GiB RAM, RTX 3060 Ti with 8 GiB VRAM) on 2026-12-14 using a separate `~/dominara-phase1` checkout. The pinned Qwen3-4B Q4_K_M download passed its SHA-256 check and imported successfully. After explicit NVIDIA CDI opt-in, Ollama reported the model at **100% GPU** with a 2.9 GiB model allocation and 2,048-token context. Both AI containers were healthy; Podman reported the AI network `Internal=true`; the existing containers remained running (10 reported healthy; two have no health check). A warm request through `scripts/ai-check.sh` returned a non-empty completion in **5.40 seconds**. About 11 GiB RAM remained available; GPU temperature was 54°C after the request. The smoke check asks Ollama for `reasoning_effort: none`; Qwen3 otherwise spent its small output budget on thinking and returned no visible answer. The host had internet access for the approved model download, so this validates network isolation of the AI containers and local inference, not a physically disconnected host. These are one-run observations, not performance guarantees.
+
 ## What is next
 
-1. Validate Phase 1 in CI and on the Linux test host: install both modules, approve/download/import the pinned model, and run `scripts/ai-check.sh`. It verifies the Podman network is internal and completes a request through the local gateway. The gateway supports non-streaming text chat, one request at a time, and at most 512 generated tokens. Its bearer tokens are separate per workspace; both currently share the same model and resource policy.
+1. Add/run repository CI for Phase 1. `scripts/ai-check.sh` has passed on the Linux host; it verifies that the Podman network is internal and completes an authenticated request through the local gateway. The gateway supports non-streaming text chat, one request at a time, and at most 512 generated tokens. Its bearer tokens are separate per workspace; both currently share the same model and resource policy.
 2. **Phase 2:** the read-only Homelab Copilot, starting with the structured evidence layer (#58, #59), which needs no model.
-3. Use `scripts/ai-gpu.sh enable` to explicitly add NVIDIA CDI access to the runtime, then verify the GPU path. No GPU is attached automatically.
+3. NVIDIA CDI access was explicitly enabled and GPU inference verified on the test host. No GPU is attached automatically on other machines.
 4. Repeat hardware and runtime checks on other supported machine/GPU combinations before describing them as supported.
