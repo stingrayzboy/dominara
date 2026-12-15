@@ -27,4 +27,11 @@ test_help_names_the_commands() {
   D exec ai-server --help; assert_rc 0; assert_out "ai-server.sh list"; assert_out "ai-server.sh gpu"
 }
 
+test_apply_runs_bootstrap_with_the_options_given() {
+  mkrepo
+  printf '#!/usr/bin/env bash\necho "bootstrap called: $*"\n' > "$FAKE/scripts/bootstrap.sh"; chmod +x "$FAKE/scripts/bootstrap.sh"
+  D apply --no-start --address 10.0.0.5
+  assert_rc 0; assert_out "bootstrap called: --no-start --address 10.0.0.5"
+}
+
 run_tests "$@"

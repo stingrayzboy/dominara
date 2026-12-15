@@ -3,4 +3,4 @@ URL: http://{ADDRESS}:{PORT_AI_CLIENT}
 WHY: The first account you create in the browser is the administrator, and this chat page is already pointed at the AI server.
 STEP: Open the address above and create the first account (that account is the administrator).
 STEP: Pick a model in the top bar and send a message. If the list is empty, install a model on the AI server first (dominara exec ai-server install qwen3-4b-q4km on that machine).
-STEP: To use an AI server on another machine, set AI_SERVER_URL to http://<server-address>:11434 in your settings and run scripts/bootstrap.sh.
+STEP: To use an AI server on another machine, set AI_SERVER_URL to http://<server-address>:11434 in your settings and run dominara apply.
