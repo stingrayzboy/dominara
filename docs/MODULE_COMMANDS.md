@@ -93,3 +93,16 @@ query Prometheus. GPU readings require a healthy node exporter and a collector
 file no more than a minute old (four 15-second collection cycles).
 `retention` displays configured durations; `dashboards` reads installed
 provisioning files rather than browser edits. `storage` measures local data.
+
+## Backup
+
+`exec backup status` reports the marked drive, most recent backup outcome,
+the latest restore attempt, the last successful restore test and timers.
+The verifier retains that success timestamp across subsequent failures.
+The freshness thresholds assume a nightly
+backup and weekly verification (two and eight days of grace respectively).
+Missing metrics mean unverified. `run` and `verify` queue jobs; see `history`
+for results and `schedule` for timers. `snapshots`, `browse latest [PATH]`
+and `restore latest EMPTY_FOLDER [PATH ...]` use the existing restore tool.
+Choose a scratch folder outside live data and the backup drive. This restores
+files only and never loads a database.
