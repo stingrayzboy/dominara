@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -eu
+
+echo "Running the full unit suite against staged changes..."
+if ! bash tests/local-ci.sh --staged; then
+  echo "Commit blocked: local CI did not pass. Check the output above." >&2
+  echo "If the Podman machine is stopped, run: podman machine start local-ci" >&2
+  exit 1
+fi

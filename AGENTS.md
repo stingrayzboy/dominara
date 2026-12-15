@@ -184,6 +184,22 @@ Put it in the right `config/*.example.conf` with its type comment, read it in th
 
 ### Run the tests
 
+Use a throwaway Linux VM when available. **If there is no throwaway VM, run all
+unit tests through the local Podman CI runner** (including targeted tests and
+coverage). See [local CI setup](tests/README.md#local-ci-on-macos-podman).
+
+```bash
+bash tests/local-ci.sh                 # full suite, four workers
+bash tests/local-ci.sh wizard          # same arguments as tests/run.sh
+```
+
+The runner includes tracked edits. Stage new files intended for the check-in
+before testing. If the runner is unavailable, report the blocker. Never run
+the suite directly on the Mac or a real server. Real installation, removal and
+service checks still require a booted throwaway Ubuntu Server VM.
+
+On the throwaway Linux VM:
+
 ```bash
 tests/run.sh                 # everything (a few minutes)
 tests/run.sh wizard          # one area: tests/wizard.test.sh
@@ -191,8 +207,7 @@ tests/run.sh -j 4            # four files at once
 tests/run.sh --coverage      # approximate line coverage
 ```
 
-**Run them on a throwaway Linux VM, never on the person's Mac or server.** Plain Bash, no packages; on
-macOS most tests print `SKIP`. Each test gets its own sandbox HOME and stand-ins for `podman`, `sudo`,
+Each test gets its own sandbox HOME and stand-ins for `podman`, `sudo`,
 `systemctl`, `ssh`, `restic` and so on, so it never touches the real machine, network or `/etc`. Tests
 point `HS_INSTALLERS` and `HS_LC_SYSROOT` at harmless copies, so they never run a real installer or read
 the real `/etc`. After the suite passes, also run the change for real on the VM: every phase so far had a
