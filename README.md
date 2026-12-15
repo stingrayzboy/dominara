@@ -226,6 +226,8 @@ OpenCode stays on your workstation and keeps your repository there; only the pro
 - **API key:** any non-empty string (the server does not check one)
 - **Model:** `qwen3-4b-q4km`
 
+If you configure it by hand, add `"body": {"reasoning_effort": "none"}` to the model and mark reasoning unsupported; Ollama's OpenAI endpoint otherwise leaves Qwen3 thinking on, and short replies spend their output budget on hidden reasoning instead of answering. The ready-made config below does this for you.
+
 `EXPOSE_AI_SERVER=lan` (the default) is what lets another device connect. For access away from home, set it to `tailscale` instead and use the server's Tailscale address - never forward the port on your router.
 
 ### Get this config from the server
@@ -237,28 +239,29 @@ curl -fsSL http://<server-address>:11435/opencode.json -o opencode.json
 opencode
 ```
 
-`wget -qO opencode.json http://<server-address>:11435/opencode.json` works too. The file it returns sets the `ollama` provider to the address you asked, with `/v1`; OpenCode discovers the model list from the server. It holds no secret (the model API has no key), so it is safe to keep with the project.
+`wget -qO opencode.json http://<server-address>:11435/opencode.json` works too. The file it returns sets the `ollama` provider to the address you asked, with `/v1`, declares `qwen3-4b-q4km` with its 32k context limit, and sends `reasoning_effort: none` so Qwen3 answers instead of thinking silently. It holds no secret (the model API has no key), so it is safe to keep with the project.
 
 ### Settings you may change
 
 | Setting (in `config/*.example.conf`) | Default | What it does |
 | --- | --- | --- |
-| `EXPOSE_AI_SERVER` (`network`) | `lan` | Who can reach the model API: `lan`, `localhost` or `tailscale` |
+| `EXPOSE_AI_SERVER` (`network`) | `lan` | Who can reach the model API: `lan`, `localhost` or `tailscale`. `localhost` is for host-side clients only; containerized Open WebUI needs `lan` or `tailscale` |
 | `EXPOSE_AI_CLIENT` (`network`) | `lan` | Who can reach the chat page |
 | `PORT_AI_CLIENT` (`network`) | `8080` | The chat page's port |
 | `AI_SERVER_URL` (`services`) | `http://host.containers.internal:11434` | Which AI server the chat page uses |
 | `SVC_AI_RUNTIME_MEMORY_MAX`, `SVC_AI_RUNTIME_CPUS` (`services`) | empty | An optional cap for the model server; empty means no limit |
 | `SVC_AI_CLIENT_MEMORY_MAX` (`services`) | `2g` | The chat page's memory limit |
 
-Put a changed value in `~/.config/homeserver/<file>.conf`, then run `dominara apply` and restart the service it names. If the AI server is on another machine, set `AI_SERVER_URL=http://<server-address>:11434` in `services.conf` (and keep `EXPOSE_AI_SERVER=lan` on that server). The model server's context and concurrency are in `quadlet/ai-runtime.container`: a 32,768-token context, two parallel requests (enough for Open WebUI and OpenCode at once), a quantized KV cache, and **no memory or CPU limit**. Lower `OLLAMA_CONTEXT_LENGTH` or `OLLAMA_NUM_PARALLEL` there if the machine starts swapping, then run `dominara apply`.
+Put a changed value in `~/.config/homeserver/<file>.conf`, then run `dominara apply` and restart the service it names. If the AI server is on another machine, set `AI_SERVER_URL=http://<server-address>:11434` in `services.conf` (and keep `EXPOSE_AI_SERVER=lan` on that server). The model server's context and concurrency are in `quadlet/ai-runtime.container`: a 32,768-token context, one request at a time (Open WebUI and OpenCode share the slot and a second request waits), a 30-minute keep-alive, a quantized KV cache, and **no memory or CPU limit**. Two 32k slots overflowed an 8 GiB GPU and pushed 6 of 37 layers onto the CPU, so the default is one slot; raise `OLLAMA_NUM_PARALLEL` only on a card with enough memory for another KV cache. Lower `OLLAMA_CONTEXT_LENGTH` there if the machine starts swapping, then run `dominara apply`.
 
 ### Change the model
 
 - **In the chat page (`ai-client`):** the model selector in the top bar lists what the AI server has. Its admin settings can also add another Ollama or OpenAI-compatible server. It cannot download a new model for you while the runtime has no internet access.
-- **On the server (`ai-server`):** `dominara exec ai-server list` shows the reviewed catalog, and `dominara exec ai-server install <id>` downloads, checksum-checks and imports one. The scripts under `scripts/` (`ai-model.sh`, `ai-check.sh`, `ai-gpu.sh`) are the engine underneath; the `exec` command runs them for you.
+- **On the server (`ai-server`):** `dominara exec ai-server list` shows the reviewed catalog (today the single model `qwen3-4b-q4km`), and `dominara exec ai-server install qwen3-4b-q4km` downloads, checksum-checks and imports it; any other ID is refused. The scripts under `scripts/` (`ai-model.sh`, `ai-check.sh`, `ai-gpu.sh`) are the engine underneath; the `exec` command runs them for you.
 - **What is installed:** `podman exec ai-runtime ollama list`. Remove one with `podman exec ai-runtime ollama rm <model>` (the downloaded file in `~/homeserver/appdata/ai/models` stays until you delete it).
 - **A model outside the catalog (manual):** download its `.gguf` into `~/homeserver/appdata/ai/models/`, write a `Modelfile` there whose only line is `FROM /root/.ollama/<file>.gguf`, then run `podman exec ai-runtime ollama create <name> -f /root/.ollama/Modelfile`. The catalog is the reviewed path; this one asks you to judge the file yourself.
-- A bigger model or longer context needs more memory. If it does not fit, lower the context or parallel slots in `quadlet/ai-runtime.container`, or use a smaller model.
+- **Upgrading from an earlier test install:** if the runtime still lists the model under the old product-prefixed name `dominara-qwen3-4b-q4km`, run `dominara exec ai-server install qwen3-4b-q4km` once; the existing verified GGUF file is reused and the neutral model ID is registered.
+- A bigger model or longer context needs more memory. If it does not fit, lower the context in `quadlet/ai-runtime.container` or use a smaller model; extra parallel slots each need their own KV cache.
 
 ### Keep it safe
 
@@ -326,7 +329,7 @@ Got something not in this table? Run `dominara probe`, and [tell us what happene
 - **Hardware:** verified on an Intel mini PC, a VM, and an AMD Ryzen + NVIDIA RTX PC; AMD graphics, Intel Arc and ARM are untested. The table is in [Does it work on my hardware?](#-does-it-work-on-my-hardware).
 - **Remote access:** the install, including the sign-in with a real phone and account, has been run end to end on a real (virtual) machine. **Signing out again** (`dominara remove remote`) against a real account, and deleting the machine from the admin page, has not yet been verified: treat sign-out as unproven until someone has done it.
 - The Kodi TV box is verified at 1080p H.264; 4K, HEVC, HDR, a real USB remote and HDMI-CEC are not.
-- **AI:** local inference was verified once on the gaming rig, but a full Open WebUI conversation and an OpenCode session have not been validated on this release, and the model API has no password (see [Use it for AI](#-use-it-for-ai-ai-server-and-ai-client)).
+- **AI:** local inference at 32k context with one slot was measured on the gaming rig, but a full OpenCode tool round trip and a full Open WebUI conversation have not been validated on this release, and the model API has no password (see [Use it for AI](#-use-it-for-ai-ai-server-and-ai-client)).
 - It is a hobby project written down as I learned it, **with no warranty.** Back up before you trust it with anything you care about.
 
 ## 🤝 Help make it better

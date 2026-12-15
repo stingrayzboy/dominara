@@ -5,5 +5,5 @@ STEP: On the server, run dominara exec ai-server list to review the local catalo
 STEP: Run dominara exec ai-server check to confirm a local completion works without printing the prompt.
 STEP: For the chat interface, install ai-client: Open WebUI is already pointed at this server.
 STEP: From OpenCode on another device, use base URL http://{ADDRESS}:11434/v1, any API key string, and model qwen3-4b-q4km.
-STEP: Or download the ready-made OpenCode config: curl -fsSL http://{ADDRESS}:11435/opencode.json -o opencode.json (it holds no secret).
+STEP: Or download the ready-made OpenCode config: curl -fsSL http://{ADDRESS}:11435/opencode.json -o opencode.json (it turns Qwen3 thinking off and holds no secret).
 STEP: NVIDIA owners can run dominara exec ai-server gpu enable to opt in to GPU access, then dominara exec ai-server check again.

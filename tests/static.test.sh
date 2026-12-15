@@ -136,9 +136,12 @@ test_no_ai_attribution_in_history() {
 
 # ---- the repo's own manifests ------------------------------------------------------------------------------------------------
 test_drift_manifest_paths_exist_in_the_repo() {
-  local p bad=""
+  local p bad="" lp rp opt need badu=""
   for p in $(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | sed "s/^manifest='//; s/'\$//" | cut -d'|' -f1); do [ -e "$p" ] || bad="$bad $p"; done
   assert_eq "" "$bad" "drift.sh compares files that no longer exist in the repo"
+  while IFS='|' read -r lp rp opt need; do [ -z "$need" ] || [ -f "quadlet/$need.container" ] || badu="$badu $need"; done < <(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | sed "s/^manifest='//; s/'\$/p")
+  assert_eq "" "$badu" "drift.sh expects files to belong to units that do not exist"
+  assert_file_has scripts/drift.sh 'services/ai-config/server.py|homeserver/appdata/ai-config/code/server.py||ai-config'
   [ "$(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | wc -l | tr -d ' ')" -ge 15 ] || _fail "the drift manifest looks too short"
 }
 test_every_installed_file_exists() {
@@ -254,6 +257,9 @@ test_every_container_has_a_memory_and_a_cpu_setting_and_nothing_else_has() {
 test_the_ai_server_is_reachable_and_the_ai_client_is_pinned() {
   assert_file_has quadlet/ai-runtime.container 'PublishPort=11434:11434'
   assert_file_has quadlet/ai-config.container 'PublishPort=11435:11435'
+  assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_NUM_PARALLEL=1'
+  assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_CONTEXT_LENGTH=32768'
+  assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_KEEP_ALIVE=30m'
   assert_file_has quadlet/ai-client.container 'Image=ghcr.io/open-webui/open-webui:v0.14.0@sha256:'
   assert_file_has quadlet/ai-client.container 'Volume=%h/homeserver/appdata/ai-client/data:/app/backend/data'
 }

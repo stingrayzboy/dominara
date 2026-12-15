@@ -66,7 +66,7 @@ printf '%s\n' \
   "Download: about 2.5 GB; requires about 6 GB free for staging and import" \
   "Planning estimate: about 4 GB VRAM or 6 GB system memory for one request" \
   "SHA-256: $sha256" \
-  "The runtime and gateway have no outbound network. This command downloads only this reviewed model."
+  "The runtime has no outbound network. This command downloads only this reviewed model."
 printf 'Download and install this model? [y/N] '
 IFS= read -r answer
 case "$answer" in y|Y|yes|YES) ;; *) echo "No download performed."; exit 0 ;; esac

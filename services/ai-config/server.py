@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 11435
 RUNTIME_PORT = os.environ.get("AI_RUNTIME_PORT", "11434")
+MODEL_ID = "qwen3-4b-q4km"
 # A Host header is a name, an IPv4 address or a bracketed IPv6 address, with an optional port.
 HOST = re.compile(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]{1,5})?$")
 
@@ -28,7 +29,22 @@ def opencode_config(host):
         "$schema": "https://opencode.ai/config.json",
         "providers": {
             "ollama": {
-                "settings": {"baseURL": f"http://{name}:{RUNTIME_PORT}/v1"}
+                "settings": {"baseURL": f"http://{name}:{RUNTIME_PORT}/v1"},
+                "models": {
+                    MODEL_ID: {
+                        "name": "Qwen3 4B Q4_K_M",
+                        # Ollama's OpenAI endpoint leaves Qwen3 thinking on unless asked otherwise;
+                        # the thinking budget otherwise swallows short replies and slows every turn.
+                        "body": {"reasoning_effort": "none"},
+                        "capabilities": {
+                            "tools": True,
+                            "input": ["text"],
+                            "output": ["text"],
+                            "reasoning": {"supported": False},
+                        },
+                        "limit": {"context": 32768, "output": 4096},
+                    }
+                },
             }
         },
     }

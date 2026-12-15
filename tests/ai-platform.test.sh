@@ -75,4 +75,86 @@ test_model_checksum_failure_removes_partial_download_and_never_imports() {
   assert_not_called '^podman'
 }
 
+test_config_endpoint_serves_the_opencode_config_with_thinking_off() {
+  require_cmd python3 || return 0
+  cat > "$SB/check-config.py" <<'PY'
+import http.client, importlib.util, json, sys, threading
+from http.server import ThreadingHTTPServer
+
+spec = importlib.util.spec_from_file_location("ai_config_server", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+assert mod.MODEL_ID == "qwen3-4b-q4km"
+assert mod.hostname_of("192.0.2.10:11435") == "192.0.2.10"
+assert mod.hostname_of("[fd00::1]:11435") == "[fd00::1]"
+for bad in ["", "evil.example/path", "user@host", "host name", "2001:db8::1"]:
+    try:
+        mod.hostname_of(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"accepted invalid Host header: {bad!r}")
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), mod.ConfigServer)
+port = server.server_address[1]
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+def get(target, host=None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", target, headers={} if host is None else {"Host": host})
+    response = conn.getresponse()
+    body = response.read()
+    headers = {k.lower(): v for k, v in response.getheaders()}
+    conn.close()
+    return response.status, headers, body
+
+try:
+    status, _, body = get("/health")
+    assert status == 200
+    assert json.loads(body) == {"status": "ok"}
+
+    status, _, body = get("/")
+    assert status == 200 and b"/opencode.json" in body
+
+    status, _, _ = get("/nope")
+    assert status == 404
+
+    status, headers, body = get("/opencode.json", "gamingrig.lan:11435")
+    assert status == 200
+    assert headers["content-type"].startswith("application/json")
+    assert headers["cache-control"] == "no-store"
+    assert headers["content-disposition"] == 'attachment; filename="opencode.json"'
+    config = json.loads(body)
+    assert config["$schema"] == "https://opencode.ai/config.json"
+    provider = config["providers"]["ollama"]
+    assert provider["settings"]["baseURL"] == "http://gamingrig.lan:11434/v1"
+    model = provider["models"]["qwen3-4b-q4km"]
+    assert model["body"] == {"reasoning_effort": "none"}
+    assert model["capabilities"] == {
+        "tools": True,
+        "input": ["text"],
+        "output": ["text"],
+        "reasoning": {"supported": False},
+    }
+    assert model["limit"] == {"context": 32768, "output": 4096}
+
+    status, _, body = get("/opencode.json", "[fd00::1]:11435")
+    assert status == 200
+    assert json.loads(body)["providers"]["ollama"]["settings"]["baseURL"] == "http://[fd00::1]:11434/v1"
+
+    status, _, body = get("/opencode.json", "evil.example/path")
+    assert status == 400
+    assert json.loads(body) == {"error": "invalid Host header"}
+    assert b"evil.example" not in body
+finally:
+    server.shutdown()
+    server.server_close()
+
+print("OK")
+PY
+  run python3 -I "$SB/check-config.py" "$REPO/services/ai-config/server.py"
+  assert_rc 0 "ai-config server check"; assert_out "OK"
+}
+
 run_tests "$@"
