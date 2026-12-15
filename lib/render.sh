@@ -33,10 +33,11 @@ hs_units_in() { local f; for f in "$1"/*.container; do [ -f "$f" ] || continue; 
 
 # hs_render_dropin QDIR UNIT: print the drop-in this unit needs (nothing when the settings agree with the tracked unit); return 1 if it cannot be made
 hs_render_dropin() {
-  local qdir="$1" u="$2" f="$1/$2.container" args rest base_args want mem cpus body="" has_au wants_au
+  local qdir="$1" u="$2" f="$1/$2.container" args rest base_args want mem cpus body="" has_au wants_au pinfo evar
   [ -f "$f" ] || { echo "render: no unit $f" >&2; return 1; }
-  # a unit with no SVC_ settings (an optional one) is not ours to change: its own limits and ports stay as they are
-  local kk; _hs_upkey "$u"; kk="SVC_${REPLY}_MEMORY_MAX"; [ -n "${!kk+x}" ] || return 0
+  _hs_upkey "$u"; local kk="SVC_${REPLY}_MEMORY_MAX"; pinfo="$(_hs_port_for "$u")"; evar="$(_hs_expose_for "$u")"
+  # A unit without SVC_ settings keeps its limits, but an exposure setting may still manage its published address.
+  [ -n "${!kk+x}" ] || [ -n "$evar" ] || return 0
   # every PodmanArgs= line of the unit, joined by spaces; then each word: the memory and CPU flags are the renderer's own, anything else would be lost
   local pl w; args=""
   while IFS= read -r pl || [ -n "$pl" ]; do case "$pl" in PodmanArgs=*) args="$args${pl#PodmanArgs=} " ;; esac; done < "$f"
@@ -54,8 +55,7 @@ hs_render_dropin() {
   fi
   # the published ports: the web port (a setting for four units) and who may reach them (EXPOSE_*). Every other published port of the
   # unit is kept as it is, and the whole PublishPort list is reset and set again, because a drop-in would only add to it.
-  local pinfo pvar="" cport="" evar want_p="" spec proto cont rest host ip line out="" pchanged=0 want_ip="" have_expose=0
-  pinfo="$(_hs_port_for "$u")"; evar="$(_hs_expose_for "$u")"
+  local pvar="" cport="" want_p="" spec proto cont rest host ip line out="" pchanged=0 want_ip="" have_expose=0
   if [ -n "$pinfo" ]; then set -- $pinfo; pvar="$1"; cport="$2"; want_p="${!pvar}"; fi
   if [ -n "$evar" ]; then want_ip="$(hs_bind_ip "$evar")" || return 1; have_expose=1; fi
   if [ -n "$pinfo" ] || [ "$have_expose" = 1 ]; then
