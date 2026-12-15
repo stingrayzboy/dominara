@@ -2,7 +2,7 @@
 # Run a module's own commands through this command.
 #   exec.sh MODULE COMMAND [ARGS...]
 #   exec.sh ai-server list
-#   exec.sh ai-server install qwen3-4b-q4km
+#   exec.sh ai-server install <model-id>
 # A module has commands when scripts/MODULE.sh exists; MODULE must be one of modules/.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

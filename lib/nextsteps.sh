@@ -26,7 +26,7 @@ ns_check() {
                 [ "${EXPOSE_AI_SERVER:-lan}" != tailscale ] || host="$(tailscale ip -4 2>/dev/null | head -1)"
                 [ -n "$host" ] || host=127.0.0.1
                 body="$(ns_http "http://$host:11434/api/tags")"; [ -n "$body" ] || { echo unknown; return 0; }
-                case "$body" in *'"name":"qwen3-4b-q4km'*) echo done ;; *) echo todo ;; esac ;;
+                case "$body" in *'"name":"'*|*'"name": "'*) echo done ;; *) echo todo ;; esac ;;
     *)          echo unknown ;;
   esac
 }

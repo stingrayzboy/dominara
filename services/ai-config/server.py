@@ -10,9 +10,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 11435
 RUNTIME_PORT = os.environ.get("AI_RUNTIME_PORT", "11434")
-MODEL_ID = "qwen3-4b-q4km"
+DEFAULT_MODEL_ID = "qwen3-4b-q4km"
+MODEL_NAMES = {
+    "qwen3-4b-q4km": "Qwen3 4B Q4_K_M",
+    "qwen3.5-9b-q4km": "Qwen3.5 9B Q4_K_M",
+    "qwen3-8b-q4km": "Qwen3 8B Q4_K_M",
+    "qwen2.5-coder-7b-instruct-q4km": "Qwen2.5 Coder 7B Instruct Q4_K_M",
+}
+ACTIVE_FILE = os.environ.get(
+    "AI_ACTIVE_MODEL_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "active-model")
+)
+MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 # A Host header is a name, an IPv4 address or a bracketed IPv6 address, with an optional port.
 HOST = re.compile(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]{1,5})?$")
+
+
+def active_model_id():
+    try:
+        with open(ACTIVE_FILE, encoding="utf-8") as handle:
+            value = handle.read().strip()
+    except OSError:
+        return DEFAULT_MODEL_ID
+    return value if MODEL_ID.fullmatch(value) else DEFAULT_MODEL_ID
 
 
 def hostname_of(host):
@@ -25,15 +44,16 @@ def hostname_of(host):
 
 def opencode_config(host):
     name = hostname_of(host)
+    model_id = active_model_id()
     return {
         "$schema": "https://opencode.ai/config.json",
         "providers": {
             "ollama": {
                 "settings": {"baseURL": f"http://{name}:{RUNTIME_PORT}/v1"},
                 "models": {
-                    MODEL_ID: {
-                        "name": "Qwen3 4B Q4_K_M",
-                        # Ollama's OpenAI endpoint leaves Qwen3 thinking on unless asked otherwise;
+                    model_id: {
+                        "name": MODEL_NAMES.get(model_id, model_id),
+                        # Ollama's OpenAI endpoint leaves Qwen thinking on unless asked otherwise;
                         # the thinking budget otherwise swallows short replies and slows every turn.
                         "body": {"reasoning_effort": "none"},
                         "capabilities": {

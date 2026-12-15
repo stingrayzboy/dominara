@@ -10,7 +10,21 @@ host="$(hs_bind_host EXPOSE_AI_SERVER)"
 network_internal=$(podman network inspect ai-runtime --format '{{.Internal}}' 2>/dev/null || true)
 [ "$network_internal" = true ] || { echo "The AI network is not present and marked internal; install ai-server first." >&2; exit 1; }
 
-python3 - "$host" <<'PY'
+model="${1:-}"
+if [ -z "$model" ]; then
+  active_file="$HOME/homeserver/appdata/ai-config/code/active-model"
+  if [ -f "$active_file" ] && [ ! -L "$active_file" ]; then
+    model="$(cat "$active_file" 2>/dev/null || true)"
+  fi
+  case "$model" in
+    ''|*[!A-Za-z0-9._:-]*) model="qwen3-4b-q4km" ;;
+  esac
+fi
+case "$model" in
+  *[!A-Za-z0-9._:-]*) echo "That is not a model ID: $model" >&2; exit 2 ;;
+esac
+
+python3 - "$host" "$model" <<'PY'
 import json
 import sys
 import time
@@ -18,8 +32,9 @@ import urllib.error
 import urllib.request
 
 host = sys.argv[1]
+model = sys.argv[2]
 payload = json.dumps({
-    "model": "qwen3-4b-q4km",
+    "model": model,
     "messages": [{"role": "user", "content": "Reply with exactly: offline inference OK"}],
     "max_tokens": 32,
     "temperature": 0,
@@ -37,7 +52,7 @@ try:
         result = json.loads(response.read())
 except urllib.error.HTTPError as exc:
     if exc.code == 404:
-        raise SystemExit("No local model is installed; run scripts/ai-model.sh install qwen3-4b-q4km.")
+        raise SystemExit(f"No local model is installed as {model}; run scripts/ai-model.sh install {model}.")
     raise SystemExit(f"The AI server returned HTTP {exc.code}.")
 except (urllib.error.URLError, TimeoutError) as exc:
     raise SystemExit(f"The AI server is not answering on {host}:11434 ({getattr(exc, 'reason', 'timeout')}); is ai-server installed and running?")
@@ -48,5 +63,5 @@ except (KeyError, IndexError, TypeError):
     raise SystemExit("The AI server's response did not contain a chat completion.")
 if not text:
     raise SystemExit("The model returned an empty chat completion.")
-print(f"Local inference succeeded in {time.monotonic() - start:.2f}s ({len(text)} response characters); prompt and answer were not printed.")
+print(f"Local inference succeeded with {model} in {time.monotonic() - start:.2f}s ({len(text)} response characters); prompt and answer were not printed.")
 PY

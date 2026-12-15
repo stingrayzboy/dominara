@@ -27,6 +27,7 @@ test_nothing_is_guessed_when_a_service_does_not_answer_or_cannot_be_checked() {
 test_the_ai_server_ticks_only_when_the_model_is_installed() {
   world
   answer 11434 '{"models":[{"name":"qwen3-4b-q4km:latest"}]}'; check ai-server; assert_eq done "$O"
+  answer 11434 '{"models":[{"name":"qwen3.5-9b-q4km:latest"}]}'; check ai-server; assert_eq done "$O"
   answer 11434 '{"models":[]}'; check ai-server; assert_eq todo "$O"
   rm -f "$SB/http-11434"; check ai-server; assert_eq unknown "$O"
 }

@@ -211,10 +211,15 @@ Two opt-in modules, neither in the default service list:
 - The model API has **no login of its own**: anything that can reach 11434 can use or delete models. The
   network boundary (home LAN, or Tailscale) is the trust boundary, the API is HTTP and unencrypted, and
   the port must never be forwarded. `EXPOSE_AI_SERVER` and `EXPOSE_AI_CLIENT` decide who can reach them.
-- Models are downloaded on the host after a review (`dominara exec ai-server install qwen3-4b-q4km`), then
-  imported into the runtime; the runtime never downloads. `dominara exec ai-server list|check` and
-  `gpu enable|disable|status` are the rest. `dominara exec MODULE COMMAND` dispatches to
-  `scripts/MODULE.sh`; `dominara apply` is `bootstrap.sh`.
+- Models come from the reviewed, pinned catalog in `modules/ai-server/models.conf`
+  (`qwen3-4b-q4km`, `qwen3.5-9b-q4km`, `qwen3-8b-q4km`, `qwen2.5-coder-7b-instruct-q4km`). `dominara exec
+  ai-server list` contacts nothing; `install <model-id>` downloads the chosen file on the host after review
+  and SHA-256 verification, imports it into the runtime, and records it as active; `use <model-id>` switches
+  among installed models. The runtime never downloads. `check` tests the active model, and
+  `gpu enable|disable|status` manages NVIDIA CDI access. `dominara exec MODULE COMMAND` dispatches to
+  `scripts/MODULE.sh`; `dominara apply` is `bootstrap.sh`. The active ID is in
+  `~/homeserver/appdata/ai-config/code/active-model`, which `ai-config` reads per request so OpenCode's
+  served config follows the active model.
 - The GPU is opt-in and only after terminal confirmation: `scripts/ai-gpu.sh enable` writes an NVIDIA CDI
   drop-in. Never attach a GPU device automatically.
 - Design, honest limits and hardware notes: [`docs/AI_PLATFORM.md`](docs/AI_PLATFORM.md).

@@ -207,9 +207,10 @@ Two modules make the server a private AI machine, and neither runs unless you ch
 
 ```bash
 dominara add ai-server
-dominara exec ai-server list                   # what the local catalog offers (nothing is contacted)
-dominara exec ai-server install qwen3-4b-q4km  # shows source, licence, size and checksum; then downloads and imports
-dominara exec ai-server check                  # one real completion: proves it works without printing the prompt
+dominara exec ai-server list                      # reviewed catalog: source, licence, size, checksum and status
+dominara exec ai-server install qwen3.5-9b-q4km   # review; download, checksum-check, import and activate
+dominara exec ai-server use qwen3-4b-q4km         # switch to another model already installed
+dominara exec ai-server check                     # one real completion: proves it works without printing the prompt
 
 dominara add ai-client                   # Open WebUI, on port 8080
 ```
@@ -224,7 +225,7 @@ OpenCode stays on your workstation and keeps your repository there; only the pro
 
 - **Base URL:** `http://<server-address>:11434/v1`
 - **API key:** any non-empty string (the server does not check one)
-- **Model:** `qwen3-4b-q4km`
+- **Model:** the active model (`dominara exec ai-server list` marks it `[active]`, for example `qwen3.5-9b-q4km` or `qwen3-4b-q4km`)
 
 If you configure it by hand, add `"body": {"reasoning_effort": "none"}` to the model and mark reasoning unsupported; Ollama's OpenAI endpoint otherwise leaves Qwen3 thinking on, and short replies spend their output budget on hidden reasoning instead of answering. The ready-made config below does this for you.
 
@@ -239,7 +240,7 @@ curl -fsSL http://<server-address>:11435/opencode.json -o opencode.json
 opencode
 ```
 
-`wget -qO opencode.json http://<server-address>:11435/opencode.json` works too. The file it returns sets the `ollama` provider to the address you asked, with `/v1`, declares `qwen3-4b-q4km` with its 32k context limit, and sends `reasoning_effort: none` so Qwen3 answers instead of thinking silently. It holds no secret (the model API has no key), so it is safe to keep with the project.
+`wget -qO opencode.json http://<server-address>:11435/opencode.json` works too. The file it returns sets the `ollama` provider to the address you asked, with `/v1`, declares the active model with its 32k context limit, and sends `reasoning_effort: none` so Qwen3 answers instead of thinking silently. It holds no secret (the model API has no key), so it is safe to keep with the project.
 
 ### Settings you may change
 
@@ -257,10 +258,11 @@ Put a changed value in `~/.config/homeserver/<file>.conf`, then run `dominara ap
 ### Change the model
 
 - **In the chat page (`ai-client`):** the model selector in the top bar lists what the AI server has. Its admin settings can also add another Ollama or OpenAI-compatible server. It cannot download a new model for you while the runtime has no internet access.
-- **On the server (`ai-server`):** `dominara exec ai-server list` shows the reviewed catalog (today the single model `qwen3-4b-q4km`), and `dominara exec ai-server install qwen3-4b-q4km` downloads, checksum-checks and imports it; any other ID is refused. The scripts under `scripts/` (`ai-model.sh`, `ai-check.sh`, `ai-gpu.sh`) are the engine underneath; the `exec` command runs them for you.
+- **On the server (`ai-server`):** `dominara exec ai-server list` shows the reviewed catalog in `modules/ai-server/models.conf` and marks each entry downloaded, installed and `[active]`. The catalog holds four pinned Apache-2.0 GGUF models: `qwen3-4b-q4km` (the small default), `qwen3.5-9b-q4km` (newer 9B model, measured on the 8 GiB RTX 3060 Ti at 100% GPU with the full 32k context), `qwen3-8b-q4km` and `qwen2.5-coder-7b-instruct-q4km`. `dominara exec ai-server install <model-id>` downloads only the chosen model from its pinned source, verifies its SHA-256, imports it and makes it active; `dominara exec ai-server use <model-id>` switches the active model to one already installed. Any other ID is refused. The scripts under `scripts/` (`ai-model.sh`, `ai-check.sh`, `ai-gpu.sh`) are the engine underneath; the `exec` command runs them for you. The chat page lists every installed model, while the OpenCode config endpoint advertises the active one.
+- **Measured on gamingrig (2026-12-15):** `qwen3.5-9b-q4km` is a 5.7 GB file; with 32,768 context and one slot Ollama reported 6.0 GB, 100% GPU and nvidia-smi showed about 5.9 GiB in use. A warm 127-token reply took 1.89 s including prompt evaluation. The 9B model's hybrid attention keeps the KV cache small enough for the 8 GiB card.
 - **What is installed:** `podman exec ai-runtime ollama list`. Remove one with `podman exec ai-runtime ollama rm <model>` (the downloaded file in `~/homeserver/appdata/ai/models` stays until you delete it).
 - **A model outside the catalog (manual):** download its `.gguf` into `~/homeserver/appdata/ai/models/`, write a `Modelfile` there whose only line is `FROM /root/.ollama/<file>.gguf`, then run `podman exec ai-runtime ollama create <name> -f /root/.ollama/Modelfile`. The catalog is the reviewed path; this one asks you to judge the file yourself.
-- **Upgrading from an earlier test install:** if the runtime still lists the model under the old product-prefixed name `dominara-qwen3-4b-q4km`, run `dominara exec ai-server install qwen3-4b-q4km` once; the existing verified GGUF file is reused and the neutral model ID is registered.
+- **Upgrading from an earlier test install:** if the runtime still lists a model under an old product-prefixed name such as `dominara-qwen3-4b-q4km`, run `dominara exec ai-server install <model-id>` once; an existing verified GGUF file is reused and the neutral ID is registered as the active model.
 - A bigger model or longer context needs more memory. If it does not fit, lower the context in `quadlet/ai-runtime.container` or use a smaller model; extra parallel slots each need their own KV cache.
 
 ### Keep it safe

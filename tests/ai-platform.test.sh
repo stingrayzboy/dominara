@@ -65,6 +65,64 @@ test_model_install_checks_download_and_imports_with_the_neutral_model_id() {
   assert_file_has "$HOME/homeserver/appdata/ai/models/Modelfile" "FROM /root/.ollama/Qwen3-4B-Q4_K_M.gguf"
   assert_file_lacks "$HOME/homeserver/appdata/ai/models/Modelfile" "num_ctx"
   assert_called 'ollama create qwen3-4b-q4km'; assert_called 'sha256sum --check --status'
+  assert_file_has "$HOME/homeserver/appdata/ai-config/code/active-model" "qwen3-4b-q4km"
+}
+
+test_model_catalog_lists_more_than_one_pinned_model() {
+  setup_model_tests
+  run bash "$REPO/scripts/ai-model.sh" list
+  assert_rc 0; assert_out "qwen3-4b-q4km"; assert_out "qwen3.5-9b-q4km"; assert_out "Qwen3.5-9B-Q4_K_M.gguf"
+}
+
+test_model_install_can_select_a_different_catalog_model_and_makes_it_active() {
+  setup_model_tests
+  run_pty --expect 'Download and install this model.*=>y' -- bash "$REPO/scripts/ai-model.sh" install qwen3.5-9b-q4km
+  assert_rc 0; assert_out "Imported qwen3.5-9b-q4km into the local runtime."
+  assert_called 'https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf'
+  assert_file "$HOME/homeserver/appdata/ai/models/Qwen3.5-9B-Q4_K_M.gguf"
+  assert_file_has "$HOME/homeserver/appdata/ai/models/Modelfile" "FROM /root/.ollama/Qwen3.5-9B-Q4_K_M.gguf"
+  assert_called 'ollama create qwen3.5-9b-q4km'
+  assert_file_has "$HOME/homeserver/appdata/ai-config/code/active-model" "qwen3.5-9b-q4km"
+}
+
+test_model_use_switches_the_active_model_to_an_installed_one() {
+  setup_model_tests
+  stub podman 'case "$*" in
+    "container exists ai-runtime") exit 0 ;;
+    *inspect*) echo true ;;
+    "exec ai-runtime ollama list") printf "NAME ID SIZE MODIFIED\nqwen3.5-9b-q4km abc 6 GB now\n" ;;
+    *) exit 0 ;;
+  esac'
+  run bash "$REPO/scripts/ai-model.sh" use qwen3.5-9b-q4km
+  assert_rc 0; assert_out "Active model: qwen3.5-9b-q4km"
+  assert_file_has "$HOME/homeserver/appdata/ai-config/code/active-model" "qwen3.5-9b-q4km"
+  run bash "$REPO/scripts/ai-model.sh" use qwen3-8b-q4km
+  assert_rc 1; assert_err "not installed in the runtime"
+}
+
+test_an_unknown_catalog_model_is_refused_before_any_download() {
+  setup_model_tests
+  run bash "$REPO/scripts/ai-model.sh" install no-such-model
+  assert_rc 2; assert_err "Unknown model: no-such-model"; assert_not_called '^curl'; assert_not_called '^podman exec'
+}
+
+test_the_model_catalog_is_well_formed_and_every_entry_is_complete() {
+  local bad
+  bad="$(awk -F'|' '
+    /^[[:space:]]*$/ || /^#/ { next }
+    {
+      if (NF != 10) { print "line " NR ": expected 10 fields, got " NF; next }
+      if ($1 !~ /^[A-Za-z0-9][A-Za-z0-9._:-]*$/) print "line " NR ": bad id " $1
+      if (seen[$1]++) print "line " NR ": duplicate id " $1
+      if ($2 == "" || $3 == "" || $5 == "" || $9 == "" || $10 == "") print "line " NR ": empty field"
+      if ($4 !~ /^[0-9a-f]{40}$/) print "line " NR ": revision is not a 40-character commit"
+      if ($6 !~ /^[0-9a-f]{64}$/) print "line " NR ": sha256 is not 64 lowercase hex"
+      if ($7 !~ /^[0-9]+$/) print "line " NR ": minimum free MB is not a whole number"
+    }
+    END { if (NR == 0) print "catalog is empty" }
+  ' "$REPO/modules/ai-server/models.conf")"
+  assert_eq "" "$bad" "model catalog problems"
+  grep -q '^qwen3.5-9b-q4km|' "$REPO/modules/ai-server/models.conf" || _fail "catalog lost qwen3.5-9b-q4km"
 }
 
 test_model_checksum_failure_removes_partial_download_and_never_imports() {
@@ -85,7 +143,12 @@ spec = importlib.util.spec_from_file_location("ai_config_server", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
-assert mod.MODEL_ID == "qwen3-4b-q4km"
+active_file = sys.argv[2]
+mod.ACTIVE_FILE = active_file
+assert mod.active_model_id() == "qwen3-4b-q4km"
+with open(active_file, "w", encoding="utf-8") as handle:
+    handle.write("../bad model\n")
+assert mod.active_model_id() == "qwen3-4b-q4km"
 assert mod.hostname_of("192.0.2.10:11435") == "192.0.2.10"
 assert mod.hostname_of("[fd00::1]:11435") == "[fd00::1]"
 for bad in ["", "evil.example/path", "user@host", "host name", "2001:db8::1"]:
@@ -130,6 +193,7 @@ try:
     provider = config["providers"]["ollama"]
     assert provider["settings"]["baseURL"] == "http://gamingrig.lan:11434/v1"
     model = provider["models"]["qwen3-4b-q4km"]
+    assert model["name"] == "Qwen3 4B Q4_K_M"
     assert model["body"] == {"reasoning_effort": "none"}
     assert model["capabilities"] == {
         "tools": True,
@@ -138,6 +202,13 @@ try:
         "reasoning": {"supported": False},
     }
     assert model["limit"] == {"context": 32768, "output": 4096}
+
+    with open(active_file, "w", encoding="utf-8") as handle:
+        handle.write("qwen3.5-9b-q4km\n")
+    status, _, body = get("/opencode.json", "gamingrig.lan:11435")
+    assert status == 200
+    model = json.loads(body)["providers"]["ollama"]["models"]["qwen3.5-9b-q4km"]
+    assert model["name"] == "Qwen3.5 9B Q4_K_M"
 
     status, _, body = get("/opencode.json", "[fd00::1]:11435")
     assert status == 200
@@ -153,7 +224,7 @@ finally:
 
 print("OK")
 PY
-  run python3 -I "$SB/check-config.py" "$REPO/services/ai-config/server.py"
+  run python3 -I "$SB/check-config.py" "$REPO/services/ai-config/server.py" "$SB/active-model"
   assert_rc 0 "ai-config server check"; assert_out "OK"
 }
 

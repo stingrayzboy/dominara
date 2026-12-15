@@ -95,18 +95,20 @@ The AI modules are opt-in and are not part of the default service list.
 
 ```bash
 dominara add ai-server                   # Ollama + its internal network, API on port 11434
-dominara exec ai-server list             # the local catalog (nothing is contacted)
-dominara exec ai-server install qwen3-4b-q4km  # review, download, checksum-check and import
-dominara exec ai-server check            # one real completion, without printing the prompt
+dominara exec ai-server list                      # reviewed model catalog: pinned sources and status (nothing is contacted)
+dominara exec ai-server install qwen3.5-9b-q4km   # review, download, checksum-check, import and activate
+dominara exec ai-server use qwen3-4b-q4km         # switch the active model to one already installed
+dominara exec ai-server check                     # one real completion, without printing the prompt
 
 dominara add ai-client                   # Open WebUI on port 8080, pointed at this machine's server
 ```
 
 `dominara exec MODULE COMMAND` is the front end for a module's own scripts: `scripts/exec.sh` dispatches to `scripts/MODULE.sh` (today `ai-server.sh`, which runs `ai-model.sh`, `ai-check.sh` or `ai-gpu.sh`).
 
-- **From Open WebUI:** open `http://<server>:8080`, create the first account (it is the administrator) and pick `qwen3-4b-q4km`.
-- **From OpenCode on another device:** provider base URL `http://<server>:11434/v1`, any API key string, model `qwen3-4b-q4km`. The repository and tools stay on that device. The `ai-config` unit also serves that config: `curl -fsSL http://<server>:11435/opencode.json -o opencode.json`; it declares the model with the 32k context limit and sets `reasoning_effort: none`, because Ollama's OpenAI endpoint otherwise leaves Qwen3 thinking on and short replies spend their output budget on hidden reasoning.
-- **Upgrading from an earlier test install:** if the runtime still lists the model under the old product-prefixed name `dominara-qwen3-4b-q4km`, run `dominara exec ai-server install qwen3-4b-q4km` once; the existing verified GGUF file is reused and the neutral model ID is registered. `dominara exec ai-server check` should then pass.
+- **Model catalog:** `modules/ai-server/models.conf` is the reviewed list: each line pins the Hugging Face repository, commit revision, filename, SHA-256, licence, download size and planning memory for one model. It currently offers `qwen3-4b-q4km` (small default), `qwen3.5-9b-q4km`, `qwen3-8b-q4km` and `qwen2.5-coder-7b-instruct-q4km`. `list` reads this file only; it contacts nothing. `install <model-id>` downloads only that model to `~/homeserver/appdata/ai/models`, checks its SHA-256 on the host, imports it into Ollama and records it in `~/homeserver/appdata/ai-config/code/active-model`. `use <model-id>` changes the active model to one already installed. `dominara exec ai-server check` tests the active model unless an ID is given.
+- **From Open WebUI:** open `http://<server>:8080`, create the first account (it is the administrator) and pick any installed model (for example `qwen3.5-9b-q4km`).
+- **From OpenCode on another device:** provider base URL `http://<server>:11434/v1`, any API key string, model the active ID (`dominara exec ai-server list` shows it). The repository and tools stay on that device. The `ai-config` unit also serves that config: `curl -fsSL http://<server>:11435/opencode.json -o opencode.json`; it reads the active model file on each request, declares that model with the 32k context limit and sets `reasoning_effort: none`, because Ollama's OpenAI endpoint otherwise leaves Qwen3 thinking on and short replies spend their output budget on hidden reasoning.
+- **Upgrading from an earlier test install:** if the runtime still lists a model under an old product-prefixed name such as `dominara-qwen3-4b-q4km`, run `dominara exec ai-server install <model-id>` once; an existing verified GGUF file is reused and the neutral model ID is registered as active. `dominara exec ai-server check` should then pass.
 - **A server on another machine:** set `AI_SERVER_URL=http://<server-address>:11434` in the settings, then run `dominara apply`. `EXPOSE_AI_SERVER=lan` (the default) is what makes it reachable.
 - **`EXPOSE_AI_SERVER=localhost`:** this binds the API to `127.0.0.1` for host-side clients only. The containerized Open WebUI reaches the API through `host.containers.internal`, which cannot reach a port published only on loopback, so keep `lan` or `tailscale` when Open WebUI is used.
 - **No authentication:** the API is open to anything that can reach port 11434. Keep it on the home LAN or Tailscale, never on the public internet. Open WebUI has its own login; the model API does not.
@@ -125,9 +127,19 @@ Measured once on the same `gamingrig` (RTX 3060 Ti 8 GiB, Ryzen 7 5800X, 15 GiB 
 - **Speed:** warm generation was about 118-120 tokens/s; prompt evaluation was about 3500-4600 tokens/s (5,509 tokens in 1.37 s and 9,836 tokens in 2.79 s). The first request after a fresh model load took about 17.5 s of one-time warm-up; the keep-alive avoids paying that again during a working session, at the cost of holding about 5.3 GiB VRAM while idle for up to 30 minutes.
 - **Thinking:** without `reasoning_effort: none`, Ollama's OpenAI-compatible endpoint left Qwen3 thinking on, spent the output budget on hidden reasoning and returned empty visible content; with it, a short answer took 4 tokens and about 50 ms.
 
+## Qwen3.5-9B check on gamingrig (2026-12-15)
+
+Installed `qwen3.5-9b-q4km` through `dominara exec ai-server install qwen3.5-9b-q4km`: the host download passed its pinned SHA-256 check, was imported into Ollama 0.40.22, and became the active model. It uses the same one-slot, 32,768-context runtime settings as the 4B check above (including `OLLAMA_KV_CACHE_TYPE=q8_0` and flash attention).
+
+- **GPU fit:** `ollama ps` reported `6.0 GB`, `100% GPU` and context `32768`; `nvidia-smi` showed about 5.9 GiB of 8 GiB VRAM in use while the model was loaded. All processing stayed on the RTX 3060 Ti. Qwen3.5's hybrid attention (Gated DeltaNet plus only a few full-attention layers) keeps its KV cache much smaller than the 4B model's 32k cache.
+- **Speed:** a warm 32-token test reply (`offline inference OK`, 4 generated tokens) finished in 0.16 s; a warm 127-token generated reply took 1.89 s including prompt evaluation (about 67 tokens/s end to end).
+- **Thinking:** with `reasoning_effort: none`, the OpenAI-compatible endpoint returned the visible answer immediately and the smoke check passed without printing prompt or answer.
+
+This is one-run evidence on this card, not a quality benchmark or a broad performance guarantee.
+
 ## What is next
 
-1. Repeat the 32k one-slot check on other machines and GPUs (including systems without an NVIDIA card) and watch memory and the other services during a long session. Additional parallel slots remain an opt-in for cards with enough VRAM for another KV cache, not the default.
+1. Repeat the 32k one-slot check on other machines and GPUs (including systems without an NVIDIA card) and watch memory and the other services during a long session. Additional parallel slots remain an opt-in for cards with enough VRAM for another KV cache, not the default. The `qwen3.5-9b-q4km` result above is for the RTX 3060 Ti; an 8B-class model may not fit on smaller cards.
 2. Run a real OpenCode session from another device against `ai-server:11434/v1` (streaming and a tool round trip) and a real Open WebUI conversation at the same time; verify the waiting client is queued cleanly and the other services stay healthy.
 3. Add the AI advice to the wizard (it exists as `scripts/probe.sh --ai` but no screen calls it yet), and compare a module's `RAM_MB`/`VRAM_MB`/`GPU` with the machine on the review screen.
 4. Structured diagnostics (#59) and bounded read-only MCP tools (#58) for a separately permissioned Homelab Copilot.
