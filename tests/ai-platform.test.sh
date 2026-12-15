@@ -272,6 +272,15 @@ test_live_install_refuses_unsafe_references_and_unverifiable_files() {
   assert_rc 1; assert_err "No single-file GGUF file"
 }
 
+test_a_live_hugging_face_file_with_an_unsafe_name_is_refused_before_any_download() {
+  require_cmd python3 || return 0
+  mkdir -p "$SB/fixtures"
+  printf '{"sha":"1111111111111111111111111111111111111111","gated":false,"tags":[]}\n' > "$SB/fixtures/model.json"
+  printf '[{"path":"bad path.gguf","size":4096,"lfs":{"oid":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}]\n' > "$SB/fixtures/tree.json"
+  run python3 "$REPO/scripts/ai-live.py" hf-resolve "$SB/fixtures/model.json" "$SB/fixtures/tree.json" owner/repo
+  assert_rc 1; assert_err "not a safe GGUF path"; assert_err "bad path.gguf"
+}
+
 test_model_checksum_failure_removes_partial_download_and_never_imports() {
   setup_model_tests
   CHECKSUM_RC=1; export CHECKSUM_RC
@@ -283,7 +292,7 @@ test_model_checksum_failure_removes_partial_download_and_never_imports() {
 test_config_endpoint_serves_the_opencode_config_with_thinking_off() {
   require_cmd python3 || return 0
   cat > "$SB/check-config.py" <<'PY'
-import http.client, importlib.util, json, sys, threading
+import http.client, importlib.util, json, os, sys, threading
 from http.server import ThreadingHTTPServer
 
 spec = importlib.util.spec_from_file_location("ai_config_server", sys.argv[1])
@@ -291,14 +300,19 @@ mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
 active_file = sys.argv[2]
+catalog = sys.argv[3]
 mod.ACTIVE_FILE = active_file
+mod.CATALOG = catalog
+assert mod.ConfigServer.server_version == "AIConfig/1"
 assert mod.active_model_id() == "qwen3-4b-q4km"
 with open(active_file, "w", encoding="utf-8") as handle:
     handle.write("../bad model\n")
 assert mod.active_model_id() == "qwen3-4b-q4km"
 assert mod.hostname_of("192.0.2.10:11435") == "192.0.2.10"
 assert mod.hostname_of("[fd00::1]:11435") == "[fd00::1]"
-for bad in ["", "evil.example/path", "user@host", "host name", "2001:db8::1"]:
+assert mod.hostname_of("gamingrig.lan.") == "gamingrig.lan"
+for bad in ["", "evil.example/path", "user@host", "host name", "2001:db8::1",
+            "-evil..com", "a..b", "host:0", "host:99999", "x" * 64 + ".lan"]:
     try:
         mod.hostname_of(bad)
     except ValueError:
@@ -337,10 +351,11 @@ try:
     assert headers["content-disposition"] == 'attachment; filename="opencode.json"'
     config = json.loads(body)
     assert config["$schema"] == "https://opencode.ai/config.json"
+    assert config["model"] == "ollama/qwen3-4b-q4km"
     provider = config["providers"]["ollama"]
     assert provider["settings"]["baseURL"] == "http://gamingrig.lan:11434/v1"
     model = provider["models"]["qwen3-4b-q4km"]
-    assert model["name"] == "Qwen3 4B Q4_K_M"
+    assert model["name"] == "Qwen3-4B Q4_K_M GGUF"
     assert model["body"] == {"reasoning_effort": "none"}
     assert model["capabilities"] == {
         "tools": True,
@@ -354,8 +369,10 @@ try:
         handle.write("qwen3.5-9b-q4km\n")
     status, _, body = get("/opencode.json", "gamingrig.lan:11435")
     assert status == 200
-    model = json.loads(body)["providers"]["ollama"]["models"]["qwen3.5-9b-q4km"]
-    assert model["name"] == "Qwen3.5 9B Q4_K_M"
+    switched = json.loads(body)
+    assert switched["model"] == "ollama/qwen3.5-9b-q4km"
+    model = switched["providers"]["ollama"]["models"]["qwen3.5-9b-q4km"]
+    assert model["name"] == "Qwen3.5-9B Q4_K_M GGUF"
 
     status, _, body = get("/opencode.json", "[fd00::1]:11435")
     assert status == 200
@@ -369,9 +386,13 @@ finally:
     server.shutdown()
     server.server_close()
 
+# a catalog the container does not have yet must not stop the endpoint: the model keeps its own name
+mod.CATALOG = os.path.join(os.path.dirname(active_file), "missing-models.conf")
+assert mod.model_names() == {}
+
 print("OK")
 PY
-  run python3 -I "$SB/check-config.py" "$REPO/services/ai-config/server.py" "$SB/active-model"
+  run python3 -I "$SB/check-config.py" "$REPO/services/ai-config/server.py" "$SB/active-model" "$REPO/modules/ai-server/models.conf"
   assert_rc 0 "ai-config server check"; assert_out "OK"
 }
 

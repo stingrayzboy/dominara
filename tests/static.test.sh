@@ -142,6 +142,7 @@ test_drift_manifest_paths_exist_in_the_repo() {
   while IFS='|' read -r lp rp opt need; do [ -z "$need" ] || [ -f "quadlet/$need.container" ] || badu="$badu $need"; done < <(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | sed "s/^manifest='//; s/'\$/p")
   assert_eq "" "$badu" "drift.sh expects files to belong to units that do not exist"
   assert_file_has scripts/drift.sh 'services/ai-config/server.py|homeserver/appdata/ai-config/code/server.py||ai-config'
+  assert_file_has scripts/drift.sh 'modules/ai-server/models.conf|homeserver/appdata/ai-config/code/models.conf||ai-config'
   [ "$(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | wc -l | tr -d ' ')" -ge 15 ] || _fail "the drift manifest looks too short"
 }
 test_every_installed_file_exists() {
@@ -260,6 +261,12 @@ test_the_ai_server_is_reachable_and_the_ai_client_is_pinned() {
   assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_NUM_PARALLEL=1'
   assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_CONTEXT_LENGTH=32768'
   assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_KEEP_ALIVE=30m'
+  # the served config must advertise the runtime's real context window, and the endpoint must have the catalog it names models from
+  assert_file_has quadlet/ai-config.container 'Environment=AI_CONTEXT_LENGTH=32768'
+  assert_eq "$(sed -n 's/^Environment=OLLAMA_CONTEXT_LENGTH=\([0-9]*\)$/\1/p' quadlet/ai-runtime.container)" "$(sed -n 's/^Environment=AI_CONTEXT_LENGTH=\([0-9]*\)$/\1/p' quadlet/ai-config.container)" "the served context window must match the runtime's"
+  assert_file_has scripts/bootstrap.sh 'appdata/ai-config/code/models.conf'
+  # one default model: the shell helper and the endpoint must agree, or a fresh install would advertise two
+  assert_eq "$(sed -n 's/^HS_AI_DEFAULT_MODEL_ID="${HS_AI_DEFAULT_MODEL_ID:-\([^}]*\)}"/\1/p' lib/aimodel.sh)" "$(sed -n 's/^DEFAULT_MODEL_ID = "\([^"]*\)"/\1/p' services/ai-config/server.py)" "the default model in lib/aimodel.sh and services/ai-config/server.py"
   assert_file_has quadlet/ai-client.container 'Image=ghcr.io/open-webui/open-webui:v0.14.0@sha256:'
   assert_file_has quadlet/ai-client.container 'Volume=%h/homeserver/appdata/ai-client/data:/app/backend/data'
 }

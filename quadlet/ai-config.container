@@ -8,6 +8,8 @@ Network=ai-runtime.network
 PublishPort=11435:11435
 Volume=%h/homeserver/appdata/ai-config/code:/app:ro,Z
 Environment=AI_RUNTIME_PORT=11434
+# The served config advertises this context window; tests/static.test.sh checks it against OLLAMA_CONTEXT_LENGTH in ai-runtime.container.
+Environment=AI_CONTEXT_LENGTH=32768
 Environment=PYTHONDONTWRITEBYTECODE=1
 Exec=python3 /app/server.py
 HealthCmd=python3 /app/server.py --health

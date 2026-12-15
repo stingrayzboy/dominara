@@ -84,8 +84,13 @@ if has grafana; then
   install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
 fi
 if hasmod ai-server; then
+  ai_config_changed=0
   if ! cmp -s services/ai-config/server.py "$H/appdata/ai-config/code/server.py" 2>/dev/null; then
-    install -m 644 services/ai-config/server.py "$H/appdata/ai-config/code/server.py"
+    install -m 644 services/ai-config/server.py "$H/appdata/ai-config/code/server.py"; ai_config_changed=1
+  fi
+  # the endpoint names models from the catalog: keep the container's copy in step with git too
+  if ! cmp -s modules/ai-server/models.conf "$H/appdata/ai-config/code/models.conf" 2>/dev/null; then
+    install -m 644 modules/ai-server/models.conf "$H/appdata/ai-config/code/models.conf"; ai_config_changed=1
   fi
 fi
 # the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
@@ -174,6 +179,10 @@ if [ "$start" = 1 ]; then
     echo "  [$i/$n] downloading ${img%%@*}"; podman pull -q "$img" >/dev/null || { echo "  FAILED to download $img: check your internet connection and run this script again." >&2; exit 1; }; done
   # shellcheck disable=SC2086
   systemctl --user start $SERVICES_ENABLED $opt_units
+  # a running ai-config keeps the code it started with, so restart it when its files changed (start would leave it running)
+  if [ "${ai_config_changed:-0}" = 1 ] && systemctl --user is-active --quiet ai-config 2>/dev/null; then
+    systemctl --user restart ai-config && echo "  ai-config restarted: the served code or catalog changed"
+  fi
   if [ -n "$UPDATE_UNITS" ]; then upd="$UPDATE_UNITS will update itself weekly (Sunday 04:00); the others stay on their pinned versions"; else upd="no service is set to update itself (UPDATE_UNITS)"; fi
   # the weekly timer is switched on only when something is set to update itself: nobody asked for it otherwise
   if [ -n "$UPDATE_UNITS" ]; then systemctl --user enable --now podman-auto-update.timer && echo "  $upd" || echo "  NOTE: could not switch on the weekly update timer: systemctl --user enable --now podman-auto-update.timer"

@@ -217,6 +217,13 @@ def hf_resolve(model_path, tree_path, repo, requested_file):
 
     size = chosen.get("size")
     checksum = chosen.get("sha")
+    # The file name reaches a download URL, so an auto-chosen path must be as safe as one asked for.
+    if (
+        chosen["path"].startswith("/")
+        or ".." in chosen["path"].split("/")
+        or not re.fullmatch(r"[A-Za-z0-9._/-]+", chosen["path"])
+    ):
+        fail(f"That is not a safe GGUF path: {chosen['path']}")
     if not isinstance(size, int) or size <= 0:
         fail(f"{chosen['path']} has no usable size in the Hugging Face file list")
     if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
