@@ -329,7 +329,15 @@ This is a **community-run, open-source** project, and it is only as good as the 
 - 🧩 **Add a module.** A module is a folder (`modules/<name>/module.conf` and `next-steps.txt`) and a test: no wizard code to edit. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - 🔒 **Review the safety rules** (removal, passwords, the installer). The ones that matter most are written down in [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to run the tests (on a Linux VM, never on your own computer), the few rules that never bend, and how a change goes from idea to merged.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to test on a throwaway Linux VM and submit a change.
+
+**Before your first commit on macOS:** If you don't have a throwaway VM, [set up local Podman CI](tests/README.md#local-ci-on-macos-podman). Git doesn't enable the [pre-commit hook](tests/README.md#pre-commit-hook) automatically. Run this once per clone from the repository root:
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+The hook runs the full Ubuntu 26.04 unit suite against staged changes before every commit. If tests fail or the runner is unavailable, Git blocks the commit. If the machine is stopped, run `podman machine start local-ci` and retry. GitHub Actions still checks pull requests and pushes to `main`.
 
 ## 📄 Licence
 
