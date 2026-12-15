@@ -10,6 +10,7 @@
 #   <command> db immich|nextcloud shell|dump|reset-password    the way into a database (their passwords are generated; you never type them)
 #   <command> probe            what this computer is, and what the server should do about it
 #   <command> module ...       the engine underneath, for every option (module.sh --help)
+#   <command> exec MODULE COMMAND   a module's own commands (for example: exec ai-server list)
 #   <command> version | help
 #   options on the screens: --plain (no colour or boxes), --dry-run (show the plan only), --yes (do not ask to confirm)
 set -uo pipefail
@@ -26,6 +27,7 @@ case "$sub" in
   db) exec "$here/db.sh" "$@" ;;
   probe) if [ "${1:-}" = --report ] || [ "${1:-}" = --decide ] || [ "${1:-}" = --facts ] || [ "${1:-}" = --ai ]; then exec "$here/probe.sh" "$@"; else exec "$here/probe.sh" --report "$@"; fi ;;
   module|modules) exec "$here/module.sh" "$@" ;;
+  exec) exec "$here/exec.sh" "$@" ;;
   version|--version|-V) echo "$HS_BRAND_NAME ($HS_BRAND_COMMAND) $(cat "$here/../.release-version" 2>/dev/null || git -C "$here/.." describe --tags --always 2>/dev/null || echo unknown)" ;;
   logo) . "$here/../lib/tui.sh"; tui_init; tui_logo ;;   # used by install.sh (first run) and by help
   help|-h|--help)

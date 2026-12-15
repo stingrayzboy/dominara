@@ -94,13 +94,15 @@ Both runtimes used the same Qwen3-4B Q4_K_M GGUF model (2.32 GiB, Apache-2.0, SH
 The AI modules are opt-in and are not part of the default service list.
 
 ```bash
-scripts/module.sh install ai-server       # Ollama + its internal network, API on port 11434
-scripts/ai-model.sh list                 # the local catalog (nothing is contacted)
-scripts/ai-model.sh install qwen3-4b-q4km  # review, download, checksum-check and import
-scripts/ai-check.sh                     # one real completion, without printing the prompt
+dominara add ai-server                   # Ollama + its internal network, API on port 11434
+dominara exec ai-server list             # the local catalog (nothing is contacted)
+dominara exec ai-server install qwen3-4b-q4km  # review, download, checksum-check and import
+dominara exec ai-server check            # one real completion, without printing the prompt
 
-scripts/module.sh install ai-client       # Open WebUI on port 8080, pointed at this machine's server
+dominara add ai-client                   # Open WebUI on port 8080, pointed at this machine's server
 ```
+
+`dominara exec MODULE COMMAND` is the front end for a module's own scripts: `scripts/exec.sh` dispatches to `scripts/MODULE.sh` (today `ai-server.sh`, which runs `ai-model.sh`, `ai-check.sh` or `ai-gpu.sh`).
 
 - **From Open WebUI:** open `http://<server>:8080`, create the first account (it is the administrator) and pick `qwen3-4b-q4km`.
 - **From OpenCode on another device:** provider base URL `http://<server>:11434/v1`, any API key string, model `qwen3-4b-q4km`. The repository and tools stay on that device.
