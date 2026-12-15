@@ -29,6 +29,8 @@ def active_model_id():
             value = handle.read().strip()
     except OSError:
         return DEFAULT_MODEL_ID
+    if value == "@none":
+        return None
     return value if MODEL_ID.fullmatch(value) else DEFAULT_MODEL_ID
 
 
@@ -69,6 +71,8 @@ def hostname_of(host):
 def opencode_config(host):
     name = hostname_of(host)
     model_id = active_model_id()
+    if model_id is None:
+        return {"$schema": "https://opencode.ai/config.json", "providers": {}}
     return {
         "$schema": "https://opencode.ai/config.json",
         # Open on the active model, so `opencode` in this folder is ready to talk to this server.

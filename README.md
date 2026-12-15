@@ -159,6 +159,8 @@ Mac: Finder, Go, Connect to Server, `smb://<server-ip>`. Windows: `\\<server-ip>
 
 ## 🛠️ Managing your server
 
+Run `<command> exec` to discover [module management commands](docs/MODULE_COMMANDS.md).
+
 After the first run the command is on your PATH. **Everything you do later is one of these:**
 
 | Command | What it does |

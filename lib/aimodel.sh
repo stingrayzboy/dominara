@@ -16,5 +16,6 @@ hs_ai_model_id_ok() {
 hs_ai_active_model_id() {
   local file="${1:-$HS_AI_ACTIVE_MODEL_FILE}" fallback="${2:-$HS_AI_DEFAULT_MODEL_ID}" id=""
   if [ -f "$file" ] && [ ! -L "$file" ]; then id="$(cat "$file" 2>/dev/null || true)"; fi
+  if [ "$id" = '@none' ]; then return 0; fi
   if hs_ai_model_id_ok "$id"; then printf '%s' "$id"; else printf '%s' "$fallback"; fi
 }
