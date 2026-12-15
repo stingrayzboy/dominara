@@ -75,3 +75,11 @@ clients, Samba accounts and local folders. `password` changes your existing
 Samba password in a terminal. Choose a permanent whole-disk path from
 `disks` for `smart /dev/disk/by-id/ID` when SMART tools are installed.
 Service changes affect `smbd` only and can interrupt transfers.
+
+## Files
+
+`exec files check` runs Nextcloud's own status check. `users`, `apps`,
+`storage`, `cron status` and `maintenance status` inspect the installation.
+`scan USER` indexes one account; `scan` indexes all accounts. `maintenance
+enable` prevents normal access until `maintenance disable`. `repair` runs
+Nextcloud's application repair rather than reinstalling a module.
