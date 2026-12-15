@@ -34,6 +34,25 @@ This uses Ubuntu 26.04 userspace on the Podman machine's kernel. GitHub Actions
 uses Ubuntu 24.04. Use a booted Ubuntu Server VM for real installer, reboot,
 systemd and service integration checks.
 
+### Pre-commit hook
+
+After setting up `local-ci`, enable the tracked hook once per clone. If you
+already use custom hooks, integrate `.githooks/pre-commit` into your existing
+hook instead of replacing your hooks path.
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+Every `git commit` on branches containing the hook runs the full suite,
+including documentation-only commits. It tests the index Git is committing,
+including partially staged files. Unstaged edits stay out of the test checkout.
+To reproduce the run without committing, use `bash tests/local-ci.sh --staged`.
+
+Failed tests or an unavailable runner block the commit. If the machine is
+stopped, run `podman machine start local-ci`, then retry the commit.
+GitHub Actions still checks pushed changes independently.
+
 ## How a test works
 
 * Each `tests/*.test.sh` defines functions named `test_*` and ends with `run_tests "$@"`.

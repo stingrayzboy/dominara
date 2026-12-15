@@ -5,7 +5,9 @@
 SK="$REPO/scripts/setup-kodi.sh"
 
 setup() {
+  # Drain piped input like real tee so the writer cannot race an early exit (SIGPIPE).
   stub sudo 'case "$*" in
+      "tee "*) cat >/dev/null ;;
       *visudo*) [ -n "$VISUDO_FAIL" ] && exit 1 ;;
       "test -e"*) exit "${KODI_SETTINGS_EXIST:-1}" ;;
       "test -d"*) exit "${KODI_REPO_EXIST:-1}" ;;

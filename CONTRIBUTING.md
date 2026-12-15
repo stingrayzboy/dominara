@@ -71,7 +71,8 @@ Tests change things on the machine they run on (they *pretend* to, with stand-in
 
 - **Easiest:** a virtual machine running **Ubuntu Server 26.04 LTS** (Multipass, VirtualBox, Hyper-V, UTM, or a small cloud server). 2 CPUs, 4 GB of RAM and 25 GB of disk are enough.
 - **If you don't have a throwaway VM**, use [local Podman CI](tests/README.md#local-ci-on-macos-podman)
-  for all unit tests. `bash tests/local-ci.sh` runs the suite in Ubuntu 26.04;
+  for all unit tests. Enable the [pre-commit hook](tests/README.md#pre-commit-hook)
+  once per clone to check every commit. `bash tests/local-ci.sh` runs the suite in Ubuntu 26.04;
   pass the same arguments as below for individual tests or coverage. Real service
   checks still need a booted throwaway VM.
 - If using the VM, copy your branch there (`git clone` your fork on the VM), then:
