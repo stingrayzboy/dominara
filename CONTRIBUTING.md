@@ -13,8 +13,9 @@ Thank you for wanting to help. This is a **community-run, open-source** project 
 5. [Worked example 1: how Samba was added (a system module)](#worked-example-1-how-samba-was-added)
 6. [Worked example 2: how Immich was added (a container module)](#worked-example-2-how-immich-was-added)
 7. [What a good pull request looks like](#what-a-good-pull-request-looks-like)
-8. [The rules that never bend](#the-rules-that-never-bend)
-9. [Stuck?](#stuck)
+8. [Where a change goes](#where-a-change-goes)
+9. [The rules that never bend](#the-rules-that-never-bend)
+10. [Stuck?](#stuck)
 
 ## Where do I start?
 
@@ -36,7 +37,7 @@ You do not need to read all of it. These are the places you will actually touch:
 
 | Where | What lives there |
 | --- | --- |
-| `modules/<name>/module.conf` | **What a module is**: its title, which services it owns, which folders hold your data, which port it uses. One folder per module (`media`, `photos`, `files`, `monitoring`, `nas`, `console`, `settop`, `remote`, `backup`). |
+| `modules/<name>/module.conf` | **What a module is**: its title, which services it owns, which folders hold your data, which port it uses. One folder per module (`media`, `photos`, `files`, `monitoring`, `nas`, `console`, `settop`, `remote`, `backup`, `ai-server`, `ai-client`). |
 | `modules/<name>/next-steps.txt` | What only a person can do afterwards, in plain words (the "Your turn" list). |
 | `quadlet/*.container` | One file per container service (the way Podman and systemd run it). |
 | `env/*.env.example` | The *names* of the secrets a service needs, with `CHANGE_ME` placeholders. **Real secrets never go in the repo.** |
@@ -45,6 +46,8 @@ You do not need to read all of it. These are the places you will actually touch:
 | `lib/` | The shared code: `lifecycle.sh` (removal), `wizard.sh` (the screens), `tui.sh` (boxes and lists), `probe.sh` (hardware rules). |
 | `tests/` | Everything that checks the above. `tests/README.md` says what each file covers. |
 | `docs/` | The long explanations. `docs/PROJECT_CONTEXT.md` is *why things are the way they are*; `docs/WIZARD_PLAN.md` is the design, phase by phase. |
+
+`dominara` is the one command; `dominara module ...` is the engine underneath, `dominara exec <module> <command>` runs a module's own commands (today the AI server's), and `dominara apply` applies your settings with `bootstrap.sh`.
 
 ## How a change travels (from idea to released)
 
@@ -72,6 +75,7 @@ Tests change things on the machine they run on (they *pretend* to, with stand-in
 ```bash
 tests/run.sh                    # everything (a few minutes)
 tests/run.sh wizard             # one area (tests/wizard.test.sh)
+tests/run.sh -j 4               # four test files at the same time
 tests/run.sh --coverage-lines   # an approximate coverage report
 ```
 
@@ -144,7 +148,7 @@ You can copy this:
 One or two sentences: what changes, and what problem it solves.
 
 ## What I ran
-- tests/run.sh: 730 passed, 0 failed (on an Ubuntu 26.04 VM)
+- tests/run.sh: 805 passed, 0 failed, 2 skipped (on an Ubuntu 26.04 VM)
 - For real: what I did on the VM, and what I saw (for example: installed it, opened the address, removed it, nothing was left)
 
 ## What I did NOT check
@@ -162,10 +166,11 @@ The last section is the one reviewers value most. "I did not check X" is a gift:
 | **Change what a screen says** | `lib/wizard.sh` or the module's `next-steps.txt`. |
 | **Change how removal works** | `lib/lifecycle.sh`, with great care: this is the code that deletes things. Read the rules below first. |
 | **Fix a bug** | A test that fails first, then the fix. Say how you found it. |
+| **Add a module command** | `scripts/<module>.sh`; `dominara exec <module> ...` runs it. |
 
 ## The rules that never bend
 
-These exist because getting them wrong would hurt someone's data or privacy. They are not bureaucracy.
+These exist because getting them wrong would hurt someone's data or privacy. They are not bureaucracy. The full version is in `AGENTS.md` and `docs/PROJECT_CONTEXT.md`.
 
 0. **Do only what the person chose.** The modules a person selects are the whole of what dominara may do: it installs, enables, starts, changes or leaves running nothing that a selected module does not need, and it never makes a change to the machine (a package, a service, a timer, an account, a permission, a setting) that the person has not asked for. A behaviour that is only a convenience (a QR-code tool, Jellyfin updating itself every week, diagnostic tools) is **offered**, with the safe answer as the default, and never done silently. What will be added is shown on the review screen before the person says yes. Before adding a package to an installer, ask: "does the module the person ticked need this to do its job?" If not, it does not go in; a static test fails when an installer installs a package its manifest does not list.
 
