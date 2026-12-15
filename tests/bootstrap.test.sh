@@ -60,6 +60,14 @@ test_no_private_address_falls_back_to_the_first_one_then_localhost() {
   require_linux || return 0; setup; stub hostname 'echo "100.1.2.3"'; boot; assert_rc 0; assert_out "Using 100.1.2.3 as"
   setup; stub hostname 'exit 1'; boot; assert_rc 0; assert_out "Using 127.0.0.1 as"
 }
+test_ai_gateway_bootstrap_refuses_symlinked_client_data_before_writing() {
+  require_linux || return 0; setup
+  usercfg services 'SERVICES_ENABLED="ai-gateway"'
+  mkdir -p "$HOME/homeserver/appdata/ai-gateway" "$SB/outside"
+  ln -s "$SB/outside" "$HOME/homeserver/appdata/ai-gateway/clients"
+  boot; assert_rc 1; assert_err "symbolic link in the AI Gateway data path"
+  assert_eq "" "$(ls -A "$SB/outside")" "bootstrap must not create or change files through the link"
+}
 test_creates_the_five_password_files_unless_told_not_to() {
   require_linux || return 0; setup; boot; assert_rc 0
   local f; for f in immich/server immich/postgres nextcloud/server nextcloud/postgres grafana/grafana; do assert_file "$HOME/homeserver/appdata/$f.env"; assert_mode "$HOME/homeserver/appdata/$f.env" 600; done

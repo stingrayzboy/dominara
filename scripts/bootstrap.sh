@@ -58,6 +58,11 @@ echo "Using $address as this server's address (Nextcloud and Jellyfin are set up
 
 say "1/6 Folders"
 H="$HOME/homeserver"; L="$HOME/homelab/monitoring"
+if hasmod ai-gateway; then
+  for ai_path in "$H" "$H/appdata" "$H/appdata/ai-gateway" "$H/appdata/ai-gateway/code" "$H/appdata/ai-gateway/clients" "$H/appdata/ai-gateway/clients/client-tokens.json"; do
+    [ ! -L "$ai_path" ] || { echo "Refusing a symbolic link in the AI Gateway data path: $ai_path" >&2; exit 1; }
+  done
+fi
 mkdir -p "$H/shared"
 for m in $active_mods; do hs_mod_read "$m"; for f in $MOD_FOLDERS; do mkdir -p "$H/$f"; done; for f in $MOD_HOMELAB; do mkdir -p "$HOME/homelab/$f"; done; done
 hasmod monitoring && mkdir -p "$L"/{prometheus,grafana-provisioning/{datasources,dashboards,plugins,alerting}}
@@ -84,6 +89,8 @@ if has grafana; then
   install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
 fi
 if hasmod ai-gateway; then
+  mkdir -p "$H/appdata/ai-gateway/clients"; chmod 700 "$H/appdata/ai-gateway/clients"
+  if [ ! -e "$H/appdata/ai-gateway/clients/client-tokens.json" ]; then (umask 077; printf '{}\n' > "$H/appdata/ai-gateway/clients/client-tokens.json"); fi
   if ! cmp -s services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py" 2>/dev/null; then
     install -m 644 services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py"
   fi

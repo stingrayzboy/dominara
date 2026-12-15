@@ -76,7 +76,7 @@ test_model_checksum_failure_removes_partial_download_and_never_imports() {
 
 test_gateway_unit_contract_tests_pass() {
   run python3 "$REPO/tests/ai_gateway_test.py"
-  assert_rc 0; assert_contains "$O$E" "Ran 6 tests"; assert_contains "$O$E" "OK"
+  assert_rc 0; assert_contains "$O$E" "Ran 15 tests"; assert_contains "$O$E" "OK"
 }
 
 run_tests "$@"

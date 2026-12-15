@@ -52,7 +52,7 @@ hs_render_dropin() {
   if [ "$want" != "$base_args" ]; then
     body="${body}PodmanArgs=${_HS_NL}"; [ -z "$want" ] || body="${body}PodmanArgs=$want${_HS_NL}"
   fi
-  # the published ports: the web port (a setting for four units) and who may reach them (EXPOSE_*, for six units). Every other published port of the
+  # the published ports: the web port (a setting for four units) and who may reach them (EXPOSE_*). Every other published port of the
   # unit is kept as it is, and the whole PublishPort list is reset and set again, because a drop-in would only add to it.
   local pinfo pvar="" cport="" evar want_p="" spec proto cont rest host ip line out="" pchanged=0 want_ip="" have_expose=0
   pinfo="$(_hs_port_for "$u")"; evar="$(_hs_expose_for "$u")"
@@ -100,7 +100,7 @@ _hs_port_for() {
 _hs_expose_for() {
   case "$1" in
     jellyfin) echo EXPOSE_JELLYFIN ;; immich-server) echo EXPOSE_IMMICH ;; nextcloud) echo EXPOSE_NEXTCLOUD ;; grafana) echo EXPOSE_GRAFANA ;;
-    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;;
+    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;; ai-gateway) echo EXPOSE_AI_GATEWAY ;;
   esac
 }
 
@@ -109,6 +109,17 @@ hs_tailscale_ip() { command -v tailscale >/dev/null 2>&1 || return 1; tailscale 
 
 # hs_bind_ip SETTING: the address to publish on for lan (nothing), localhost (127.0.0.1) or tailscale (its address; an error if there is none)
 hs_bind_ip() {
+  if [ "$1" = EXPOSE_AI_GATEWAY ] && [ "${!1:-localhost}" = lan ]; then
+    local address="${AI_GATEWAY_LAN_IP:-}" found=0 candidate
+    case "$address" in
+      10.*|192.168.*|172.1[6-9].*|172.2?.*|172.3[01].*) ;;
+      *) echo "config: EXPOSE_AI_GATEWAY=lan requires AI_GATEWAY_LAN_IP to be a private IPv4 address configured on this host" >&2; return 1 ;;
+    esac
+    for candidate in $(hostname -I 2>/dev/null || true); do [ "$candidate" = "$address" ] && found=1; done
+    [ "$found" = 1 ] || { echo "config: AI_GATEWAY_LAN_IP=$address is not configured on this host" >&2; return 1; }
+    printf '%s' "$address"
+    return 0
+  fi
   case "${!1:-lan}" in
     lan) return 0 ;; localhost) printf '127.0.0.1' ;;
     tailscale) hs_tailscale_ip || { echo "config: $1=tailscale, but this machine has no Tailscale address (tailscale ip -4 printed none). Is Tailscale installed and up?" >&2; return 1; } ;;

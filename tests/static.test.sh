@@ -249,6 +249,12 @@ test_every_container_has_a_memory_and_a_cpu_setting_and_nothing_else_has() {
   assert_eq "1g" "$(sed -n 's/^SVC_LOKI_MEMORY_MAX=\([^ ]*\).*/\1/p' config/services.example.conf)" "loki"; assert_eq "384m" "$(sed -n 's/^SVC_ALLOY_MEMORY_MAX=\([^ ]*\).*/\1/p' config/services.example.conf)" "alloy"
   assert_eq "" "$(grep -h '^PodmanArgs=' quadlet/*.container | sed -E 's/--memory=[^ ]+//g; s/--memory-swap=[^ ]+//g; s/--cpus=[^ ]+//g; s/[[:space:]]+//g' | sed '/^PodmanArgs=$/d')" "a tracked unit has PodmanArgs other than limits (the renderer would drop them)"
 }
+test_ai_gateway_uses_http_and_defaults_to_loopback_exposure() {
+  assert_file_has quadlet/ai-gateway.container 'PublishPort=127.0.0.1:8188:8188'
+  assert_file_lacks quadlet/ai-gateway.container '/tls/'
+  assert_file_lacks services/ai-gateway/gateway.py 'TLS certificate and key are required'
+  assert_file_has config/network.example.conf 'EXPOSE_AI_GATEWAY=localhost'
+}
 test_no_script_keeps_a_private_default_for_a_setting() {
   local k hits=""
   for k in $(config_keys); do hits="$hits$(code_files | grep -v '^lib/' | xargs grep -nE "\\$\\{$k:-" 2>/dev/null)"; done
@@ -292,7 +298,7 @@ test_every_setting_marker_in_a_tracked_file_names_a_real_setting() {
   [ "$(grep -c '# @' monitoring/prometheus.yml)" = 1 ] && [ "$(grep -c '# @' monitoring/loki-config.yml)" = 1 ] || _fail "expected exactly one marked line in each monitoring file"
 }
 test_every_exposure_setting_has_a_unit_that_publishes_a_port() {
-  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy"
+  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy EXPOSE_AI_GATEWAY:ai-gateway"
   for k in $pairs; do u=${k#*:}; k=${k%%:*}; grep -q "^$k=" config/network.example.conf || bad="$bad $k"; grep -q '^PublishPort=' "quadlet/$u.container" || bad="$bad $u(publishes nothing)"; grep -q "$k" lib/render.sh || bad="$bad $k(render.sh)"; done
   assert_eq "" "$bad" "exposure settings that are not wired through"
   assert_eq "127.0.0.1" "$(sed -n 's/^PublishPort=\([0-9.]*\):3100:3100/\1/p' quadlet/loki.container)" "loki's own binding must match EXPOSE_LOKI's default (localhost)"
