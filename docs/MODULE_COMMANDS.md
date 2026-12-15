@@ -52,3 +52,17 @@ film or high CPU use. `scan` requests a library refresh. `storage` includes
 shared media. `hwaccel status` and `hwaccel check` preview the hardware
 helper's decision; `hwaccel enable` can restart playback services. Check a
 real stream with `transcodes` after changing acceleration.
+
+## Photos
+
+`exec photos check` pings Immich. Create an API key in account settings for
+the queries you need and save it privately in `~/.config/homeserver/photos.key`
+(one line, mode 600, owned by you). Revoke it in account settings. Some
+queries require an administrator. Use `statistics`, `users`, `jobs`,
+`thumbnails status` and `libraries` to inspect activity. Use the UUID from
+`libraries` for `scan UUID`. This queues a scan of one external library.
+
+`storage` measures both uploads and application data. Service controls target
+the application; `ml check`, `ml status`, `ml logs` and `ml restart` target
+only the optional machine learning service. A successful ping does not prove
+that a phone upload or a machine learning job succeeded.
