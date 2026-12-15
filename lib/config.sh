@@ -167,10 +167,10 @@ _hs_cfg_rules() {
     if [ -n "${!k:-}" ] && [ "${!k}" = 0 ]; then why="$k must be at least 1"; fi
   done
   # the web ports must differ from each other and from the ports the rest of the stack uses (Prometheus 9090, node-exporter 9100, Loki 3100,
-  # Alloy 12345, Jellyfin discovery 7359, Cockpit 9091, SSH 22, Samba 139 and 445)
-  local seen=" " pk pv; for pk in PORT_JELLYFIN PORT_IMMICH PORT_NEXTCLOUD PORT_GRAFANA; do
+  # Alloy 12345, Jellyfin discovery 7359, Cockpit 9091, SSH 22, Samba 139 and 445, the AI server 11434)
+  local seen=" " pk pv; for pk in PORT_JELLYFIN PORT_IMMICH PORT_NEXTCLOUD PORT_GRAFANA PORT_AI_CLIENT; do
     pv="${!pk:-}"; [ -n "$pv" ] || continue; pv=$((10#$pv))
-    case " 9090 9091 9100 3100 12345 7359 22 139 445 " in *" $pv "*) why="$pk=$pv is a port the stack already uses (Prometheus 9090, Cockpit 9091, node-exporter 9100, Loki 3100, Alloy 12345, Jellyfin discovery 7359, SSH 22, Samba 139/445)" ;; esac
+    case " 9090 9091 9100 3100 12345 7359 22 139 445 11434 " in *" $pv "*) why="$pk=$pv is a port the stack already uses (Prometheus 9090, Cockpit 9091, node-exporter 9100, Loki 3100, Alloy 12345, Jellyfin discovery 7359, SSH 22, Samba 139/445, the AI server 11434)" ;; esac
     case "$seen" in *" $pv "*) why="$pk=$pv is already used by another web port setting" ;; esac
     seen="$seen$pv "
   done

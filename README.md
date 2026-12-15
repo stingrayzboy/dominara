@@ -13,6 +13,9 @@
   <img alt="Grafana" src="https://img.shields.io/badge/Grafana-dashboards-F46800?logo=grafana&logoColor=white&style=for-the-badge">
   <img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-metrics-E6522C?logo=prometheus&logoColor=white&style=for-the-badge">
   <img alt="Cockpit" src="https://img.shields.io/badge/Cockpit-web%20console-0066CC?logo=cockpit&logoColor=white&style=for-the-badge">
+  <img alt="AI Server" src="https://img.shields.io/badge/Ollama-AI%20Server-1F2937?logo=ollama&logoColor=white&style=for-the-badge">
+  <!-- Open WebUI has no simple-icons logo: the mark is a small chat bubble, inline so the badge stays one URL. -->
+  <img alt="AI Client" src="https://img.shields.io/badge/Open%20WebUI-AI%20Client-4F46E5?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTQgM2gxNmEyIDIgMCAwIDEgMiAydjEwYTIgMiAwIDAgMS0yIDJIOWwtNSA0di00SDRhMiAyIDAgMCAxLTItMlY1YTIgMiAwIDAgMSAyLTJ6Ii8+PC9zdmc+&style=for-the-badge">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache%202.0-D22128?logo=apache&logoColor=white&style=for-the-badge">
   <img alt="Kodi" src="https://img.shields.io/badge/Kodi-TV%20box%20and%20travel%20mode-17B2E7?logo=kodi&logoColor=white&style=for-the-badge">
 </p>
@@ -46,6 +49,8 @@ Pick any combination. Each is a module you can add or remove on its own:
 | A web page to manage it | `console` | Cockpit | Updates, disks and a terminal, in your browser |
 | To reach it away from home | `remote` | Tailscale | A private link to your own devices, with nothing opened on your router |
 | Safety copies | `backup` | restic | Nightly, encrypted, restore-tested backups to a USB drive |
+| Your own private AI | `ai-server` | Ollama | Runs local AI models on your server; your other devices use them over your network |
+| A chat page for it | `ai-client` | Open WebUI | A ChatGPT-style page in your browser, pointed at your AI server |
 
 ### The promises
 
@@ -59,7 +64,7 @@ Pick any combination. Each is a module you can add or remove on its own:
 
 **Yes, if** you want your own photos, movies and files under your own roof and you can follow a short list of questions (you will type a few commands once). **It is not** a way to publish websites to the world, and it is not a backup strategy on its own: one copy on a USB drive in the same room is not enough. You need a used mini PC (x86, 8 GB of RAM or more, an SSD, wired Ethernet) and a spare USB stick to install Ubuntu from.
 
-## ⚡ Install in one line
+## 🚀 Install
 
 On a fresh **Ubuntu Server 26.04 LTS** (x86 mini PC, 8 GB of RAM or more, wired Ethernet), as your normal user:
 
@@ -74,7 +79,7 @@ It downloads the **latest release** from the [Releases page](https://github.com/
 <p align="center"><img src="docs/images/wizard-screen.png" alt="The Dominara guided setup in a terminal: the logo, a look at this computer, and a list of things your server can do, ticked with the space bar" width="100%"></p>
 <p align="center"><sub>The guided setup: it looks at your computer, then asks what you want. Nothing is installed until you say so.</sub></p>
 
-## 🚀 Install
+### Or do it step by step
 
 **1. Install Ubuntu Server 26.04 LTS** on a used mini PC (x86, 8 GB of RAM or more, an SSD of 256 GB or more, wired Ethernet). Write the ISO to a USB stick (balenaEtcher), boot from it, choose the minimal install, tick **Install OpenSSH server**, and **on the storage screen set `ubuntu-lv` to the maximum size** (the default leaves half the disk unused; `dominara` checks this and tells you how to fix it). Give the server a **DHCP reservation** on your router, then `ssh <user>@<server-ip>`.
 
@@ -86,41 +91,14 @@ git clone https://github.com/stingrayzboy/dominara.git ~/homeserver-config && cd
 scripts/install-command.sh && ~/.local/bin/dominara
 ```
 
-
-**3. Answer the questions.** The wizard looks at your computer (memory, disk, graphics, network, ports) and says what that means in plain words, asks what you want the server to do (movies, photos, files, shared folders, TV box, charts, web console, backups, remote access), shows **the plan** (what will be installed, where, how much memory, and the administrator steps), and **does nothing until you say yes**. Then it installs, and ends with **"Your turn"**: the few things only you can do in a browser or on a phone, with a tick that turns green when the server sees you did them.
-
-## 🛠️ Managing your server
-
-After the first run the command is on your PATH. **Everything you do later is one of these:**
-
-| Command | What it does |
-| --- | --- |
-| `dominara` | the guided setup on a new server; **your server today** on one that is already set up |
-| `dominara status` | what is installed and running, where it came from, and the address of each service |
-| `dominara next` | **what is left for you to do**, with live ticks; also saved as `~/SERVER-NEXT-STEPS.txt`, with a QR code for your phone if `qrencode` is installed |
-| `dominara add [module]` | add something later (a list to tick when you name none) |
-| `dominara remove [module]` | take something off: **keeps your data by default**; deleting it needs you to type the module's name, and can copy it somewhere first |
-| `dominara repair` | start what is installed but not running |
-| `dominara hardware` | set up what this computer's hardware can do for what you installed: the NVIDIA card for Jellyfin (driver, container toolkit, hardware video) and disk health in Grafana. The wizard offers it by itself; it asks first and says when a restart is needed |
-| `dominara db immich\|nextcloud shell\|dump\|reset-password` | the way into the databases (their passwords are generated; **you never type them**) |
-| hardware probe (`--ai`) | what this computer is, and whether it suits AI; gives upgrade advice when it does not (read-only advice, never a block) |
-| `dominara module ...` | the engine underneath, with every option (`--dry-run`, `--yes`, `--all` ...) |
-| `dominara help` | the same list, on the server |
-
-Every screen takes `--plain` (no colour or boxes: for screen readers and slow connections), `--dry-run` (show the plan and change nothing) and `--yes` (do not ask to confirm). The modules are `media` (Jellyfin), `photos` (Immich), `files` (Nextcloud), `monitoring`, `settop` (the Kodi TV box), `nas` (shared folders), `console` (Cockpit), `remote` (Tailscale) and `backup`.
-
-**What removal promises:** it shows every step first (`--dry-run` stops there); stops and removes the containers, their unit files, images and old image layers (an image another module uses is kept) and networks; **keeps your data unless you ask for it to go**; **never follows a link or crosses a mounted drive**; refuses to remove something another installed module needs; removes **only packages this project installed** (a server built before receipts asks for `--remove-packages`); and **never touches the backup drive, its repository or the encryption password file**. If it is interrupted, run it again and it finishes.
-
-**Remote access** (`dominara add remote`) explains itself on a screen of its own and defaults to no. It signs in **with your phone** (a link and a QR code): no key or password is ever typed or stored, and public sharing (Funnel), exit nodes and subnet routing stay off. Removing it signs the computer out first, hands services back to your home network, and tells you the one step that is yours: delete the machine from your Tailscale admin page. *The sign-in has been run end to end with a real phone and account; signing out again against a real account has not yet: see the honest limits.*
-
-**The databases.** Immich's and Nextcloud's database passwords are generated, kept in private files (mode 600) and never shown, because nobody should invent or remember them. If you ever need in, `dominara db <name> shell` opens a database prompt, `dump` writes a private copy, and `reset-password` changes the password everywhere it lives (for Nextcloud that includes the copy in its own `config.php`) and proves it works. Never change one by editing a file.
+**3. Answer the questions.** The wizard looks at your computer (memory, disk, graphics, network, ports) and says what that means in plain words, asks what you want the server to do (movies, photos, files, shared folders, TV box, charts, web console, backups, remote access, AI), shows **the plan** (what will be installed, where, how much memory, and the administrator steps), and **does nothing until you say yes**. Then it installs, and ends with **"Your turn"**: the few things only you can do in a browser or on a phone, with a tick that turns green when the server sees you did them.
 
 <details>
 <summary>Prefer to do it all by hand? The original step-by-step.</summary>
 
 Everything the wizard does is a script you can run yourself. The packages, the storage check, `bootstrap.sh`, the shared folders and the addresses:
 
-### 2. Install packages and get this repo (on the server)
+### Install packages and get this repo (on the server)
 
 ```bash
 sudo apt update && sudo NEEDRESTART_MODE=a apt full-upgrade -y     # NEEDRESTART_MODE=a stops a "restart services?" screen from waiting for a key
@@ -140,23 +118,21 @@ It catches the installer's half-empty disk (the `lvextend` line above), a disk w
 
 Three folders, once: `~/homeserver-config` is this repo, `~/homeserver` holds your data, `~/homelab` holds monitoring data.
 
-### 3. Run the setup script
+### Run the setup script
 
 ```bash
 scripts/bootstrap.sh
 ```
 
-It first runs the storage check and stops, having changed nothing, if it fails. Then it creates the folders and owners, copies the configs, dashboards and service files, **asks for your passwords** (type your own, or press **Enter** to generate a strong one that is shown **once**: save it in a password manager),
-downloads the images (it lists each one) and starts everything. About 5 to 15 minutes. It prints the address it chose for your server; if that is wrong, press Ctrl-C and run `scripts/bootstrap.sh --address <the-right-one>`. Safe to run again: it never overwrites passwords. **If you ran the GPU line in step 2, reboot once when it finishes** (`sudo reboot`) so Jellyfin can use the GPU. Then:
+It first runs the storage check and stops, having changed nothing, if it fails. Then it creates the folders and owners, copies the configs, dashboards and service files, **asks for your passwords** (type your own, or press **Enter** to generate a strong one that is shown **once**: save it in a password manager), downloads the images (it lists each one) and starts everything. About 5 to 15 minutes. It prints the address it chose for your server; if that is wrong, press Ctrl-C and run `scripts/bootstrap.sh --address <the-right-one>`. Safe to run again: it never overwrites passwords. **If you ran the GPU line above, reboot once when it finishes** (`sudo reboot`) so Jellyfin can use the GPU. Then:
 
 ```bash
 scripts/check.sh        # expect "All good": 13 containers, every web page answers
 ```
 
-If something is not up yet, wait a minute and run it again. If one stays down: `journalctl --user -u <name> -n 50` ([Troubleshooting](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting)).
-Prometheus's Targets page shows one red `smartctl` entry until you add disk-health monitoring from Extras: that is expected.
+If something is not up yet, wait a minute and run it again. If one stays down: `journalctl --user -u <name> -n 50` ([Troubleshooting](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting)). Prometheus's Targets page shows one red `smartctl` entry until you add disk-health monitoring from Extras: that is expected.
 
-### 4. Open it
+### Open it
 
 | What | Address | First time |
 | --- | --- | --- |
@@ -166,9 +142,9 @@ Prometheus's Targets page shows one red `smartctl` entry until you add disk-heal
 | Cockpit (admin console, optional) | `https://<server-ip>:9091` | [Extras](https://github.com/stingrayzboy/dominara/wiki/Extras): one copy-paste block, then sign in with your server user |
 | Grafana (health) | `http://<server-ip>:3000` | User `admin`; password: `grep PASSWORD ~/homeserver/appdata/grafana/grafana.env`. The data sources and the Performance and Logs dashboards are already loaded |
 
-That is a working server. **Step 5 is how you get your movies and photos onto it** from a Mac or PC; everything after that is optional.
+That is a working server. **Shared folders are how you get your movies and photos onto it** from a Mac or PC; everything after that is optional.
 
-### 5. Shared folders for your Mac or PC
+### Shared folders for your Mac or PC
 
 ```bash
 cd ~/homeserver-config
@@ -181,6 +157,34 @@ Mac: Finder, Go, Connect to Server, `smb://<server-ip>`. Windows: `\\<server-ip>
 
 </details>
 
+## 🛠️ Managing your server
+
+After the first run the command is on your PATH. **Everything you do later is one of these:**
+
+| Command | What it does |
+| --- | --- |
+| `dominara` | the guided setup on a new server; **your server today** on one that is already set up |
+| `dominara status` | what is installed and running, where it came from, and the address of each service |
+| `dominara next` | **what is left for you to do**, with live ticks; also saved as `~/SERVER-NEXT-STEPS.txt`, with a QR code for your phone if `qrencode` is installed |
+| `dominara add [module]` | add something later (a list to tick when you name none) |
+| `dominara remove [module]` | take something off: **keeps your data by default**; deleting it needs you to type the module's name, and can copy it somewhere first |
+| `dominara repair` | start what is installed but not running |
+| `dominara hardware` | set up what this computer's hardware can do for what you installed: the NVIDIA card for Jellyfin (driver, container toolkit, hardware video) and disk health in Grafana. The wizard offers it by itself; it asks first and says when a restart is needed |
+| `dominara apply` | apply your settings and module choice to the server (folders, units, configs, passwords, then start). Options: `--no-start`, `--no-secrets`, `--address IP` |
+| `dominara exec <module> <command>` | a module's own commands. Today the AI server's: `list`, `install [model]`, `check`, `gpu enable\|disable\|status` |
+| `dominara db immich\|nextcloud shell\|dump\|reset-password` | the way into the databases (their passwords are generated; **you never type them**) |
+| `dominara probe [--ai]` | what this computer is, and with `--ai` whether it suits AI, with upgrade advice when it does not (read-only advice, never a block) |
+| `dominara module ...` | the engine underneath, with every option (`--dry-run`, `--yes`, `--all` ...) |
+| `dominara help` | the same list, on the server |
+
+Every screen takes `--plain` (no colour or boxes: for screen readers and slow connections), `--dry-run` (show the plan and change nothing) and `--yes` (do not ask to confirm). The modules are `media` (Jellyfin), `photos` (Immich), `files` (Nextcloud), `monitoring`, `settop` (the Kodi TV box), `nas` (shared folders), `console` (Cockpit), `remote` (Tailscale), `backup`, `ai-server` (local AI models) and `ai-client` (Open WebUI).
+
+**What removal promises:** it shows every step first (`--dry-run` stops there); stops and removes the containers, their unit files, images and old image layers (an image another module uses is kept) and networks; **keeps your data unless you ask for it to go**; **never follows a link or crosses a mounted drive**; refuses to remove something another installed module needs; removes **only packages this project installed** (a server built before receipts asks for `--remove-packages`); and **never touches the backup drive, its repository or the encryption password file**. If it is interrupted, run it again and it finishes.
+
+**Remote access** (`dominara add remote`) explains itself on a screen of its own and defaults to no. It signs in **with your phone** (a link and a QR code): no key or password is ever typed or stored, and public sharing (Funnel), exit nodes and subnet routing stay off. Removing it signs the computer out first, hands services back to your home network, and tells you the one step that is yours: delete the machine from your Tailscale admin page. *The sign-in has been run end to end with a real phone and account; signing out again against a real account has not yet: see the honest limits.*
+
+**The databases.** Immich's and Nextcloud's database passwords are generated, kept in private files (mode 600) and never shown, because nobody should invent or remember them. If you ever need in, `dominara db <name> shell` opens a database prompt, `dump` writes a private copy, and `reset-password` changes the password everywhere it lives (for Nextcloud that includes the copy in its own `config.php`) and proves it works. Never change one by editing a file.
+
 ## ⚙️ Settings
 
 The numbers the scripts use (where the backup drive is mounted, how many snapshots to keep, how much free space the install needs, the server's address) are **settings**, each with a default equal to what the scripts always did, so you change nothing unless you want to.
@@ -190,25 +194,64 @@ scripts/config.sh show      # every setting, its value, and where the value came
 scripts/config.sh check     # find a typo or a wrong value: names the file and the line
 ```
 
-To change one, put a line in `~/.config/homeserver/<file>.conf` (this machine) or `config/local/<file>.conf` (this checkout, not committed), for example `RETAIN_DAILY=14` in `backup.conf`, `SVC_IMMICH_SERVER_MEMORY_MAX=3g` (a memory limit) or `SERVICES_ENABLED="jellyfin nextcloud"` (which services run) in `services.conf`; then run `scripts/bootstrap.sh`, which writes the small drop-in files (`PORT_GRAFANA=3300` in `network.conf` moves a web page to another port and every place that used the number follows it; `EXPOSE_GRAFANA=localhost` keeps a page off your network; `BACKUP_SCHEDULE="*-*-* 02:00:00"` in `backup.conf` moves the backup; `PROM_RETENTION=90d` in `monitoring.conf` keeps metrics longer) and tells you which service to restart (it never restarts or stops anything itself); or set the variable for one run (`RETAIN_DAILY=14 backup/backup.sh`). The allowed settings and their defaults are in `config/*.example.conf`. A file is read, never run, and a mistake stops the script before it changes anything. **Passwords never go in these files**: names that look like secrets are refused. Design and roadmap: [`docs/PLATFORM_PLAN.md`](docs/PLATFORM_PLAN.md).
+To change one, put a line in `~/.config/homeserver/<file>.conf` (this machine) or `config/local/<file>.conf` (this checkout, not committed), for example `RETAIN_DAILY=14` in `backup.conf`, `SVC_IMMICH_SERVER_MEMORY_MAX=3g` (a memory limit) or `SERVICES_ENABLED="jellyfin nextcloud"` (which services run) in `services.conf`; then run `dominara apply`, which writes the small drop-in files (`PORT_GRAFANA=3300` in `network.conf` moves a web page to another port and every place that used the number follows it; `EXPOSE_GRAFANA=localhost` keeps a page off your network; `BACKUP_SCHEDULE="*-*-* 02:00:00"` in `backup.conf` moves the backup; `PROM_RETENTION=90d` in `monitoring.conf` keeps metrics longer) and tells you which service to restart (it never restarts or stops anything itself); or set the variable for one run (`RETAIN_DAILY=14 backup/backup.sh`). The allowed settings and their defaults are in `config/*.example.conf`. A file is read, never run, and a mistake stops the script before it changes anything. **Passwords never go in these files**: names that look like secrets are refused. Design and roadmap: [`docs/PLATFORM_PLAN.md`](docs/PLATFORM_PLAN.md).
 
-## ➕ Extras
+## 🧠 Use it for AI (AI Server and AI Client)
 
-On the wiki's **[Extras page](https://github.com/stingrayzboy/dominara/wiki/Extras)**: hardware transcoding, **disk health (SMART)**, **GPU and heat graphs**. **Backups** have their own [page](https://github.com/stingrayzboy/dominara/wiki/Backups): `dominara add backup` (or `scripts/setup-backup.sh`) makes a nightly, encrypted, restore-tested backup to a USB drive. It stopped my own small server twice from heat, so do the first run in a cool room.
+Two modules make the server a private AI machine, and neither runs unless you choose it:
 
-## 🔄 Keeping it running
+- **`ai-server`** runs the models (Ollama) on this server. This is the module that wants memory, and optionally an NVIDIA card.
+- **`ai-client`** runs [Open WebUI](https://openwebui.com), the chat page you open in a browser. It can use the AI server on this machine or one on another machine.
 
-- **Health:** `scripts/check.sh`. Security updates install themselves. Image versions are **pinned on purpose**: Immich and Nextcloud change their databases when they upgrade, so read the release notes first, then change the tag in `quadlet/`.
-- **Push changes from your own computer:** `export HOMESERVER=<user>@<server-ip>`, then `scripts/deploy.sh` (a preview) and `scripts/deploy.sh --apply`. It keeps the last 5 rollback copies.
-- **Has the server drifted from this repo?** `scripts/drift.sh` (read-only) checks the units, configs, running images, password files, SMART, Grafana and the backup. Rebuild, update and rollback steps: [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+### Set it up
 
-## 🩺 Troubleshooting
+```bash
+dominara add ai-server
+dominara exec ai-server list                   # what the local catalog offers (nothing is contacted)
+dominara exec ai-server install qwen3-4b-q4km  # shows source, licence, size and checksum; then downloads and imports
+dominara exec ai-server check                  # one real completion: proves it works without printing the prompt
 
-- **A container is `unhealthy` or restarts:** `journalctl --user -u <name> -n 100`, then `podman logs <name>`.
-- **Nothing starts after a reboot:** `loginctl show-user $USER | grep Linger` must say `yes`.
-- **Immich or Nextcloud can't reach their database:** the two env files must hold the same database password.
-- **A share refuses your password:** `sudo smbpasswd -a $USER` (it is separate from your login).
-- More: the [Troubleshooting page](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting).
+dominara add ai-client                   # Open WebUI, on port 8080
+```
+
+Then open `http://<server-address>:8080`: the first account you create is the administrator, and the chat page is already pointed at this machine's AI server. If you have an NVIDIA card, `dominara exec ai-server gpu enable` gives the runtime access to it (it explains and asks first); run `dominara exec ai-server check` afterwards.
+
+Nothing else is required. Both modules are opt-in; the AI runtime is not part of the default service list.
+
+### Use it from OpenCode on another device
+
+OpenCode stays on your workstation and keeps your repository there; only the prompts go to the server. Configure an OpenAI-compatible provider with:
+
+- **Base URL:** `http://<server-address>:11434/v1`
+- **API key:** any non-empty string (the server does not check one)
+- **Model:** `qwen3-4b-q4km`
+
+`EXPOSE_AI_SERVER=lan` (the default) is what lets another device connect. For access away from home, set it to `tailscale` instead and use the server's Tailscale address - never forward the port on your router.
+
+### Settings you may change
+
+| Setting (in `config/*.example.conf`) | Default | What it does |
+| --- | --- | --- |
+| `EXPOSE_AI_SERVER` (`network`) | `lan` | Who can reach the model API: `lan`, `localhost` or `tailscale` |
+| `EXPOSE_AI_CLIENT` (`network`) | `lan` | Who can reach the chat page |
+| `PORT_AI_CLIENT` (`network`) | `8080` | The chat page's port |
+| `AI_SERVER_URL` (`services`) | `http://host.containers.internal:11434` | Which AI server the chat page uses |
+| `SVC_AI_RUNTIME_MEMORY_MAX`, `SVC_AI_RUNTIME_CPUS` (`services`) | empty | An optional cap for the model server; empty means no limit |
+| `SVC_AI_CLIENT_MEMORY_MAX` (`services`) | `2g` | The chat page's memory limit |
+
+Put a changed value in `~/.config/homeserver/<file>.conf`, then run `dominara apply` and restart the service it names. If the AI server is on another machine, set `AI_SERVER_URL=http://<server-address>:11434` in `services.conf` (and keep `EXPOSE_AI_SERVER=lan` on that server). The model server's context and concurrency are in `quadlet/ai-runtime.container`: a 32,768-token context, two parallel requests (enough for Open WebUI and OpenCode at once), a quantized KV cache, and **no memory or CPU limit**. Lower `OLLAMA_CONTEXT_LENGTH` or `OLLAMA_NUM_PARALLEL` there if the machine starts swapping, then run `dominara apply`.
+
+### Change the model
+
+- **In the chat page (`ai-client`):** the model selector in the top bar lists what the AI server has. Its admin settings can also add another Ollama or OpenAI-compatible server. It cannot download a new model for you while the runtime has no internet access.
+- **On the server (`ai-server`):** `dominara exec ai-server list` shows the reviewed catalog, and `dominara exec ai-server install <id>` downloads, checksum-checks and imports one. The scripts under `scripts/` (`ai-model.sh`, `ai-check.sh`, `ai-gpu.sh`) are the engine underneath; the `exec` command runs them for you.
+- **What is installed:** `podman exec ai-runtime ollama list`. Remove one with `podman exec ai-runtime ollama rm <model>` (the downloaded file in `~/homeserver/appdata/ai/models` stays until you delete it).
+- **A model outside the catalog (manual):** download its `.gguf` into `~/homeserver/appdata/ai/models/`, write a `Modelfile` there whose only line is `FROM /root/.ollama/<file>.gguf`, then run `podman exec ai-runtime ollama create <name> -f /root/.ollama/Modelfile`. The catalog is the reviewed path; this one asks you to judge the file yourself.
+- A bigger model or longer context needs more memory. If it does not fit, lower the context or parallel slots in `quadlet/ai-runtime.container`, or use a smaller model.
+
+### Keep it safe
+
+The model API on port 11434 has **no password**: any device that can reach it can use the models or delete them. Leave it on your home LAN or Tailscale, and never forward the port through your router. The connection is plain HTTP, so a device on the same network could read prompts in transit; the chat page has its own login, the model API does not. Open WebUI's conversations stay in `~/homeserver/appdata/ai-client` and are kept when you remove the module unless you delete the data.
 
 ## 📺 Use it as a TV box (Kodi)
 
@@ -232,18 +275,23 @@ scripts/setup-kodi.sh --undo     # take it away again
 
 **Status: works on the real mini PC** (an HP EliteDesk 800 G4 Mini with a 1080p monitor, keyboard and mouse). **Not tested yet:** 4K, HEVC and HDR on a TV, the sound level on a TV, and a real USB remote. The measured timings, the nuances and the screenshots are in [`docs/KODI_APPLIANCE.md`](docs/KODI_APPLIANCE.md), the evidence in [`docs/KODI_HARDWARE_CHECKS.md`](docs/KODI_HARDWARE_CHECKS.md) and the [wiki page](https://github.com/stingrayzboy/dominara/wiki/Kodi-TV-Box).
 
-## 🤝 Help make it better
+## ➕ Extras
 
-This is a **community-run, open-source** project, and it is only as good as the number of different machines and people it has met. **You do not need to write code to help:**
+On the wiki's **[Extras page](https://github.com/stingrayzboy/dominara/wiki/Extras)**: hardware transcoding, **disk health (SMART)**, **GPU and heat graphs**. **Backups** have their own [page](https://github.com/stingrayzboy/dominara/wiki/Backups): `dominara add backup` (or `scripts/setup-backup.sh`) makes a nightly, encrypted, restore-tested backup to a USB drive. It stopped my own small server twice from heat, so do the first run in a cool room.
 
-- ⭐ **Star the repo** so others can find it, and tell one person who wants their own server.
-- 🧪 **Try it on your hardware** and tell us what happened, good or bad: an AMD graphics card, Intel Arc, a Raspberry Pi or other ARM board, an old PC, a Wi-Fi-only laptop. The hardware step has fixtures for eleven kinds of machine; **a twelfth is a very welcome contribution** (see [`tests/fixtures/machines`](tests/fixtures/machines)).
-- 🐛 **Report a bug** or a confusing sentence: [open an issue](https://github.com/stingrayzboy/dominara/issues). Say what you ran, what you expected and what happened; never paste a password.
-- 📝 **Improve the words.** The wizard speaks to people who have never used a terminal. If anything is unclear to you, it is unclear to them.
-- 🧩 **Add a module.** A module is a folder (`modules/<name>/module.conf` and `next-steps.txt`) and a test: no wizard code to edit. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- 🔒 **Review the safety rules** (removal, passwords, the installer). The ones that matter most are written down in [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+## 🔄 Keeping it running
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to run the tests (on a Linux VM, never on your own computer), the few rules that never bend, and how a change goes from idea to merged.
+- **Health:** `scripts/check.sh`. Security updates install themselves. Image versions are **pinned on purpose**: Immich and Nextcloud change their databases when they upgrade, so read the release notes first, then change the tag in `quadlet/`.
+- **Push changes from your own computer:** `export HOMESERVER=<user>@<server-ip>`, then `scripts/deploy.sh` (a preview) and `scripts/deploy.sh --apply`. It keeps the last 5 rollback copies.
+- **Has the server drifted from this repo?** `scripts/drift.sh` (read-only) checks the units, configs, running images, password files, SMART, Grafana and the backup. Rebuild, update and rollback steps: [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+
+## 🩺 Troubleshooting
+
+- **A container is `unhealthy` or restarts:** `journalctl --user -u <name> -n 100`, then `podman logs <name>`.
+- **Nothing starts after a reboot:** `loginctl show-user $USER | grep Linger` must say `yes`.
+- **Immich or Nextcloud can't reach their database:** the two env files must hold the same database password.
+- **A share refuses your password:** `sudo smbpasswd -a $USER` (it is separate from your login).
+- More: the [Troubleshooting page](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting).
 
 ## 🖥️ Does it work on my hardware?
 
@@ -267,7 +315,21 @@ Got something not in this table? Run `dominara probe`, and [tell us what happene
 - **Hardware:** verified on an Intel mini PC, a VM, and an AMD Ryzen + NVIDIA RTX PC; AMD graphics, Intel Arc and ARM are untested. The table is in [Does it work on my hardware?](#-does-it-work-on-my-hardware).
 - **Remote access:** the install, including the sign-in with a real phone and account, has been run end to end on a real (virtual) machine. **Signing out again** (`dominara remove remote`) against a real account, and deleting the machine from the admin page, has not yet been verified: treat sign-out as unproven until someone has done it.
 - The Kodi TV box is verified at 1080p H.264; 4K, HEVC, HDR, a real USB remote and HDMI-CEC are not.
+- **AI:** local inference was verified once on the gaming rig, but a full Open WebUI conversation and an OpenCode session have not been validated on this release, and the model API has no password (see [Use it for AI](#-use-it-for-ai-ai-server-and-ai-client)).
 - It is a hobby project written down as I learned it, **with no warranty.** Back up before you trust it with anything you care about.
+
+## 🤝 Help make it better
+
+This is a **community-run, open-source** project, and it is only as good as the number of different machines and people it has met. **You do not need to write code to help:**
+
+- ⭐ **Star the repo** so others can find it, and tell one person who wants their own server.
+- 🧪 **Try it on your hardware** and tell us what happened, good or bad: an AMD graphics card, Intel Arc, a Raspberry Pi or other ARM board, an old PC, a Wi-Fi-only laptop. The hardware step has fixtures for twenty-one saved machines; **one more is a very welcome contribution** (see [`tests/fixtures/machines`](tests/fixtures/machines)).
+- 🐛 **Report a bug** or a confusing sentence: [open an issue](https://github.com/stingrayzboy/dominara/issues). Say what you ran, what you expected and what happened; never paste a password.
+- 📝 **Improve the words.** The wizard speaks to people who have never used a terminal. If anything is unclear to you, it is unclear to them.
+- 🧩 **Add a module.** A module is a folder (`modules/<name>/module.conf` and `next-steps.txt`) and a test: no wizard code to edit. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- 🔒 **Review the safety rules** (removal, passwords, the installer). The ones that matter most are written down in [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to run the tests (on a Linux VM, never on your own computer), the few rules that never bend, and how a change goes from idea to merged.
 
 ## 📄 Licence
 
@@ -283,6 +345,7 @@ Dominara is free and open-source software under the **[Apache License 2.0](LICEN
 | `scripts/module.sh`, `lib/lifecycle.sh`, `modules/` | the engine: what each module is, and install, repair and remove |
 | `scripts/probe.sh`, `lib/probe.sh`, `lib/ai.sh` | the hardware step and its rules; whether the computer suits AI |
 | `scripts/db.sh` | the way into the databases |
+| `scripts/exec.sh`, `scripts/ai-server.sh` | `dominara exec`: a module's own commands (the AI server's today) |
 | `lib/tui.sh` | the terminal library (boxes, lists, prompts) with fallbacks for any terminal |
 | `install.sh`, `scripts/make-release.sh` | the one-line installer and release tooling |
 | `quadlet/` | One `.container` per service (plus the networks) |

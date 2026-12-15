@@ -218,20 +218,9 @@ test_exposure_changes_the_address_a_port_is_published_on_and_only_that() {
   require_linux || return 0; setup; usercfg network 'EXPOSE_GRAFANA=localhost'; pr grafana; assert_out "PublishPort=127.0.0.1:3000:3000"
   usercfg network 'EXPOSE_LOKI=lan'; pr loki; assert_out "PublishPort="; assert_out "PublishPort=3100:3100"; assert_not_out "127.0.0.1"
   usercfg network 'EXPOSE_JELLYFIN=localhost' 'PORT_JELLYFIN=8920'; pr jellyfin; assert_out "PublishPort=127.0.0.1:8920:8096"; assert_out "PublishPort=127.0.0.1:7359:7359/udp"
-  stub hostname 'echo 192.168.1.27 10.89.0.1 100.64.0.7'
-  usercfg network 'EXPOSE_AI_GATEWAY=lan' 'AI_GATEWAY_LAN_IP=192.168.1.27'; pr ai-gateway; assert_rc 0; assert_out "PublishPort=192.168.1.27:8188:8188"; assert_not_out "127.0.0.1:8188"
-}
-test_gateway_lan_exposure_refuses_to_publish_without_a_private_address() {
-  require_linux || return 0; setup
-  stub hostname 'echo 10.89.0.1 100.64.0.7 172.17.0.1'
-  usercfg network 'EXPOSE_AI_GATEWAY=lan' 'AI_GATEWAY_LAN_IP='
-  usercfg services 'SERVICES_ENABLED="jellyfin immich-server immich-machine-learning nextcloud prometheus grafana loki alloy ai-gateway"'
-  rn apply; assert_rc 1; assert_err "requires AI_GATEWAY_LAN_IP"; assert_eq "" "$(files_in_dest)" "LAN bind failure must not write a partial config"
-}
-test_gateway_lan_exposure_requires_the_selected_ip_to_belong_to_this_host() {
-  require_linux || return 0; setup; stub hostname 'echo 192.168.1.27 10.89.0.1'
-  usercfg network 'EXPOSE_AI_GATEWAY=lan' 'AI_GATEWAY_LAN_IP=192.168.1.99'
-  pr ai-gateway; assert_rc 1; assert_err "is not configured on this host"
+  usercfg network 'EXPOSE_AI_SERVER=localhost'; pr ai-runtime; assert_out "PublishPort=127.0.0.1:11434:11434"
+  usercfg network 'PORT_AI_CLIENT=8180' 'EXPOSE_AI_CLIENT=localhost'; pr ai-client; assert_out "PublishPort=127.0.0.1:8180:8080"
+  usercfg services 'AI_SERVER_URL=http://192.168.1.9:11434'; pr ai-client; assert_out "Environment=OLLAMA_BASE_URL=http://192.168.1.9:11434"
 }
 test_exposure_to_tailscale_uses_the_tailscale_address() {
   require_linux || return 0; setup; stub tailscale 'echo 100.64.0.7; exit 0'; usercfg network 'EXPOSE_GRAFANA=tailscale'; pr grafana; assert_rc 0; assert_out "PublishPort=100.64.0.7:3000:3000"

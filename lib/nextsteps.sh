@@ -8,7 +8,7 @@ ns_http() { curl -s -k -m 4 "$1" 2>/dev/null; }
 
 # ns_check ID: done | todo | unknown
 ns_check() {
-  local body code
+  local body code host
   case "$1" in
     media)      body="$(ns_http "http://127.0.0.1:$PORT_JELLYFIN/System/Info/Public")"; [ -n "$body" ] || { echo unknown; return 0; }
                 case "$body" in *'"StartupWizardCompleted":true'*) echo done ;; *) echo todo ;; esac ;;
@@ -22,6 +22,11 @@ ns_check() {
                 case "$code" in 200|301|302) echo done ;; 000|"") echo unknown ;; *) echo todo ;; esac ;;
     remote)     command -v tailscale >/dev/null 2>&1 || { echo unknown; return 0; }
                 case "$(tailscale status --json 2>/dev/null | grep -o '"BackendState": *"[A-Za-z]*"' | head -1)" in *Running*) echo done ;; *) echo todo ;; esac ;;
+    ai-server)  host=127.0.0.1
+                [ "${EXPOSE_AI_SERVER:-lan}" != tailscale ] || host="$(tailscale ip -4 2>/dev/null | head -1)"
+                [ -n "$host" ] || host=127.0.0.1
+                body="$(ns_http "http://$host:11434/api/tags")"; [ -n "$body" ] || { echo unknown; return 0; }
+                case "$body" in *'"name":"qwen3-4b-q4km'*) echo done ;; *) echo todo ;; esac ;;
     *)          echo unknown ;;
   esac
 }

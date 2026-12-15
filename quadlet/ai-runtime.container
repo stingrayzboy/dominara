@@ -1,17 +1,24 @@
 [Unit]
-Description=Local AI model runtime
-Wants=network-online.target
-After=network-online.target
+Description=Local AI model server
 
 [Container]
 Image=docker.io/ollama/ollama:0.40.22@sha256:427a038b83452dcc780021326c41efad71d50a025602bb2afa61d7551948a3fd
 ContainerName=ai-runtime
 Network=ai-runtime.network
+PublishPort=11434:11434
 Volume=%h/homeserver/appdata/ai/models:/root/.ollama:Z
 Environment=OLLAMA_NO_CLOUD=1
 Environment=OLLAMA_HOST=0.0.0.0:11434
-Environment=OLLAMA_NUM_PARALLEL=1
+# Two clients at once: Open WebUI and OpenCode each get their own slot.
+Environment=OLLAMA_NUM_PARALLEL=2
 Environment=OLLAMA_MAX_LOADED_MODELS=1
+# A large context for coding sessions. Every parallel slot keeps its own KV cache, so this costs memory;
+# lower it here if the machine starts swapping.
+Environment=OLLAMA_CONTEXT_LENGTH=32768
+# Optional: OLLAMA_KEEP_ALIVE=-1 keeps the model loaded between requests (it then holds the memory while idle).
+# Half-size KV cache (needs flash attention). Remove both lines if the GPU cannot do flash attention.
+Environment=OLLAMA_KV_CACHE_TYPE=q8_0
+Environment=OLLAMA_FLASH_ATTENTION=1
 HealthCmd=/bin/ollama list
 HealthInterval=30s
 HealthTimeout=10s
@@ -21,8 +28,6 @@ HealthStartPeriod=45s
 [Service]
 Restart=always
 RestartSec=5
-MemoryMax=6G
-CPUQuota=400%
 TimeoutStartSec=120
 
 [Install]

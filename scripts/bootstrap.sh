@@ -58,11 +58,6 @@ echo "Using $address as this server's address (Nextcloud and Jellyfin are set up
 
 say "1/6 Folders"
 H="$HOME/homeserver"; L="$HOME/homelab/monitoring"
-if hasmod ai-gateway; then
-  for ai_path in "$H" "$H/appdata" "$H/appdata/ai-gateway" "$H/appdata/ai-gateway/code" "$H/appdata/ai-gateway/clients" "$H/appdata/ai-gateway/clients/client-tokens.json"; do
-    [ ! -L "$ai_path" ] || { echo "Refusing a symbolic link in the AI Gateway data path: $ai_path" >&2; exit 1; }
-  done
-fi
 mkdir -p "$H/shared"
 for m in $active_mods; do hs_mod_read "$m"; for f in $MOD_FOLDERS; do mkdir -p "$H/$f"; done; for f in $MOD_HOMELAB; do mkdir -p "$HOME/homelab/$f"; done; done
 hasmod monitoring && mkdir -p "$L"/{prometheus,grafana-provisioning/{datasources,dashboards,plugins,alerting}}
@@ -87,16 +82,6 @@ if has grafana; then
   install -m 644 monitoring/grafana/provisioning/datasources/datasources.yml "$P/datasources/"
   dashdir="$(hs_profile_dashdir)"; echo "  dashboards: the $(hs_profile) profile"
   install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
-fi
-if hasmod ai-gateway; then
-  mkdir -p "$H/appdata/ai-gateway/clients"; chmod 700 "$H/appdata/ai-gateway/clients"
-  if [ ! -e "$H/appdata/ai-gateway/clients/client-tokens.json" ]; then (umask 077; printf '{}\n' > "$H/appdata/ai-gateway/clients/client-tokens.json"); fi
-  if ! cmp -s services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py" 2>/dev/null; then
-    install -m 644 services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py"
-  fi
-  if ! cmp -s services/ai-gateway/healthcheck.py "$H/appdata/ai-gateway/code/healthcheck.py" 2>/dev/null; then
-    install -m 644 services/ai-gateway/healthcheck.py "$H/appdata/ai-gateway/code/healthcheck.py"
-  fi
 fi
 # the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
 if has node-exporter && [ "$(hs_profile)" = nvidia ]; then
@@ -158,7 +143,7 @@ scripts/render-units.sh apply --units quadlet --dest "$U" || exit 1
 echo "  done"
 
 say "5/6 Passwords"
-need=""; hasmod photos && need="$need,immich"; hasmod files && need="$need,nextcloud"; hasmod monitoring && need="$need,grafana"; hasmod ai-gateway && need="$need,ai"; need="${need#,}"
+need=""; hasmod photos && need="$need,immich"; hasmod files && need="$need,nextcloud"; hasmod monitoring && need="$need,grafana"; hasmod ai-client && need="$need,ai-client"; need="${need#,}"
 if [ "$secrets" != 1 ]; then echo "  skipped (--no-secrets)"
 elif [ -z "$need" ]; then echo "  none of the modules you chose needs a password file"
 else scripts/setup-secrets.sh --address "$address" --only "$need"; fi

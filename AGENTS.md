@@ -1,101 +1,138 @@
 # AGENTS.md
 
-Instructions for AI coding agents (Claude Code, Cursor, Codex, Copilot and others) helping a person
-**build, change or troubleshoot this home server**. Humans: start with [`README.md`](README.md).
+Instructions for AI coding agents (Claude Code, Cursor, Codex, Copilot, OpenCode and others) helping a
+person **build, change or troubleshoot this home server**. Humans: start with [`README.md`](README.md).
 
 ## What this repo is
 
-Config and a guide for a home server on a used mini PC: Jellyfin, Immich, Nextcloud, Samba,
-Prometheus and Grafana, run as **rootless Podman containers described by Quadlet files** on Ubuntu
-Server. The repo is the source of truth for the containers. The person's data is **not** in it.
+Config, scripts and a guide for a home server on a used mini PC: Jellyfin, Immich, Nextcloud, Samba,
+Prometheus, Grafana, an optional local AI server and more, run as **rootless Podman containers described
+by Quadlet files** on Ubuntu Server. The repo is the source of truth for the containers. The person's
+data is **not** in it.
 
-**Be honest about its limits.** The backup is one copy on a USB drive in the same room (no offsite copy), and it only counts once the weekly restore test has passed. The steps have been run on clean VMs (the second time by a fresh agent following only this file and the README), not on every kind of hardware: AMD and NVIDIA paths are untested. Don't tell the user something is tested when it isn't.
+**Be honest about its limits.** The backup is one copy on a USB drive in the same room (no offsite copy),
+and it only counts once the weekly restore test has passed. The steps have been run on clean VMs (the
+second time by a fresh agent following only this file and the README), not on every kind of hardware:
+AMD graphics, Intel Arc and ARM are untested. Don't tell the user something is tested when it isn't.
 
-## Ground rules
+## The non-negotiables
 
-0. **Do only what the person chose.** The modules a person selects are the whole of what dominara may do: it installs, enables, starts, changes or leaves running nothing that a selected module does not need, and it never makes a change to the machine (a package, a service, a timer, an account, a permission, a setting) that the person has not asked for. A behaviour that is only a convenience (a QR-code tool, Jellyfin updating itself every week, diagnostic tools) is **offered**, with the safe answer as the default, and never done silently. What will be added is shown on the review screen before the person says yes.
+These come before speed, elegance or "it would be nicer if".
 
-1. **Read first, then change.** Start every task with read-only commands. Say what you intend to do,
-   and wait for a yes before anything that changes the system.
-2. **Know which machine you are on.** The user's laptop and the server are different machines. Run
-   `hostname` before acting, and never run a server command on the laptop or the reverse.
-3. **Ask before anything destructive or hard to reverse:**
-   - partitioning or formatting disks, or editing `/etc/fstab`
-   - `rm -rf` on anything under `~/homeserver` or `~/homelab` (that is the user's data)
-   - `podman system prune`, `podman volume prune`, `podman rm -f` on a database container
-   - `sudo apt full-upgrade`, reboots, or anything that takes services down
-   - changing Samba, SSH or firewall settings in a way that could lock the user out
+0. **Do only what the person chose.** The modules a person selects are the whole of what dominara may
+   do: it installs, enables, starts, changes or leaves running nothing that a selected module does not
+   need, and it never makes a change to the machine (a package, a service, a timer, an account, a
+   permission, a setting) that the person has not asked for. A convenience (a QR-code tool, Jellyfin
+   updating itself) is **offered**, with the safe answer as the default, never done silently. The
+   review screen shows what will be added before the person says yes.
+1. **Read first, then change.** Start with read-only commands. Say what you intend to do, and wait for
+   a yes before anything that changes the system.
+2. **Know which machine you are on.** The Mac, the test VM and the real server are different machines.
+   Run `hostname` before acting; never run a server command on the Mac or the reverse.
+3. **Ask before anything destructive or hard to reverse:** partitioning or formatting disks, editing
+   `/etc/fstab`, `rm -rf` under `~/homeserver` or `~/homelab` (that is the person's data), Podman prune or
+   `rm -f` on a database container, `apt full-upgrade`, reboots, taking services down, or changing Samba,
+   SSH or firewall settings in a way that could lock the person out.
 4. **Secrets never leave the server or enter git.**
-   - Real `*.env` files are git-ignored. Only `env/*.env.example` is tracked, with `CHANGE_ME` values.
-   - Never print, echo or paste a generated password into the chat, a commit or a log. `scripts/setup-secrets.sh --generate` is safe to run: with no terminal it keeps them out of its output.
-   - Never print a secret, commit one, or put one on a command line (it shows in `ps` and history).
-   - If the user pastes a password into the chat, don't repeat it or save it, and suggest changing it.
-   - Prefer SSH keys. Ask the user to run `ssh-copy-id` themselves.
-5. **One change at a time, then verify.** After each step run the check listed for it below.
+   - Real `*.env` files are git-ignored; only `env/*.env.example` is tracked, with `CHANGE_ME` values.
+   - Never print, echo or paste a generated password into the chat, a commit or a log. Never put a
+     secret on a command line (it shows in `ps` and history).
+   - `scripts/setup-secrets.sh --generate` is safe: with no terminal it keeps generated passwords out of its output.
+   - If the person pastes a password into the chat, don't repeat or save it; suggest changing it.
+   - Prefer SSH keys. Ask the person to run `ssh-copy-id` themselves.
+5. **One change at a time, then verify.** "The container started" is not success; check the feature.
 6. **Stay on the user's own network.** Don't scan or probe machines that aren't theirs. Don't open
    router ports; remote access goes through Tailscale.
-7. **Commits:** short imperative subject, a body that explains *why*, and the human user as the only
-   author. This repo's convention is no AI co-author or "generated with" trailers.
-8. **Storage first.** Before any install step `scripts/preflight.sh` must pass (see "Disk size" below): all of the disk usable, every drive mounted, enough free space.
+7. **Commits:** short imperative subject, a body explaining *why*, the human as the only author. This
+   repo's convention is no AI co-author or "generated with" trailers. Don't bypass hooks.
+8. **Storage first.** Before any install step `scripts/preflight.sh` must pass: all of the disk usable,
+   every drive in `/etc/fstab` mounted, enough free space.
 
-## Repo map
+The long versions are in [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) (section 12). If this file and the code disagree,
+the code wins; fix this file.
 
-| Path | Purpose | Notes |
+## How the code fits together
+
+```text
+scripts/dominara          the one command (status, add, remove, repair, exec, apply, db, probe, module)
+  lib/wizard.sh           the screens: ask and show, never act
+scripts/module.sh        the engine: select, install, repair, remove, status, adopt, receipts
+  lib/modules.sh         read manifests; what is installed
+  lib/lifecycle.sh       removal (the riskiest code in the repo)
+scripts/bootstrap.sh     apply: folders, owners, configs, units, secrets, start
+  lib/config.sh          read the settings, never source them
+  lib/render.sh          settings -> generated drop-ins
+quadlet/*.container      the units systemd runs through Podman
+modules/<id>/            one folder per capability
+```
+
+- **A module is a folder.** `modules/<id>/module.conf` says what it owns: units, folders, secrets,
+  ports, data paths (kept on removal), config paths (always removed), shared data, how to detect it, and
+  for system modules the installer, packages, root-owned files, accounts and what must never be deleted.
+  `next-steps.txt` is what only a person can do afterwards. Adding a service means adding a folder.
+- **A unit belongs to exactly one module.** `REQUIRES=` pulls another module in (the TV box needs media).
+  `bootstrap.sh` installs only the chosen modules' units. `ai-server` owns the `ai-runtime` unit; a
+  legacy name is kept on purpose where renaming would orphan an installed container.
+- **Receipts are the boundary of removal.** `~/.config/homeserver/receipts/<id>.receipt` records what was
+  installed. Removal touches only what a manifest or receipt names, keeps data by default, and refuses a
+  module another installed module needs. An interrupted removal is finished by running it again.
+- **Settings are data, never code.** `config/<group>.example.conf` is both the defaults and the schema;
+  files are parsed, never sourced. Layers, later winning: defaults < wizard < machine
+  (`~/.config/homeserver`) < checkout (`config/local`, not committed) < environment.
+  `scripts/render-units.sh` writes a marked drop-in next to a unit only when a setting differs from git.
+- **The screens never act.** Every action goes through the tested engine (`module.sh`, `probe.sh`,
+  `db.sh`), so a new screen is thin and the risky code is tested once.
+- **The product and command are named in `brand.conf` only.** Scripts and screens read
+  `HS_BRAND_NAME` and `HS_BRAND_COMMAND`; don't hard-code the name in new code.
+- **Databases are entered through `dominara db`** (`shell`, `dump`, `reset-password`), never by editing a
+  password file. A reset changes the database and every file that holds a copy (Nextcloud's own
+  `config.php` and admin login too) and passes the password on standard input only.
+- **Two environments.** This checkout may be on the Mac; the server is Ubuntu. Scripts that run on the
+  Mac (`install.sh`, `deploy.sh`, `drift.sh`, `lib/config.sh`, `lib/render.sh` and friends) must stay
+  compatible with the Bash 3.2 that macOS ships.
+
+## Where things live
+
+| Area | Start at | What matters |
 | --- | --- | --- |
-| `quadlet/*.container`, `*.network` | One systemd service per container | Edit these, never the generated units |
-| `systemd-user/` | Weekly auto-update timer drop-in | |
-| `monitoring/prometheus.yml` | Scrape config | Copy to `~/homelab/monitoring/prometheus/` |
-| `monitoring/loki-config.yml`, `monitoring/alloy.alloy`, `quadlet/loki.container`, `quadlet/alloy.container`, `quadlet/monitoring.network` | Logs: Alloy reads the systemd journal (every container logs there) and ships it to Loki. Folders `~/homelab/monitoring/{loki,alloy-data}` must exist first and `loki` must be owned by 10001 (`podman unshare chown -R 10001:10001`) | `bootstrap.sh` does all of this (folders, owners, configs, Grafana data sources and dashboards from files). These two units have **no HealthCmd** (no shell in the images): that is intended |
-| `monitoring/gpu-metrics.sh`, `systemd-user/gpu-metrics.*`, `monitoring/grafana/dashboards/performance.json` | Intel GPU load and CPU thermal-throttle counters via node-exporter's textfile folder `~/homelab/monitoring/textfile` (must exist before `node-exporter` starts) | Script to `~/homelab/monitoring/`, units to `~/.config/systemd/user/`, dashboard imported in Grafana. `performance.json` is generated by `monitoring/grafana/make_performance_dashboard.py`: edit the script, not the JSON |
-| `host/` | Samba, smartd and SMART exporter examples | Placeholders: `YOUR_USER`, `YOUR_DISK` (a `/dev/disk/by-id/` name, **never `sda`**) |
-| `env/*.env.example` | Names of the secrets each service needs | Real files live on the server only |
-| `config/*.example.conf`, `lib/config.sh`, `lib/render.sh`, `scripts/config.sh`, `scripts/render-units.sh` | The settings: defaults (and the list of allowed settings) in `config/`, the loader in `lib/`, `scripts/config.sh check\|show\|get` to inspect them | Real values go in `~/.config/homeserver/*.conf` or `config/local/*.conf` (gitignored). Never put a secret in them; they are refused. Limits, web ports, who may reach a port, auto-update units, Prometheus's retention and the enabled services reach the units as generated `50-config.conf` drop-ins (timer schedules as `zz-config.conf`; Loki's retention and the scrape interval are filled into two monitoring files by `render-units.sh install`) (`render-units.sh print\|apply\|check`; only files with the generated marker are ever changed). Design: `docs/PLATFORM_PLAN.md` |
-| `modules/*/module.conf`, `lib/modules.sh`, `lib/lifecycle.sh`, `scripts/module.sh` | The modules (what the server can do): a manifest per module, the reader, the removal engine, and `module.sh list\|status\|adopt\|receipt\|select\|install\|repair\|remove`. **Removal keeps data unless `--delete-data` with a typed confirmation**; it only touches what a manifest names (`DATA_PATHS`, `CONFIG_PATHS`), never follows a link or crosses a mount, refuses a module another installed module needs, and is safe to run again if interrupted. A static test requires every folder a module's units mount to appear in its manifest. **System modules** (nas, console, settop, backup) are installed by `scripts/setup-*.sh` through `module.sh install` (which records which packages were already there, in `receipts/<id>.pre`) and removed by the same engine with `sudo` for the machine's own parts: only packages the receipt says were added, only root-owned paths a manifest names under `/etc` or `/usr/local`, accounts and settings kept unless the data is deleted, and a backup drive, repository and password file never touched. Tests never run a real installer or read the real `/etc` (`HS_INSTALLERS`, `HS_LC_SYSROOT`) | `bootstrap.sh` installs only the chosen modules' units, folders, configs and passwords; the default is all four container modules. Receipts (`~/.config/homeserver/receipts/`) record what is installed and never hold a secret. A new service is a new folder. Design: `docs/WIZARD_PLAN.md` |
-| `modules/ai-runtime/`, `modules/ai-gateway/`, `quadlet/ai-*.container`, `services/ai-gateway/`, `scripts/ai-*.sh` | Current Phase 1 foundation plus AI Server LAN/OpenCode work in progress: optional local inference, loopback-first HTTP gateway, private-address exposure, hashed revocable client credentials, and OpenAI-compatible streaming/tool-call forwarding. Model downloads are pinned, reviewed, and checksum-verified; AI containers use an internal network with no outbound access. `ai-gpu.sh` only adds NVIDIA CDI after terminal confirmation. OpenCode remains on consumer devices and keeps repositories local. The AI Client UI/session store and high-level `ai-server`/`ai-client` selections remain to be implemented. See `docs/AI_PLATFORM.md`. |
-| `lib/tui.sh`, `scripts/tui-demo.sh` | The wizard's terminal library: banner, boxes, colours, checklist, choose, yes/no, text and hidden password prompts, progress, spinner, Ctrl-C guard. Degrades: no colour for `NO_COLOR`, a dumb terminal or a pipe; ASCII borders without UTF-8; no emoji on the text console; number keys instead of arrows when raw keys are unavailable; `--plain` for screen readers. Answers come back in `TUI_*` variables, never through command substitution. `scripts/tui-demo.sh` is a harmless tour | Source it and call `tui_init`. Never print `TUI_SECRET` |
-| `brand.conf`, `lib/brand.sh`, `scripts/dominara`, `scripts/install-command.sh`, `scripts/wizard.sh`, `lib/wizard.sh`, `scripts/db.sh` | The management command and the wizard. **The product and command are named in `brand.conf` only** (today `dominara`); never write the name into new code or text, read `HS_BRAND_NAME` and `HS_BRAND_COMMAND`. `dominara` (or `scripts/dominara`) is a dispatcher: `status`, `add`, `remove`, `repair`, `wizard`, `db`, `probe`, `module`, `help`, `version`. The screens (`lib/wizard.sh`) only ask and show: every action goes through `scripts/module.sh`, `scripts/probe.sh` and `scripts/db.sh`. `install-command.sh` makes the link in `~/.local/bin` (no root) and moves it when the brand changes. **`db.sh` is the supported way into the databases** (their passwords are generated and never typed): `shell`, `dump`, `reset-password`. A reset changes the database, both env files and, for Nextcloud, **its own config.php copy and its own `oc_admin` login together**, edits config.php directly (occ needs the database) and passes the password on standard input only: it is on no command line | `--plain`, `--dry-run`, `--yes` on every screen |
-| `modules/*/next-steps.txt`, `lib/nextsteps.sh` | "Your turn": what only a person can do in a browser or on a phone, per installed module. Each file has `TITLE`, `URL`, `WHY` and `STEP` lines (`{ADDRESS}` and `{PORT_NAME}` are filled in; a static test checks every placeholder is a real setting and that no file holds a password or address). `dominara next` shows them with **live ticks** where the server can tell (Jellyfin `StartupWizardCompleted`, Immich `isInitialized`, Nextcloud `installed`, Grafana health, Cockpit answering; anything else says "I cannot check this one" instead of guessing), saves `~/SERVER-NEXT-STEPS.txt` as plain text, and shows a QR code for the first open step when `qrencode` is installed. The end of every install shows the same list | Add a `next-steps.txt` for every new installable module |
-| `install.sh`, `scripts/make-release.sh`, `VERSION` | Distribution. `install.sh` is the one-line installer (run it as a normal user): **asks GitHub for the latest release on the Releases page and installs that one, so publishing a release there is all it takes** (nothing has to be uploaded; with no files attached it uses GitHub's own archive of the tagged files and prints its checksum; with a `SHA256SUMS` attached, **it refuses anything that does not match**), also checks a checksum you copied from the release page (`--sha256`), unpacks into `~/homeserver-config` (**never over a folder it did not make**; an earlier release is moved aside, settings and data live elsewhere), links the command, and gives the wizard the keyboard back (`< /dev/tty`) when it arrived on a pipe. `make-release.sh` builds the tarball, `SHA256SUMS` and the installer pinned to `VERSION` and **publishes nothing**; publishing is a person's `gh release create`. `VERSION` names the tarball `make-release.sh` builds | The installer reads `/etc/os-release` in a sub-shell: it defines `VERSION`, which once overwrote the installer's own |
-| `scripts/setup-tailscale.sh`, `lib/lifecycle.sh` (`_lc_remote_before`, `_lc_remote_after`) | Remote access (the `remote` module). The installer adds Tailscale's own package source and key (under `/etc/apt`), installs it, and signs in **with the person's phone** (a link and a QR code; **no key or password is ever typed or stored**); it never turns on Funnel, an exit node or subnet routing. **Removal order is fixed and safe:** refuse if the person is connected through Tailscale (`--allow-disconnect` overrides), `tailscale logout` then `down` (the machine's key stops working), put every service set to `EXPOSE_*=tailscale` back on the home network (only in the wizard's own layer; a setting in the person's own file is reported, never edited), then the generic system steps (package, source), then **tell the person to delete the machine from their Tailscale admin page** (logging out does not remove its entry) | A change here needs a test and a real run |
-| `lib/probe.sh`, `scripts/probe.sh`, `tests/fixtures/machines/` | The hardware step: `probe.sh` reads the machine into facts (CPU, memory, free disk, virtual machine, graphics vendor, render device, Intel low-power encoder state, wired or Wi-Fi, temperature, ports in use); `--decide` turns them into `LEVEL\|ID\|TEXT\|EFFECT` decisions with reasons (`set:KEY=value`, `drop:unit`, `offer:name`); `--report` prints both in words. Read-only, no root: what needs root is "unknown", never guessed. Exit 1 when a decision is `refuse`. Fixtures are saved copies of real kinds of machine; **add a fixture for every new rule** | `--root` and `--fixture` point it at a saved machine |
-| `scripts/preflight.sh` | Read-only storage gate: no unused disk space, fstab drives mounted, writable, enough free space | `bootstrap.sh` runs it first; `--skip-storage-check` bypasses it (not recommended) |
-| `scripts/deploy.sh`, `drift.sh` | Push config and detect hand edits | Need `HOMESERVER=<user>@<ip>`; deploy is a dry run unless `--apply` |
-| `docs/RUNBOOK.md` | Rebuild, update and rollback | |
+| The command and screens | `scripts/dominara`, `scripts/wizard.sh`, `lib/wizard.sh`, `lib/tui.sh` | The dispatcher, the screens, and the terminal library (boxes, colours, prompts, with fallbacks for `NO_COLOR`, pipes and non-UTF-8 terminals) |
+| Module engine | `scripts/module.sh`, `lib/modules.sh`, `lib/lifecycle.sh` | Selection (`select`), install/repair/remove, receipts, adoption. Removal is the code that deletes things: change it with great care |
+| Settings | `config/*.example.conf`, `lib/config.sh`, `lib/render.sh`, `scripts/render-units.sh`, `scripts/config.sh` | Defaults and schema in `config/`; `config.sh show\|check\|get` to inspect; `dominara apply` to make changes reach the units |
+| Units and services | `quadlet/*.container`, `quadlet/*.network`, `modules/`, `optional/` | One unit per container. Edit the tracked units; never edit a generated drop-in (it carries a marker). Optional services deploy only if named in the local `optional/enabled` |
+| Hardware probe | `lib/probe.sh`, `scripts/probe.sh`, `tests/fixtures/machines/` | Read-only, no root, never guesses ("unknown" instead). `--facts`, `--decide`, `--report`, `--ai`. A new rule always needs a new fixture |
+| Remote access | `scripts/setup-tailscale.sh`, `lib/lifecycle.sh` (`_lc_remote_before`, `_lc_remote_after`) | Sign-in is with the person's phone; no key is stored. Removal refuses to cut your own connection, signs out, turns off, hands services back to the home network, removes the package, and tells the person to delete the machine from their Tailscale admin page |
+| AI | `modules/ai-server/`, `modules/ai-client/`, `quadlet/ai-*.container`, `scripts/ai-*.sh`, `docs/AI_PLATFORM.md` | See "AI" below |
+| Apply, checks, drift | `scripts/bootstrap.sh`, `scripts/check.sh`, `scripts/preflight.sh`, `scripts/deploy.sh`, `scripts/drift.sh` | Bootstrap is the converge step; preflight is the storage gate; deploy pushes to `HOMESERVER`; drift compares the server with git |
+| Backups and monitoring | `backup/`, `monitoring/`, `host/`, `systemd-user/` | restic to a USB drive with a weekly restore test; Prometheus/Grafana/Loki configs and dashboards; Samba, SMART and Kodi examples; timers |
+| Distribution | `install.sh`, `scripts/make-release.sh`, `VERSION` | `install.sh` installs the latest GitHub release, verifies its checksum when one is published, and starts the wizard. `make-release.sh` builds but never publishes |
+| Docs | `docs/` | `PROJECT_CONTEXT.md` (the long why), `WIZARD_PLAN.md` (wizard design), `PLATFORM_PLAN.md` (settings design), `RUNBOOK.md` (rebuild/update/rollback), `HARDWARE_ACCELERATION.md`, `KODI_*.md`, `AI_PLATFORM.md` |
+| Tests | `tests/` | `tests/README.md` says what each file covers |
 
-## Things that are different on the user's machine (never assume)
+## Common tasks
 
-- **Disk name:** use the permanent name from `ls -l /dev/disk/by-id/` (never `sda`: the letters swap when a USB drive is attached). NVMe drives are `/dev/nvme0n1`, and `smartctl` then needs
-  `-d nvme` instead of `-d sat`. Check with `lsblk`.
-- **Disk size:** the Ubuntu installer's guided LVM layout leaves **about half the disk unallocated** (30.47 GB of 60.95 GB on two installs).
-  After the install run `sudo vgs`. If `VFree` is more than a few MB, run `sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv`
-  (tested: online, no downtime). Do it before pulling about 7 GB of images.
-  **This is a mandatory gate, not advice:** run `scripts/preflight.sh` (read-only) before any other step, and do not go on until it ends with
-  "Storage is fully available". It also catches an unpartitioned disk tail, a filesystem smaller than its volume, a read-only disk, a drive in
-  `/etc/fstab` that is not mounted and under 20 GB free; each failing line names the command that fixes it. `scripts/bootstrap.sh` runs it first and refuses to continue.
-  Never pass `--skip-storage-check` unless the user tells you to.
-- **GPU:** `bootstrap.sh` adds the Intel/AMD drop-in itself when `/dev/dri/renderD128` exists (the user also needs the `render` group, or Jellyfin falls back to the CPU); no tracked unit maps a GPU, and NVIDIA is never automatic. Detect first (`lspci -nn | grep -i -E 'vga|3d|display'`, `ls -l /dev/dri`, `vainfo`, `nvidia-smi`), then follow
-  `docs/HARDWARE_ACCELERATION.md`. Copy a GPU drop-in **only when the device exists** (`renderD128` for Intel and AMD, `nvidia-smi` for NVIDIA): a GPU file on a
-  machine without it stops Jellyfin from starting. If you cannot tell which GPU the person wants to use, or there is more than one, **ask them**. "The container started"
-  is not success: run the hardware-encode test in that document, and say plainly when you could only test the software path (a virtual machine has no GPU).
-- **Network:** the units use `10.89.0.0/24` and `10.89.1.0/24`. Change them if they clash with the
-  user's LAN. Jellyfin's public address lives in the `10-local.conf` drop-in, not in the unit.
-- **User and paths:** units use `%h` (the home directory), so they follow the user. Samba and the
-  runbook use `<user>` and `YOUR_USER` placeholders.
-- **RAM:** the reference machine has 8 GB. Immich's machine-learning container is the heaviest part.
+### Add a container service (a new module)
 
-## Building the server: phases and how to check each
+1. `modules/<name>/module.conf`: `KIND="container"`, `UNITS="<unit>"`, `REQUIRES=""`, `RAM_MB`,
+   `DISK_MB`, `DISK_NOTE`, `GPU`, `PORTS` (setting names, not numbers), `FOLDERS`, `SECRETS`,
+   `DATA_PATHS`, `CONFIG_PATHS`, `SHARED_WITH`.
+2. `quadlet/<unit>.container`, copied from an existing one. Keep: a pinned `Image=` tag (never `:latest`
+   for anything with a database), `ContainerName=`, the right `Network=`, bind mounts ending in `:Z`,
+   `EnvironmentFile=` for secrets, a `HealthCmd=` with interval/timeout/retries/start period, and
+   `Restart=always` with `RestartSec=` and a generous `TimeoutStartSec=`.
+3. `quadlet/<unit>.network` if it needs one; add the port/exposure settings to `config/network.example.conf`
+   and wire them in `lib/render.sh`.
+4. `env/<name>.env.example` if it has secrets, and a group in `scripts/setup-secrets.sh`.
+5. `modules/<name>/next-steps.txt` (TITLE, URL, WHY, STEP; `{ADDRESS}` and `{PORT_NAME}` are filled in).
+6. Tests: a manifest test, a lifecycle case if it differs, and `tests/README.md` row. A new hardware rule
+   needs a new fixture in `tests/fixtures/machines/`.
 
-Do these in order. Don't start a phase until the previous check passes.
-
-| Phase | Do | Check (expect) |
-| --- | --- | --- |
-| 1. Install Ubuntu Server | Human step: USB installer, OpenSSH enabled, root volume set to the maximum size | `lsb_release -d` shows an LTS; `ssh <user>@<ip>` works; **`sudo vgs` shows `VFree` near 0** (else `lvextend`, see below) |
-| 2. Base setup | `apt` update, packages from the README, `enable-linger`, Tailscale | **`scripts/preflight.sh` ends with "Storage is fully available"** (after the clone; mandatory before step 3); `loginctl show-user $USER \| grep Linger` is `yes`; if you installed Tailscale, `tailscale status` lists the machine (skip this check if the user declined it) |
-| 3. Set up and start | `scripts/bootstrap.sh` on the server: folders and owners, configs, dashboards, service files, the Jellyfin address and a GPU drop-in if a GPU exists, the passwords, then it pulls the images and starts the eight services. **Do not print the passwords**: if no person is at the terminal, run `scripts/setup-secrets.sh --generate` first (no `--print`) and tell them where to read them, or ask them to run it themselves so they can type their own (`! ssh -t <user>@<ip> 'cd ~/homeserver-config && scripts/bootstrap.sh'`). It never overwrites a password. `--no-start` stops before the downloads. Safe to run again | `scripts/check.sh` prints "All good": **13** containers (11 `(healthy)`, plus `loki` and `alloy`, which have no healthcheck by design), and Jellyfin, Immich, Nextcloud, Grafana and Prometheus answer 200. The first start downloads about 7 GB: 3 to 15 minutes |
-| 4. Hardware acceleration (optional; needs the containers running) | Detect the GPU, install its host driver, copy at most one GPU drop-in | `vainfo` (or `nvidia-smi`) lists the GPU; `podman exec jellyfin ls /dev/dri` shows the device; the hardware-encode test in `docs/HARDWARE_ACCELERATION.md` prints `frame=` lines. **No GPU or a VM: skip, and say so** |
-| 5. Samba | Copy `host/smb.conf.example`, `smbpasswd -a`, restart `smbd` | `smbclient -L //localhost -U <user>` lists the shares |
-| 6. Disk health | smartd and the exporter from `host/` | `sudo smartctl -H /dev/<disk>` says PASSED; the exporter answers on `127.0.0.1:9633` |
-| 7. Backups (**optional**: mention it once, recommend it, and carry on; never block or fail a setup because there is no backup, and never set it up unasked) | `scripts/setup-backup.sh`. **The person runs it, at the keyboard** (`! ssh -t <user>@<ip> 'cd ~/homeserver-config && scripts/setup-backup.sh'`): it asks for sudo, shows what is on the drive and erases it only after they type the confirmation. **Never pass `--erase` for a real device, never run it without them, never print the restic password** (it is shown once to them). It also installs a root-owned snapshot script and timer (`/usr/local/sbin/homeserver-host-snapshot`). After it, **supervise the first run** (it is the heaviest job this server has done: it froze the real server once): ask the person whether the room is cool, start it, and watch temperature and `journalctl --user -u homeserver-backup -f`; stop it (`systemctl --user stop homeserver-backup.service`) if the CPU stays above 88 °C. Start with `systemctl --user start --no-block homeserver-backup.service`, then watch `journalctl --user -u homeserver-backup -f` | Skipped if the person declines: `drift.sh` section 7 then prints SKIP and the run still passes. If they accept: section 7 is all green; `~/homelab/backup/verify.sh` prints `verify OK` (it restores real files and compares them) |
+**Before pinning an image or adding a health check:**
+- Registry order: `quay.io`, then the project's own `ghcr.io`, then `docker.io` only when nothing else
+  publishes it. Before switching registries confirm it is the same image (the `linux/amd64` digest matches).
+- Confirm the tag exists.
+- Test the health command in the running container first (`podman exec <name> <command>`). Not every
+  image has `curl` or `wget`.
 
 ### Validate Quadlet files before installing them (read-only)
 
@@ -106,31 +143,15 @@ QUADLET_UNIT_DIRS="$D" /usr/lib/systemd/system-generators/podman-system-generato
 rm -rf "$D"
 ```
 
-Use `grep -a`: the output contains bytes grep treats as binary. Limits: it reads only the top-level files, so it ignores `*.d` drop-ins, and it does not flag a bad key placed in `[Install]`. Nothing is installed or restarted.
-
-## Common tasks
-
-### Add a new service
-
-Copy an existing unit as the template and keep these properties: a pinned `Image=` tag (never
-`:latest` for anything with a database), a `ContainerName=`, the right `Network=`, bind mounts
-ending in `:Z` (SELinux-style relabel, harmless on Ubuntu and required elsewhere), an
-`EnvironmentFile=` for secrets, a `HealthCmd=` with `HealthInterval`, `HealthTimeout`,
-`HealthRetries` and `HealthStartPeriod`, and `Restart=always` with a generous `TimeoutStartSec=`.
-
-Before you pin or add a healthcheck:
-- **Pick the registry in this order: `quay.io`, then the project's own `ghcr.io`, and `docker.io` only when the project publishes nowhere else.** This project is community-run and open source only, so it does not depend on Docker Hub where it can avoid it. Before switching an image, confirm it is **the same image**: the `linux/amd64` manifest digest must match the one already in use (`podman manifest inspect <image>`), and keep an existing `@sha256:` pin only if it also resolves in the new registry. Still on `docker.io` because nothing else publishes them: Grafana, Loki, Alloy, Nextcloud and PostgreSQL (the CentOS variant on quay.io is not a drop-in).
-- **Confirm the tag exists.** Docker Hub: `curl -s -o /dev/null -w '%{http_code}' https://hub.docker.com/v2/repositories/<org>/<name>/tags/<tag>` (200 means it exists).
-- **Test the health command in the running container first:** `podman exec <name> <command>` and check the exit code is 0. Not every image has `curl` or `wget`.
+Use `grep -a`: the output contains bytes grep treats as binary. Limits: it reads only top-level files, so
+it ignores `*.d` drop-ins, and it does not flag a bad key in `[Install]`. Nothing is installed or restarted.
 
 ### Update an image
 
-1. Read the release notes (Immich and Nextcloud migrate their databases; Nextcloud must go one major
-   version at a time).
-2. Make sure there is a backup you can restore. If there isn't, say so and stop.
-3. Change the tag in `quadlet/`, validate (above), commit, deploy, and watch `podman ps` until healthy.
-4. Roll back by reverting the commit and redeploying. A database that already migrated can't go back:
-   restore the backup.
+1. Read the release notes (Immich and Nextcloud migrate their databases; Nextcloud goes one major version at a time).
+2. Make sure there is a backup you can restore. If not, say so and stop.
+3. Change the tag in `quadlet/`, validate (above), commit, deploy, watch `podman ps` until healthy.
+4. Roll back by reverting the commit and redeploying. A database that already migrated cannot go back: restore the backup.
 
 ### Diagnose an unhealthy or crashing container
 
@@ -142,67 +163,177 @@ podman logs --tail 100 <name>
 loginctl show-user $USER | grep Linger        # must be yes, or nothing starts after a reboot
 ```
 
-`podman inspect` shows `RestartPolicy: no` for Quadlet containers. That is expected: systemd does the restarting.
+`podman inspect` shows `RestartPolicy: no` for Quadlet containers. That is expected: systemd restarts them.
 
 ### Check for hand edits
 
-`export HOMESERVER=<user>@<ip>; scripts/drift.sh` exits 1 when the server no longer matches git. It is read-only and checks six things:
-container units, hand-copied files (configs, the GPU script and timers; a missing GPU file is fine on a machine without a GPU), running state (the image each
-unit pins, and "started before its unit changed" = a restart is pending), secret files (exist, mode 600, no `CHANGE_ME`; contents never read), the root-level
-SMART unit, and the Grafana dashboards and data sources. Differences in the units and in config files are printed as masked diffs.
-A pending restart after a deploy is real drift, not noise: restart that unit. A change to a Grafana dashboard means edit `monitoring/grafana/make_performance_dashboard.py`
-then run `scripts/install-grafana-provisioning.sh` (Grafana picks the files up within 30 s). Never fix it only in the browser: provisioned dashboards cannot be saved there.
+`export HOMESERVER=<user>@<ip>; scripts/drift.sh` exits 1 when the server no longer matches git. It is
+read-only and checks the units, hand-copied files, running images and pending restarts, secret files
+(existence, mode 600, no `CHANGE_ME`; contents never read), the root-level SMART unit, Grafana dashboards
+and data sources, and the backup. Diffs are masked. A pending restart after a deploy is real drift:
+restart that unit. For a Grafana dashboard, edit `monitoring/grafana/make_performance_dashboard.py` and run
+`scripts/install-grafana-provisioning.sh`; never fix it only in the browser (provisioned dashboards
+cannot be saved there).
+
+### Add or change a setting
+
+Put it in the right `config/*.example.conf` with its type comment, read it in the script (never
+`${SETTING:-default}` outside `lib/`), wire it into `lib/render.sh` if it must reach a unit, add it to
+`tests/config.test.sh`'s defaults table and update the settings count there, then `dominara apply`.
+`scripts/config.sh check` validates every file and names the file and line of a mistake.
+
+### Run the tests
+
+```bash
+tests/run.sh                 # everything (a few minutes)
+tests/run.sh wizard          # one area: tests/wizard.test.sh
+tests/run.sh -j 4            # four files at once
+tests/run.sh --coverage      # approximate line coverage
+```
+
+**Run them on a throwaway Linux VM, never on the person's Mac or server.** Plain Bash, no packages; on
+macOS most tests print `SKIP`. Each test gets its own sandbox HOME and stand-ins for `podman`, `sudo`,
+`systemctl`, `ssh`, `restic` and so on, so it never touches the real machine, network or `/etc`. Tests
+point `HS_INSTALLERS` and `HS_LC_SYSROOT` at harmless copies, so they never run a real installer or read
+the real `/etc`. After the suite passes, also run the change for real on the VM: every phase so far had a
+bug the pretend machine could not see. When a bug is found, add the test that would have caught it first.
+`bash -n` is safe anywhere.
+
+## AI
+
+Two opt-in modules, neither in the default service list:
+
+| Module | Unit | What it is |
+| --- | --- | --- |
+| `ai-server` | `ai-runtime` | Ollama, pinned by digest, serving the OpenAI-compatible API on **port 11434**. 32,768-token context, two parallel slots, `q8_0` KV cache with flash attention, and **no memory or CPU limit** on purpose. Its Podman network is `Internal=true` (no outbound access). |
+| `ai-client` | `ai-client` | Open WebUI (pinned by digest), the chat page on port 8080. It talks to `AI_SERVER_URL` (default `http://host.containers.internal:11434`), so the server may be on this machine or another. Its data and conversations are under `~/homeserver/appdata/ai-client`; it has its own login. |
+
+- The model API has **no login of its own**: anything that can reach 11434 can use or delete models. The
+  network boundary (home LAN, or Tailscale) is the trust boundary, the API is HTTP and unencrypted, and
+  the port must never be forwarded. `EXPOSE_AI_SERVER` and `EXPOSE_AI_CLIENT` decide who can reach them.
+- Models are downloaded on the host after a review (`dominara exec ai-server install qwen3-4b-q4km`), then
+  imported into the runtime; the runtime never downloads. `dominara exec ai-server list|check` and
+  `gpu enable|disable|status` are the rest. `dominara exec MODULE COMMAND` dispatches to
+  `scripts/MODULE.sh`; `dominara apply` is `bootstrap.sh`.
+- The GPU is opt-in and only after terminal confirmation: `scripts/ai-gpu.sh enable` writes an NVIDIA CDI
+  drop-in. Never attach a GPU device automatically.
+- Design, honest limits and hardware notes: [`docs/AI_PLATFORM.md`](docs/AI_PLATFORM.md).
+
+## Things that are different on the owner's machines (never assume)
+
+- **Disk name:** use the permanent name from `ls -l /dev/disk/by-id/`, never `sda` (letters swap when a USB
+  drive is attached). NVMe drives are `/dev/nvme0n1` and `smartctl` then needs `-d nvme`, not `-d sat`.
+  Check with `lsblk`.
+- **Disk size:** Ubuntu's guided LVM layout leaves **about half the disk unallocated**. Run `sudo vgs`; if
+  `VFree` is more than a few MB, `sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv` (online, no
+  downtime). This is a mandatory gate, not advice: `scripts/preflight.sh` before anything else, and
+  `bootstrap.sh` refuses to continue. Never pass `--skip-storage-check` unless the person says to.
+- **GPU:** detect before acting (`lspci -nn | grep -i -E 'vga|3d|display'`, `ls -l /dev/dri`, `vainfo`,
+  `nvidia-smi`). `bootstrap.sh` adds the Intel/AMD Jellyfin drop-in only when `/dev/dri/renderD128` exists;
+  NVIDIA is never automatic. A GPU file on a machine without the device stops Jellyfin from starting.
+  If it is unclear which GPU to use, ask.
+- **Network:** the units use `10.89.0.0/24` and `10.89.1.0/24`. Change them if they clash with the LAN.
+  Jellyfin's public address lives in the `10-local.conf` drop-in, not the unit.
+- **User and paths:** units use `%h`, so they follow the user. Samba and the runbook use `<user>` and
+  `YOUR_USER` placeholders.
+- **Two machines:** a used HP EliteDesk mini PC (i5-8500T, 8 GB RAM, Intel graphics) and the gaming rig
+  (Ryzen 7 5800X, 15 GB RAM, RTX 3060 Ti 8 GB VRAM). The AI hardware checks ran on the gaming rig; never
+  infer the mini PC's AI results from that machine.
+
+## Building or rebuilding the server
+
+Follow [`README.md`](README.md), and do not start a phase until its check passes:
+
+1. Ubuntu Server install: `lsb_release -d` shows an LTS, SSH works, `sudo vgs` shows almost no `VFree`.
+2. Base packages and `enable-linger`: `scripts/preflight.sh` ends with "Storage is fully available"
+   (mandatory before anything installs).
+3. `dominara` (or `scripts/bootstrap.sh`): ends with `scripts/check.sh` printing "All good" (at the
+   default settings 13 containers, 11 healthy; Loki and Alloy have no health check by design).
+4. Optional hardware and features (GPU acceleration, Samba, disk health, backups, AI): each has its own
+   check in the README or in the document named above.
 
 ## Mistakes already made (don't repeat them)
 
-These came from running this guide on a clean VM:
+**Podman and Quadlet**
 
-- **`podman exec` is not a test of a `HealthCmd`.** `exec` skips the shell step Quadlet adds, so a command with nested
-  quotes passes under `exec` and then fails as a real healthcheck (`Unterminated quoted string`). Deploy to a test
-  machine and check `podman inspect <name> --format '{{.State.Health.Status}}'`. Prefer commands with no quoting.
-- **A bind-mounted folder you create is owned by "container root".** Images that run as another user (Prometheus is 65534,
-  Grafana is 472) can't write to it. `podman unshare chown -R <uid>:<gid> <dir>` fixes it.
-- **Files the containers own are invisible to your user.** `du`, `ls` and plain `restic` get "permission denied", and `du`
-  reports **4 KB** for a folder it couldn't open. Measure and back up through `podman unshare`.
-- **A restic warning is not success.** `backup.sh` already treats it as a failed run (status 2); don't "fix" that. Never test a destructive script against a disk that holds the system, even with a guard in it: test with a loop device (`truncate -s 6G f; losetup -fP f`) on the VM.
-- **Optional services live in `optional/`, not `quadlet/`, and only deploy if their name is in the local file `optional/enabled`** (`deploy.sh` and `drift.sh` both read it; the file is not committed). There are none today (a browser desktop was tried and removed). Never enable one without being asked, and say what it exposes.
-- **Cockpit (the web console) lives on port 9091, not 9090** (Prometheus has 9090). Install `host/system/cockpit.socket.d/listen.conf` before the package, open the port only for the LAN and Tailscale in ufw, and never expose it to the internet: it is a root-capable console.
-- **A machine that stops with no log may have been cut off by heat.** The OS reads sensors every few seconds; hardware thermal protection acts in between, so a last reading of 80 °C does not clear the CPU. On a small PC the firmware may allow bursts far above what the case can cool (the i5-8500T mini: 35 W sustained, 92 W burst). Check the power limits (`/sys/class/powercap/intel-rapl:0/constraint_*_power_limit_uw`), and read the front-panel LED code before blaming software. `host/system/homeserver-cpu-cap.service` is the optional fix; **offer it once, and if the owner declines (as mine did: `~/.config/homeserver/declined-cpu-cap` exists), do not suggest it again or apply it.** Then the only protection is the cooling and keeping heavy jobs small: say so before starting one. **A hardware transcode heats the chip without showing in CPU%** (the iGPU shares the die), so judge heat by temperature, not load. On this CPU generation load Intel HuC (`options i915 enable_guc=2` in `/etc/modprobe.d/i915.conf`, then reboot) and turn on Jellyfin low-power H.264 encoding and "Throttle transcodes": the same stream went from 96-100 °C to about 86 °C. Never stop or restart a service the owner is using without asking, even when hot: report it and let them choose.
-- **Never name a disk by letter in configuration.** `sda` and `sdb` swap when a USB drive is attached or the boot order changes (it happened the first time the backup drive was plugged in: `smartd` failed and the exporter read the wrong disk). Use `/dev/disk/by-id/...`, `UUID=` or `LABEL=`; `drift.sh` flags letters.
-- **Rebuilding a server is `backup/restore-server.sh`.** Plan first (no `--apply`), say which mode (`disaster` = same machine, `clone` = an additional one with its own identity), and never run it over a server that has data. It needs the backup password from the person's password manager: never read or print it. A clone is a copy, not a cluster node: do not promise load balancing from it (see the README, "Scaling out").
-- **Restore through `restore.sh`, into a new folder.** `restore.sh get` refuses a non-empty folder and anything under `~/homeserver`; `db <name> --load` replaces a live database and needs the typed confirmation.
-- **`Network=host` needs a reason.** It shares the machine's whole network. Use it only when the container must see the host's own
-  interfaces (node-exporter) or reach a host-loopback service (Prometheus here), and write the reason in the unit. Otherwise publish ports.
-  A container on its own network reaches host services through `host.containers.internal`, but **not** ones bound to `127.0.0.1`.
-  Moving a container off the host network breaks any config that says `localhost` (Grafana's data source did).
-- **After moving a container off the host network, test `localhost` AND `127.0.0.1`.** With Podman 5.7's pasta the port is published on
-  IPv4 and IPv6 regardless of a `0.0.0.0:` prefix. If the app has IPv6 off, `localhost` (which tries `::1` first) gets a *reset*, and curl does
-  not fall back. I once claimed a fix for this without testing it, and it did nothing.
-- **A LAN broadcast reaches every machine that answers it.** Verify discovery by sending to the intended server's address, not the broadcast
-  address: my first check was answered by the test VM.
-- **Never print a diff of unit files without masking.** `drift.sh` once printed a password line. It now masks any name containing `PASSWORD`, `PASSWD`, `PASS`, `PW`, `SECRET`, `TOKEN`, `KEY` or `CREDENTIAL` (and `--password`-style flags). It was itself briefly wrong (it said "no drift" when there was drift) until tested against a planted difference.
-- **Changing a scrape target's address renames its `instance` label and splits every metric's history in two** (it happened when `prometheus.yml` was replaced on 3 December). For about 5 minutes after the restart both series answer, which broke a query with "many-to-one matching" and made stat panels show two numbers. The dashboards now drop `instance` in every query. **Test dashboard queries as range queries over the whole window, not only as instant queries**: an instant query can pass while the same query fails over 6 hours.
-- **Do not show the same measurement in two widgets.** A tile and a gauge read the data at slightly different moments, so they disagree under load and look like two metrics.
-- **Test the failure path of a checking tool.** Plant a difference and confirm it is reported and the exit code is non-zero.
-- **`Restart=always` needs `RestartSec=`.** Without it a crash loop trips systemd's start limit and the unit stays dead.
-- **Quadlet drop-ins add to list settings.** Repeating `GroupAdd=keep-groups` (or `AddDevice`, `Volume`) in a drop-in and in the
-  base unit makes Podman refuse to start the container. Keep machine-specific lines out of the tracked unit.
-- **`Requires=` propagates restarts.** Restarting a database restarts its app. Restart a group in one `systemctl` command.
-- **Don't trust a metric from a tool that returned no error.** A poller written in Python silently got `No route to host` in
-  one environment while `curl` worked, and every "outage" was bogus. Look at the raw samples before reading the summary.
-- **In zsh, never name a variable `path`.** It is tied to `PATH`, and `read n p path` wipes your command path.
-- **A script piped to `bash -s` shares stdin with its commands.** A `podman` call inside can swallow the rest of the script. Copy it to the machine and run `bash file </dev/null`.
+- **`podman exec` is not a test of a `HealthCmd`.** `exec` skips the shell step Quadlet adds, so nested
+  quoting can pass there and fail as a real health check. Deploy to a test machine and read
+  `podman inspect <name> --format '{{.State.Health.Status}}'`. Prefer commands with no quoting.
+- **A bind-mounted folder you create is owned by "container root".** An image running as another user
+  (Prometheus 65534, Grafana 472) cannot write to it: `podman unshare chown -R <uid>:<gid> <dir>`.
+- **Files the containers own are invisible to your user.** `du`, `ls` and plain `restic` get "permission
+  denied", and `du` reports **4 KB** for a folder it could not open. Measure and back up through `podman unshare`.
+- **Quadlet drop-ins add to list settings.** Repeating `GroupAdd=`, `AddDevice=` or `Volume=` in a drop-in
+  and the base unit makes Podman refuse to start. Keep machine-specific lines out of the tracked unit.
+- **`Requires=` propagates restarts.** Restarting a database restarts its app: restart a group in one
+  `systemctl` command.
+- **`Restart=always` needs `RestartSec=`**, or a crash loop trips systemd's start limit and the unit stays dead.
+- **`Network=host` needs a reason.** It shares the machine's whole network. Use it only to see the host's
+  interfaces (node-exporter) or reach a host-loopback service (Prometheus), and write the reason in the
+  unit. A container on its own network reaches host services via `host.containers.internal`, but **not**
+  ones bound to `127.0.0.1`. After moving a container off host networking, test `localhost` **and**
+  `127.0.0.1`: with Podman 5.7's pasta the port is on IPv4 and IPv6 regardless of a `0.0.0.0:` prefix, and
+  an IPv6-off app gets a reset on `::1` with no fallback.
 
-- **zsh doesn't split `$VAR` into words.** Putting `ssh -o A -o B host` in a variable and running
-  `$VAR` fails. Use a shell function, or run the script under `bash`.
-- **Run multi-line remote scripts as `ssh host 'bash -s' < script.sh`**, not as a long quoted string.
-- **Redacting output by pattern can hide a secret you then commit.** A password sat in plain text in
-  a unit file and was masked on screen but would have been committed. Search for known secret
-  values across the whole repo and history (`git log -p --all | grep`) before every push.
-- **Don't claim monitoring is missing without checking.** Look at running services, systemd units
-  (including root-level ones in `/etc/containers/systemd/`) and the Prometheus targets first.
+**Secrets and data**
+
+- **Never print an unmasked diff of unit files.** A password once appeared in a drift diff: mask any name
+  containing `PASSWORD`, `PASSWD`, `PASS`, `PW`, `SECRET`, `TOKEN`, `KEY` or `CREDENTIAL`.
+- **Cockpit lives on port 9091, not 9090** (Prometheus has 9090). Install
+  `host/system/cockpit.socket.d/listen.conf` before the package, open it only for the LAN and Tailscale,
+  and never expose it to the internet: it is a root-capable console.
+- **Redacting by pattern can hide a secret you then commit.** Before every push, search for known secret
+  values across the repo and history (`git log -p --all | grep`).
+- **Never name a disk by letter.** `sda`/`sdb` swap when a USB drive is attached or the boot order changes
+  (it broke `smartd` and the exporter once). Use `/dev/disk/by-id/...`, `UUID=` or `LABEL=`; `drift.sh` flags letters.
+- **Rebuild a server with `backup/restore-server.sh`.** Plan first; say which mode (`disaster` = same
+  machine, `clone` = an additional one with its own identity); never run it over a server with data. It
+  needs the backup password from the person's manager: never read or print it.
+- **Restore through `restore.sh`, into a new folder.** `get` refuses a non-empty folder or anything under
+  `~/homeserver`; `db <name> --load` replaces a live database and needs the typed confirmation.
+- **A restic warning is not success.** `backup.sh` treats it as a failed run (status 2); don't "fix" that.
+  Never test a destructive script against a disk that holds the system: use a loop device
+  (`truncate -s 6G f; losetup -fP f`) on the VM.
+
+**Testing and verification**
+
+- **Test the failure path of a checking tool.** Plant a difference and confirm it is reported with a
+  non-zero exit code. `drift.sh` once said "no drift" when there was drift.
+- **Don't trust a metric from a tool that returned no error.** A Python poller silently got "No route to
+  host" while `curl` worked, and every "outage" was bogus. Look at raw samples before the summary.
 - **A green `podman ps` is not a working feature.** Say "the service is up", not "photo backup works",
   unless you tested the feature.
+- **Don't claim monitoring is missing without checking.** Look at running services, systemd units
+  (including root-level ones in `/etc/containers/systemd/`) and Prometheus targets first.
+- **A LAN broadcast reaches every machine that answers it.** Verify discovery by sending to the intended
+  server's address; a test VM once answered instead.
+- **Changing a scrape target's address renames its `instance` label and splits every metric's history.**
+  The dashboards now drop `instance`; test dashboard queries as range queries over the whole window, not
+  only as instant queries.
+- **Do not show the same measurement in two widgets.** They read at slightly different moments and look
+  like two metrics.
+- **Never claim a fix works without testing it.** One untested claim cost two redeploys.
+
+**Heat**
+
+- **A machine that stops with no log may have been cut off by heat.** The OS reads sensors every few
+  seconds; hardware protection acts in between, so a last reading of 80 °C does not clear the CPU. On the
+  mini PC the firmware allows bursts far above what the case can cool. Check power limits and the
+  front-panel LED code before blaming software. `host/system/homeserver-cpu-cap.service` is the optional
+  fix: **offer it once**; if the owner declines (`~/.config/homeserver/declined-cpu-cap`), never suggest
+  it again. Load Intel HuC (`options i915 enable_guc=2`, then reboot) and turn on Jellyfin low-power
+  encoding and "Throttle transcodes": the same stream went from 96-100 °C to about 86 °C. A hardware
+  transcode heats the chip without showing in CPU%, so judge heat by temperature. Never stop a service
+  the owner is using without asking, even when hot: report it and let them choose.
+
+**Shell**
+
+- **In zsh, never name a variable `path`.** It is tied to `PATH`, and `read n p path` wipes your command path.
+- **zsh doesn't split `$VAR` into words.** Putting `ssh -o A -o B host` in a variable and running `$VAR`
+  fails: use a function, or run the script under `bash`.
+- **A script piped to `bash -s` shares stdin with its commands.** A `podman` call inside can swallow the
+  rest of the script. Copy it to the machine and run `bash file </dev/null`.
+- **Run multi-line remote scripts as `ssh host 'bash -s' < script.sh`**, not as a long quoted string.
 
 ## Prompts a human can paste
 
@@ -213,5 +344,5 @@ These came from running this guide on a clean VM:
 
 ## For agent tools
 
-Most current agent tools read `AGENTS.md` from the repo root. Claude Code reads `CLAUDE.md`, which
-here simply imports this file. If your tool does neither, tell it to read this file first.
+Most current agent tools read `AGENTS.md` from the repo root. Claude Code reads `CLAUDE.md`, which here
+simply imports this file. If your tool does neither, tell it to read this file first.

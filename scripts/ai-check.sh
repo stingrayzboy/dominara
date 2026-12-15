@@ -1,41 +1,34 @@
 #!/usr/bin/env bash
-# Verify the AI network is internal and a real request completes through the local gateway.
+# Verify the AI server's network is internal and a real completion works, without printing the prompt or the answer.
 set -euo pipefail
 [ "$(id -u)" != 0 ] || { echo "Run as your normal user, not root." >&2; exit 1; }
-cd "$(dirname "$0")/.."
+here="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$here"
+. lib/config.sh && hs_config_load services network || exit 1
+. lib/render.sh
+host="$(hs_bind_host EXPOSE_AI_SERVER)"
 network_internal=$(podman network inspect ai-runtime --format '{{.Internal}}' 2>/dev/null || true)
-[ "$network_internal" = true ] || { echo "AI network is not present and marked internal; install ai-gateway first." >&2; exit 1; }
-[ -s "$HOME/homeserver/appdata/ai-gateway/gateway.env" ] || { echo "AI gateway tokens are missing; run scripts/bootstrap.sh." >&2; exit 1; }
+[ "$network_internal" = true ] || { echo "The AI network is not present and marked internal; install ai-server first." >&2; exit 1; }
 
-python3 - "$HOME/homeserver/appdata/ai-gateway/gateway.env" <<'PY'
+python3 - "$host" <<'PY'
 import json
 import sys
 import time
 import urllib.error
 import urllib.request
 
-env_path = sys.argv[1]
-tokens = {}
-with open(env_path, encoding="utf-8") as env_file:
-    for line in env_file:
-        key, sep, value = line.rstrip("\n").partition("=")
-        if sep and key in {"AI_COPILOT_TOKEN", "AI_PERSONAL_TOKEN"}:
-            tokens[key] = value
-token = tokens.get("AI_COPILOT_TOKEN", "")
-if not token or not tokens.get("AI_PERSONAL_TOKEN"):
-    raise SystemExit("Both workspace tokens must be configured.")
-
+host = sys.argv[1]
 payload = json.dumps({
-    "model": "ignored-by-local-gateway",
+    "model": "qwen3-4b-q4km",
     "messages": [{"role": "user", "content": "Reply with exactly: offline inference OK"}],
     "max_tokens": 32,
     "temperature": 0,
     "reasoning_effort": "none",
 }).encode()
 request = urllib.request.Request(
-    "http://127.0.0.1:8188/v1/chat/completions",
+    f"http://{host}:11434/v1/chat/completions",
     data=payload,
-    headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+    headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
     method="POST",
 )
 start = time.monotonic()
@@ -43,17 +36,17 @@ try:
     with urllib.request.urlopen(request, timeout=600) as response:
         result = json.loads(response.read())
 except urllib.error.HTTPError as exc:
-    if exc.code == 503:
-        raise SystemExit("Local model is unavailable or busy; check scripts/ai-model.sh and retry.")
-    raise SystemExit(f"Gateway returned HTTP {exc.code}.")
+    if exc.code == 404:
+        raise SystemExit("No local model is installed; run scripts/ai-model.sh install qwen3-4b-q4km.")
+    raise SystemExit(f"The AI server returned HTTP {exc.code}.")
 except (urllib.error.URLError, TimeoutError) as exc:
-    raise SystemExit(f"Local gateway request failed: {exc.reason if hasattr(exc, 'reason') else 'timeout'}")
+    raise SystemExit(f"The AI server is not answering on {host}:11434 ({getattr(exc, 'reason', 'timeout')}); is ai-server installed and running?")
 
 try:
     text = result["choices"][0]["message"]["content"].strip()
 except (KeyError, IndexError, TypeError):
-    raise SystemExit("Gateway response did not contain a chat completion.")
+    raise SystemExit("The AI server's response did not contain a chat completion.")
 if not text:
     raise SystemExit("The model returned an empty chat completion.")
-print(f"Offline local inference succeeded in {time.monotonic() - start:.2f}s ({len(text)} response characters); prompt and token were not printed.")
+print(f"Local inference succeeded in {time.monotonic() - start:.2f}s ({len(text)} response characters); prompt and answer were not printed.")
 PY

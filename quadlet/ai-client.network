@@ -1,0 +1,3 @@
+[Network]
+# Not internal: the chat interface may reach an AI server on another machine. The runtime's network is the isolated one.
+NetworkName=ai-client

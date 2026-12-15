@@ -9,7 +9,7 @@ WIZ_STATE_DIR="${HS_WIZARD_STATE_DIR:-$HOME/.config/homeserver}"; WIZ_OFFERS="";
 WIZ_QDIR="$WIZ_HERE/quadlet"; WIZ_UDIR="${HS_LC_UNITDIR:-$HOME/.config/containers/systemd}"
 WIZ_QR=1; WIZ_DRY=0; WIZ_YES=0; WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""
 
-wiz_emoji() { case "$1" in media) printf '🎬' ;; photos) printf '📸' ;; files) printf '☁️' ;; monitoring) printf '📈' ;; settop) printf '📺' ;; nas) printf '📁' ;; console) printf '🖥️' ;; remote) printf '🌍' ;; backup) printf '🛟' ;; *) printf '•' ;; esac; }
+wiz_emoji() { case "$1" in media) printf '🎬' ;; photos) printf '📸' ;; files) printf '☁️' ;; monitoring) printf '📈' ;; settop) printf '📺' ;; nas) printf '📁' ;; console) printf '🖥️' ;; remote) printf '🌍' ;; backup) printf '🛟' ;; ai-server) printf '🧠' ;; ai-client) printf '💬' ;; *) printf '•' ;; esac; }
 # wiz_addr: this computer's address on the home network (not Podman's, Docker's or Tailscale's)
 wiz_addr() {
   local a

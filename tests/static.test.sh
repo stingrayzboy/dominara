@@ -96,7 +96,7 @@ test_bootstrap_starts_the_enabled_services_and_the_defaults_reach_every_unit() {
   grep -q 'systemctl --user start \$SERVICES_ENABLED' scripts/bootstrap.sh || _fail "bootstrap.sh does not start SERVICES_ENABLED"
   closure=" $(bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"' | tr '\n' ' ') "
   # every container is either enabled by default or pulled in (Requires=) by one that is: a unit that nothing reaches would never run
-  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-gateway) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
+  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-client) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
   assert_eq "" "$bad" "units the default settings would never start"
   for unit in $(sed -n 's/^SERVICES_ENABLED="\([^"]*\)".*/\1/p' config/services.example.conf); do [ -f "quadlet/$unit.container" ] || bad="$bad $unit(no unit)"; done
   assert_eq "" "$bad" "default enabled services without a unit file"
@@ -236,24 +236,25 @@ test_every_setting_in_the_example_files_is_read_by_some_script() {
 }
 test_every_container_has_a_memory_and_a_cpu_setting_and_nothing_else_has() {
   local u k bad="" want have
-  for u in $(default_units); do
+  for u in $(cd quadlet && ls *.container | sed 's/\.container$//'); do
     k="SVC_$(echo "$u" | tr 'a-z-' 'A-Z_')"; for t in MEMORY_MAX CPUS; do grep -q "^${k}_$t=" config/services.example.conf || bad="$bad ${k}_$t(missing)"; done
   done
-  want=$(default_units | wc -l | tr -d ' '); have=$(grep -c '^SVC_[A-Z_]*_MEMORY_MAX=' config/services.example.conf)
+  want=$(cd quadlet && ls *.container | wc -l | tr -d ' '); have=$(grep -c '^SVC_[A-Z_]*_MEMORY_MAX=' config/services.example.conf)
   assert_eq "$want" "$have" "memory settings versus container units"
   assert_eq "$want" "$(grep -c '^SVC_[A-Z_]*_CPUS=' config/services.example.conf)" "CPU settings versus container units"
   assert_eq "" "$bad" "container units without their limit settings"
-  for u in ai-runtime ai-gateway; do grep -q '^MemoryMax=' "quadlet/$u.container" || bad="$bad $u(no fixed memory limit)"; grep -q '^CPUQuota=' "quadlet/$u.container" || bad="$bad $u(no fixed CPU limit)"; done
+  # the AI server is meant to use the whole machine: no fixed limits there
+  assert_file_lacks quadlet/ai-runtime.container '^MemoryMax='
+  assert_file_lacks quadlet/ai-runtime.container '^CPUQuota='
   grep -q 'SVC_' lib/render.sh || _fail "lib/render.sh no longer reads the SVC_ settings"
   # the defaults must say what the tracked units already say, or the default settings would make drop-ins
   assert_eq "1g" "$(sed -n 's/^SVC_LOKI_MEMORY_MAX=\([^ ]*\).*/\1/p' config/services.example.conf)" "loki"; assert_eq "384m" "$(sed -n 's/^SVC_ALLOY_MEMORY_MAX=\([^ ]*\).*/\1/p' config/services.example.conf)" "alloy"
   assert_eq "" "$(grep -h '^PodmanArgs=' quadlet/*.container | sed -E 's/--memory=[^ ]+//g; s/--memory-swap=[^ ]+//g; s/--cpus=[^ ]+//g; s/[[:space:]]+//g' | sed '/^PodmanArgs=$/d')" "a tracked unit has PodmanArgs other than limits (the renderer would drop them)"
 }
-test_ai_gateway_uses_http_and_defaults_to_loopback_exposure() {
-  assert_file_has quadlet/ai-gateway.container 'PublishPort=127.0.0.1:8188:8188'
-  assert_file_lacks quadlet/ai-gateway.container '/tls/'
-  assert_file_lacks services/ai-gateway/gateway.py 'TLS certificate and key are required'
-  assert_file_has config/network.example.conf 'EXPOSE_AI_GATEWAY=localhost'
+test_the_ai_server_is_reachable_and_the_ai_client_is_pinned() {
+  assert_file_has quadlet/ai-runtime.container 'PublishPort=11434:11434'
+  assert_file_has quadlet/ai-client.container 'Image=ghcr.io/open-webui/open-webui:v0.14.0@sha256:'
+  assert_file_has quadlet/ai-client.container 'Volume=%h/homeserver/appdata/ai-client/data:/app/backend/data'
 }
 test_no_script_keeps_a_private_default_for_a_setting() {
   local k hits=""
@@ -298,7 +299,7 @@ test_every_setting_marker_in_a_tracked_file_names_a_real_setting() {
   [ "$(grep -c '# @' monitoring/prometheus.yml)" = 1 ] && [ "$(grep -c '# @' monitoring/loki-config.yml)" = 1 ] || _fail "expected exactly one marked line in each monitoring file"
 }
 test_every_exposure_setting_has_a_unit_that_publishes_a_port() {
-  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy EXPOSE_AI_GATEWAY:ai-gateway"
+  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy EXPOSE_AI_SERVER:ai-runtime EXPOSE_AI_CLIENT:ai-client"
   for k in $pairs; do u=${k#*:}; k=${k%%:*}; grep -q "^$k=" config/network.example.conf || bad="$bad $k"; grep -q '^PublishPort=' "quadlet/$u.container" || bad="$bad $u(publishes nothing)"; grep -q "$k" lib/render.sh || bad="$bad $k(render.sh)"; done
   assert_eq "" "$bad" "exposure settings that are not wired through"
   assert_eq "127.0.0.1" "$(sed -n 's/^PublishPort=\([0-9.]*\):3100:3100/\1/p' quadlet/loki.container)" "loki's own binding must match EXPOSE_LOKI's default (localhost)"

@@ -33,11 +33,10 @@ hs_units_in() { local f; for f in "$1"/*.container; do [ -f "$f" ] || continue; 
 
 # hs_render_dropin QDIR UNIT: print the drop-in this unit needs (nothing when the settings agree with the tracked unit); return 1 if it cannot be made
 hs_render_dropin() {
-  local qdir="$1" u="$2" f="$1/$2.container" args rest base_args want mem cpus body="" has_au wants_au pinfo evar
+  local qdir="$1" u="$2" f="$1/$2.container" args rest base_args want mem cpus body="" has_au wants_au
   [ -f "$f" ] || { echo "render: no unit $f" >&2; return 1; }
-  _hs_upkey "$u"; local kk="SVC_${REPLY}_MEMORY_MAX"; pinfo="$(_hs_port_for "$u")"; evar="$(_hs_expose_for "$u")"
-  # A unit without SVC_ settings keeps its limits, but an exposure setting may still manage its published address.
-  [ -n "${!kk+x}" ] || [ -n "$evar" ] || return 0
+  # a unit with no SVC_ settings (an optional one) is not ours to change: its own limits and ports stay as they are
+  local kk; _hs_upkey "$u"; kk="SVC_${REPLY}_MEMORY_MAX"; [ -n "${!kk+x}" ] || return 0
   # every PodmanArgs= line of the unit, joined by spaces; then each word: the memory and CPU flags are the renderer's own, anything else would be lost
   local pl w; args=""
   while IFS= read -r pl || [ -n "$pl" ]; do case "$pl" in PodmanArgs=*) args="$args${pl#PodmanArgs=} " ;; esac; done < "$f"
@@ -53,9 +52,10 @@ hs_render_dropin() {
   if [ "$want" != "$base_args" ]; then
     body="${body}PodmanArgs=${_HS_NL}"; [ -z "$want" ] || body="${body}PodmanArgs=$want${_HS_NL}"
   fi
-  # the published ports: the web port (a setting for four units) and who may reach them (EXPOSE_*). Every other published port of the
+  # the published ports: the web port (a setting for five units) and who may reach them (EXPOSE_*, for eight units). Every other published port of the
   # unit is kept as it is, and the whole PublishPort list is reset and set again, because a drop-in would only add to it.
-  local pvar="" cport="" want_p="" spec proto cont rest host ip line out="" pchanged=0 want_ip="" have_expose=0
+  local pinfo pvar="" cport="" evar want_p="" spec proto cont rest host ip line out="" pchanged=0 want_ip="" have_expose=0
+  pinfo="$(_hs_port_for "$u")"; evar="$(_hs_expose_for "$u")"
   if [ -n "$pinfo" ]; then set -- $pinfo; pvar="$1"; cport="$2"; want_p="${!pvar}"; fi
   if [ -n "$evar" ]; then want_ip="$(hs_bind_ip "$evar")" || return 1; have_expose=1; fi
   if [ -n "$pinfo" ] || [ "$have_expose" = 1 ]; then
@@ -83,6 +83,11 @@ hs_render_dropin() {
   wants_au=0; _hs_words_have "${UPDATE_UNITS:-}" "$u" && wants_au=1
   if [ "$wants_au" = 1 ] && [ "$has_au" = 0 ]; then body="${body}AutoUpdate=registry${_HS_NL}"
   elif [ "$wants_au" = 0 ] && [ "$has_au" = 1 ]; then body="${body}AutoUpdate=${_HS_NL}"; fi
+  # the chat interface's AI server address: a later Environment= line for the same name wins
+  if [ "$u" = ai-client ] && [ -n "${AI_SERVER_URL:-}" ]; then
+    local cur_url; cur_url="$(sed -n 's/^Environment=OLLAMA_BASE_URL=//p' "$f" | head -1)"
+    [ "$cur_url" = "$AI_SERVER_URL" ] || body="${body}Environment=OLLAMA_BASE_URL=$AI_SERVER_URL${_HS_NL}"
+  fi
   [ -n "$body" ] || return 0
   printf '%s\n[Container]\n%s' "$HS_RENDER_MARK" "$body"
 }
@@ -93,6 +98,7 @@ _HS_NL="
 _hs_port_for() {
   case "$1" in
     jellyfin) echo "PORT_JELLYFIN 8096" ;; immich-server) echo "PORT_IMMICH 2283" ;; nextcloud) echo "PORT_NEXTCLOUD 80" ;; grafana) echo "PORT_GRAFANA 3000" ;;
+    ai-client) echo "PORT_AI_CLIENT 8080" ;;
   esac
 }
 
@@ -100,7 +106,7 @@ _hs_port_for() {
 _hs_expose_for() {
   case "$1" in
     jellyfin) echo EXPOSE_JELLYFIN ;; immich-server) echo EXPOSE_IMMICH ;; nextcloud) echo EXPOSE_NEXTCLOUD ;; grafana) echo EXPOSE_GRAFANA ;;
-    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;; ai-gateway) echo EXPOSE_AI_GATEWAY ;;
+    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;; ai-runtime) echo EXPOSE_AI_SERVER ;; ai-client) echo EXPOSE_AI_CLIENT ;;
   esac
 }
 
@@ -109,17 +115,6 @@ hs_tailscale_ip() { command -v tailscale >/dev/null 2>&1 || return 1; tailscale 
 
 # hs_bind_ip SETTING: the address to publish on for lan (nothing), localhost (127.0.0.1) or tailscale (its address; an error if there is none)
 hs_bind_ip() {
-  if [ "$1" = EXPOSE_AI_GATEWAY ] && [ "${!1:-localhost}" = lan ]; then
-    local address="${AI_GATEWAY_LAN_IP:-}" found=0 candidate
-    case "$address" in
-      10.*|192.168.*|172.1[6-9].*|172.2?.*|172.3[01].*) ;;
-      *) echo "config: EXPOSE_AI_GATEWAY=lan requires AI_GATEWAY_LAN_IP to be a private IPv4 address configured on this host" >&2; return 1 ;;
-    esac
-    for candidate in $(hostname -I 2>/dev/null || true); do [ "$candidate" = "$address" ] && found=1; done
-    [ "$found" = 1 ] || { echo "config: AI_GATEWAY_LAN_IP=$address is not configured on this host" >&2; return 1; }
-    printf '%s' "$address"
-    return 0
-  fi
   case "${!1:-lan}" in
     lan) return 0 ;; localhost) printf '127.0.0.1' ;;
     tailscale) hs_tailscale_ip || { echo "config: $1=tailscale, but this machine has no Tailscale address (tailscale ip -4 printed none). Is Tailscale installed and up?" >&2; return 1; } ;;

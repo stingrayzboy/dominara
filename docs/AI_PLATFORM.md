@@ -1,13 +1,9 @@
 # Local AI platform: architecture decisions
 
-**Status: Phase 1 is merged; AI Server LAN/OpenCode work is underway.** The `ai-runtime` and `ai-gateway` modules provide pinned local inference and an opt-in reviewed model download. This branch adds private-address exposure settings, hashed per-client credentials, OpenAI-compatible streaming/tool-call forwarding, and a client-config download endpoint. Gateway HTTP is loopback-first and intended for trusted private networks; TLS is not required in this phase. Changes are not merged or hardware-validated yet. AI Client UI and high-level selectable `ai-server`/`ai-client` profiles remain future work. Hardware and runtime measurements remain experimental evidence, not broad product validation. If this file disagrees with the code, the code wins; fix this file.
+**Status: the `ai-server` and `ai-client` modules are in place on this branch; hardware validation is in progress.** `ai-server` runs the pinned local inference runtime (Ollama) with a 32,768-token context and two parallel slots, reachable on the private network (port 11434) with no login of its own. `ai-client` runs Open WebUI and is pointed at it. Neither is enabled by default. There is no API gateway: the network boundary (home LAN, or Tailscale for remote access) is the trust boundary, and the API is HTTP, not encrypted. Hardware and runtime measurements remain experimental evidence, not broad product validation. The architecture decisions below still describe future work where marked. If this file disagrees with the code, the code wins; fix this file.
 
-**The idea.** Dominara provides two high-level, independently selectable capabilities:
-
-- **AI Server** hosts a local model runtime (Ollama or llama.cpp) behind the Dominara AI Gateway. It may run on a capable Dominara-managed machine and serve authenticated clients on the same private network.
-- **AI Client** provides a local GPT-style web interface for conversations and session history. It runs on a Dominara-managed machine, binds to localhost by default, and can use an AI Server on the same machine or a selected server elsewhere on the LAN. A thin client can provide the UI while a more capable machine does inference.
-
-The existing `ai-runtime` and `ai-gateway` modules are the Phase 1 server foundation; the high-level `ai-server` and `ai-client` selections and client UI are not implemented yet. OpenCode remains a separate client application that can connect to an authenticated AI Server Gateway from another machine; Dominara does not deploy OpenCode or mount its repositories. Future Homelab Copilot capabilities remain separately permissioned and use the same server API without merging their tools or data with general conversations. **Inference stays on the selected model host; client conversations stay with the client unless a feature explicitly sends them to the selected server for inference.** Runtime/model downloads may use the internet only after the person reviews and approves the version, source, size and license. No cloud inference, telemetry, or silent fallback is in scope.
+**The idea.** Your server runs the AI. Your AI understands your server. You decide what your AI is allowed to do. Two separate applications share replaceable
+infrastructure: a **Homelab Copilot** (knows the server) and a **Personal AI** (a private general assistant). Both are optional, and the project is fully functional with no AI module installed. **Inference and AI data stay on the user's machine.** Runtime/model downloads may use the internet only after the person reviews and approves the version, source, size and license. No hosted inference, external AI API, telemetry, or cloud fallback is in scope.
 
 ## How claims are labelled
 
@@ -22,38 +18,32 @@ Right now: the hardware assessment (decision 8) and manifest fields (decision 9)
 
 ## Decisions
 
-### 1. High-level capabilities and deployment modules
-Every deployable part is an ordinary module (manifest, units, data paths, health, removal that keeps data). The intended high-level capabilities are:
+### 1. Modules, and what depends on what
+Every deployable part is an ordinary module (manifest, units, data paths, health, removal that keeps data). Today there are two:
 
 ```
-ai-server (high-level selection)
-  ├── ai-runtime (Ollama or llama.cpp)
-  └── ai-gateway (authenticated model API)
+ai-server   Ollama on port 11434 (models, internal network)
+ai-client   Open WebUI on port 8080 (chat page, conversation history)
 
-ai-client (local GPT-style web UI and conversation history)
-  └── configured AI Server endpoint (local or LAN)
-
-OpenCode on a user device ──authenticated API──> ai-server Gateway
+OpenCode / any OpenAI-compatible client ---> ai-server:11434/v1
+ai-client -------------------------------> AI_SERVER_URL (this machine or another)
 ```
 
-The current `ai-runtime` and `ai-gateway` modules implement the server's low-level services. The gateway work on this branch adds private-LAN exposure, hashed revocable client credentials, and streaming/tool-call forwarding. The user-facing `ai-server` selection and independent `ai-client` module are still required. A client can select a local server or configure an authenticated server endpoint on another Dominara machine. OpenCode is installed and managed by its user on a workstation, not by Dominara.
+`ai-client` does **not** require `ai-server`: it can be installed on a thin client and pointed at a server on another machine. A preset that ticks both is only a shortcut on the review screen; each module stays visible and editable. Not built until something needs it: `ai-knowledge` (documents and retrieval) and `ai-agent`. `ai-external-providers` is outside the current local-only scope and needs a new product decision before it is considered. Names are provisional until modules exist.
 
-
-### 2. Profiles are presets
-"AI Server", "AI Client" and "Full AI" are convenience selections, never hidden deployments. The person sees and can change every module selection before approval. A client can be configured for the local server or a selected LAN server. No hidden service, download, account, timer or open port.
+### 2. Modules are the selections
+"AI Server" and "AI Client" are the two modules, not hidden deployments. The person sees and can change every selection before approval. No hidden service, download, account, timer or open port.
 
 ### 3. Who owns the models
-Models live under `ai-runtime`'s data path, so removing an interface never removes a model, and removing the runtime keeps them unless the person deletes the data (same rule as every module).
+Models live under `ai-server`'s data path, so removing `ai-client` never removes a model, and removing `ai-server` keeps them unless the person deletes the data (same rule as every module).
 Downloads are shown first (source, version, license, size and estimated memory) and need a yes. Pin selected artifacts by digest where the source supports it. Downloading is a setup/update action, never an inference-time dependency.
 
-### 4. Server API, clients and workspace boundaries
-The AI Server exposes a provider-neutral, OpenAI-style API. Its Gateway is loopback-only by default; the owner may explicitly enable authenticated private-LAN access for client devices. Never expose it publicly or open router ports automatically. Client requests are authenticated with separate, revocable client/workspace credentials. Client UI sessions and conversation history remain on the AI Client; the server processes prompts to produce inference and does not become the session database. OpenCode can connect directly to the server API without running on the server.
+### 4. The AI server API and its clients
+One provider-neutral, OpenAI-style API: the runtime's own endpoint on port 11434. It has **no login of its own**, so every device that can reach the port can use the models (and delete them). The owner's network boundary - the home LAN, or Tailscale for a remote device - is therefore the trust boundary, and the API is plain HTTP. Never forward the port through a router. `ai-client` keeps conversations in its own data folder and reaches the server through `AI_SERVER_URL`; OpenCode and other clients run on their own devices and keep repositories there.
 
-For OpenCode, the AI Server provides an authenticated `GET /opencode.json` download. It generates a project-local config for the server URL, selected model, context/output limits and tool support. The JSON refers to a per-client token file under the consumer's home config directory; it never embeds the bearer token, so the downloaded project file is safe to commit. The consumer provisions the token once, downloads the config into each project directory, and starts OpenCode there. Config download requires an active credential of kind `opencode`; browser Basic authentication and API Bearer authentication are supported. HTTP is suitable for a trusted home LAN or a Tailscale connection; use a Tailscale address to keep traffic inside its encrypted tunnel. Do not forward the gateway port publicly. TLS can be added later if a deployment needs it.
+**The AI runtime has no outbound access**: it is on an `Internal=true` network, so inference, prompts and responses stay local. The chat interface is on an ordinary bridge network because it may need to reach a server on another machine; it needs no internet access, and its update check is off. Only the explicit reviewed model download uses the internet, from the host. If the model is missing or busy, the server returns a clear error; it never contacts a hosted service. Internet providers are out of scope for this phase.
 
-**AI services have no outbound access by default**: inference, prompts, responses and telemetry stay on the selected local network boundary. Runtime/model downloads happen only through the explicit reviewed setup/update action. If the local model is missing or busy, return a clear error; never contact a hosted service. Internet providers are out of scope for this phase.
-
-**Phase 1 status:** the Gateway has separate Copilot and Personal bearer tokens, one model and one global in-flight request limit. This branch adds the hashed client-token registry and streaming/tool-call forwarding needed by OpenCode. Its default published binding remains `127.0.0.1`; `EXPOSE_AI_GATEWAY=lan` or `tailscale` is an explicit opt-in. LAN exposure requires setting `AI_GATEWAY_LAN_IP` to a private IPv4 address configured on the host, so a multi-interface machine never guesses the trusted network. Per-client quotas, model policies and the AI Client UI/session store are not implemented.
+**Current status:** there is no gateway, no per-client credential registry and no workspace identity in the server API. The only AI secret is Open WebUI's session key. The two-workspace (Copilot/Personal) separation described in decisions 5 and 6 remains future work for the interface phases.
 
 ### 5. Security is code, not a prompt
 Permission stages: **OBSERVE** (read-only, allowlisted, redacted; the default), **PLAN** (a structured plan that changes nothing), **EXECUTE** (off by default; only after an approval bound to the exact operation,
@@ -65,7 +55,7 @@ Personal AI cannot reach the Copilot's tools or any server secret. The Copilot c
 is untrusted text: it can never grant a permission or override a policy.
 
 ### 7. Resource budget
-The AI must not starve the other services. Memory the computer keeps for itself and the other services before the AI gets any is a number the person can change (`HS_AI_RESERVE_MB`, default 6 GB). Concurrency and limits are explicit settings of the modules, with safe defaults. The spike below fit a 4B Q4 model on an 8 GiB NVIDIA card at one request and 2,048-token context; larger models and contexts remain untested.
+The AI server is meant to use the machine it is on: `ai-server` deliberately sets **no memory or CPU limit**, runs a 32,768-token context and two parallel slots (Open WebUI and OpenCode at once), and halves the KV cache with `OLLAMA_KV_CACHE_TYPE=q8_0`. That can use many GB; the owner can lower the context or parallelism in `quadlet/ai-runtime.container` if other services suffer. The hardware assessment still keeps a reserve when it *advises* (`HS_AI_RESERVE_MB`, default 6 GB), because that is what should be left for the system and other services while a model runs. The spike below fit a 4B Q4 model on an 8 GiB NVIDIA card at one request and 2,048-token context; 32k context with two slots has not been measured yet.
 
 ### 8. Is this computer a good place for AI? (advice, never a block)
 The existing hardware probe reads the machine; its optional `--ai` mode (`lib/ai.sh`) uses the same facts to say whether AI makes sense here, and **if it does not, why, and what to buy first**.
@@ -97,22 +87,37 @@ Both runtimes used the same Qwen3-4B Q4_K_M GGUF model (2.32 GiB, Apache-2.0, SH
 | Ollama 0.40.22 | `docker.io/ollama/ollama:latest`, digest `sha256:427a038b83452dcc780021326c41efad71d50a025602bb2afa61d7551948a3fd` | First request: 57.6 s (30.2 s load, 26.4 s first prompt evaluation) | 120.99 tokens/s, 1.08 s for 128 tokens | 100% GPU; reported 2.9 GiB model footprint. Must set `OLLAMA_NO_CLOUD=1`; without it the runtime attempted cloud metadata lookups even though the network was disconnected. |
 | llama.cpp server 1.1.1-dev (`0f8f3d7b9`) | `ghcr.io/ggml-org/llama.cpp:server-cuda`, digest `sha256:c08cc993e430f6da8ee37d1ecea616d1228ad2bcda4aea025cf723dbe1e88348` | Model ready in about 3.3 s | 120.8 and 121.6 tokens/s, 1.10 and 1.07 s for 128 tokens | Direct GGUF load; server exposes OpenAI-compatible routes. The tested tag was a development build, so production must use and pin a supported release. |
 
-**What this tells us:** generation speed was effectively tied on this card. The spike's llama.cpp image started faster and was smaller, but it was a development build. Phase 1 instead pins the tested Ollama artifact to version `0.40.22` by digest and imports the reviewed GGUF locally; the larger image and slower first request are accepted for a versioned runtime with a tested model-import path. `OLLAMA_NO_CLOUD=1` is set, and the runtime and gateway share an internal-only Podman network. This remains experimental, not a broad support commitment. Peak host memory availability fell to about 6.6 GiB during the Ollama run; the 6 GiB limit/reserve remains important. The artifacts and containers were removed afterward; disk returned to 51 GiB free and all pre-existing services remained healthy.
+**What this tells us:** generation speed was effectively tied on this card. The spike's llama.cpp image started faster and was smaller, but it was a development build. The project instead pins the tested Ollama artifact to version `0.40.22` by digest and imports the reviewed GGUF locally; the larger image and slower first request are accepted for a versioned runtime with a tested model-import path. `OLLAMA_NO_CLOUD=1` is set, and the runtime has an internal-only Podman network. This remains experimental, not a broad support commitment. Peak host memory availability fell to about 6.6 GiB during the Ollama run; the memory estimate remains important. The artifacts and containers were removed afterward; disk returned to 51 GiB free and all pre-existing services remained healthy.
 
-## Phase 1 use
+## Using the AI modules
 
-The AI modules are opt-in and are not part of the default service list. On a server with this version installed, add the gateway (which also selects its required runtime) with `scripts/module.sh install ai-gateway`. Bootstrap creates two private workspace bearer tokens and starts both containers. Run `scripts/ai-model.sh list` to see the local catalog and `scripts/ai-model.sh install qwen3-4b-q4km` to review, download and import the pinned model. The API is available at `http://127.0.0.1:8188/v1`. For an OpenCode device, create a credential on the server with `scripts/ai-client-token.py add workstation --kind opencode`; this creates a mode-600 export file and prints only its path. Transfer it securely to `~/.config/ai-server/workstation.token` on the client, then remove the server export with `scripts/ai-client-token.py forget-export workstation`. Visit `http://SERVER:8188/opencode.json` in a browser, authenticate with username `workstation` and the token, save the downloaded file as `opencode.json` in a project directory, and launch OpenCode there. The generated config points to the selected server/model and reads the token from the protected home-directory file. To enable private-LAN access, set `EXPOSE_AI_GATEWAY=lan` and `AI_GATEWAY_LAN_IP=192.168.1.27` in the network settings, replacing that example with the server's LAN address; then run bootstrap to apply it. The Gateway checks that the selected address belongs to the host. Never forward this port through a router. API traffic is unencrypted over ordinary LAN; treat the LAN as trusted or connect through Tailscale.
+The AI modules are opt-in and are not part of the default service list.
 
-OpenCode uses an OpenAI-compatible provider, streaming and tools. See [OpenCode custom providers](https://opencode.ai/docs/models/#compatible).
+```bash
+dominara add ai-server                   # Ollama + its internal network, API on port 11434
+dominara exec ai-server list             # the local catalog (nothing is contacted)
+dominara exec ai-server install qwen3-4b-q4km  # review, download, checksum-check and import
+dominara exec ai-server check            # one real completion, without printing the prompt
+
+dominara add ai-client                   # Open WebUI on port 8080, pointed at this machine's server
+```
+
+`dominara exec MODULE COMMAND` is the front end for a module's own scripts: `scripts/exec.sh` dispatches to `scripts/MODULE.sh` (today `ai-server.sh`, which runs `ai-model.sh`, `ai-check.sh` or `ai-gpu.sh`).
+
+- **From Open WebUI:** open `http://<server>:8080`, create the first account (it is the administrator) and pick `qwen3-4b-q4km`.
+- **From OpenCode on another device:** provider base URL `http://<server>:11434/v1`, any API key string, model `qwen3-4b-q4km`. The repository and tools stay on that device.
+- **A server on another machine:** set `AI_SERVER_URL=http://<server-address>:11434` in the settings, then run `dominara apply`. `EXPOSE_AI_SERVER=lan` (the default) is what makes it reachable.
+- **No authentication:** the API is open to anything that can reach port 11434. Keep it on the home LAN or Tailscale, never on the public internet. Open WebUI has its own login; the model API does not.
+- **Two sessions at once:** the runtime has two parallel slots. Open WebUI and OpenCode can each use one; a third request waits.
 
 ## Phase 1 hardware check
 
-Validated once on `gamingrig` (Ryzen 7 5800X, 15 GiB RAM, RTX 3060 Ti with 8 GiB VRAM) on 2026-12-14 using a separate `~/dominara-phase1` checkout. The pinned Qwen3-4B Q4_K_M download passed its SHA-256 check and imported successfully. After explicit NVIDIA CDI opt-in, Ollama reported the model at **100% GPU** with a 2.9 GiB model allocation and 2,048-token context. Both AI containers were healthy; Podman reported the AI network `Internal=true`; the existing containers remained running (10 reported healthy; two have no health check). A warm request through `scripts/ai-check.sh` returned a non-empty completion in **5.40 seconds**. About 11 GiB RAM remained available; GPU temperature was 54°C after the request. The smoke check asks Ollama for `reasoning_effort: none`; Qwen3 otherwise spent its small output budget on thinking and returned no visible answer. The host had internet access for the approved model download, so this validates network isolation of the AI containers and local inference, not a physically disconnected host. These are one-run observations, not performance guarantees.
+This is the record of the 2026-12-14 run, when a gateway was still part of the stack. Validated once on `gamingrig` (Ryzen 7 5800X, 15 GiB RAM, RTX 3060 Ti with 8 GiB VRAM) on 2026-12-14 using a separate `~/dominara-phase1` checkout. The pinned Qwen3-4B Q4_K_M download passed its SHA-256 check and imported successfully. After explicit NVIDIA CDI opt-in, Ollama reported the model at **100% GPU** with a 2.9 GiB model allocation and 2,048-token context. Both AI containers were healthy; Podman reported the AI network `Internal=true`; the existing containers remained running (10 reported healthy; two have no health check). A warm request through `scripts/ai-check.sh` returned a non-empty completion in **5.40 seconds**. About 11 GiB RAM remained available; GPU temperature was 54°C after the request. The smoke check asks Ollama for `reasoning_effort: none`; Qwen3 otherwise spent its small output budget on thinking and returned no visible answer. The host had internet access for the approved model download, so this validates network isolation of the AI containers and local inference, not a physically disconnected host. These are one-run observations, not performance guarantees.
 
 ## What is next
 
-1. Phase 1 closeout is merged. The current server foundation is the optional `ai-runtime` + `ai-gateway`; the only physical inference validation is one run on the Ryzen 7 5800X / RTX 3060 Ti machine.
-2. **AI Server:** finish and validate the authenticated private-network Gateway and revocable client credentials. Verify OpenCode streaming and tool-call round trips against the selected local runtime; do not deploy OpenCode on the server.
-3. **AI Client:** add the optional localhost-first GPT-style web UI, local conversation history, and a setup flow to select the local AI Server or configure an authenticated LAN server endpoint.
-4. Continue with structured diagnostics (#59) and bounded read-only MCP tools (#58) for a separately permissioned Homelab Copilot. MCP remains optional and must not add mutation or arbitrary shell access in its first milestone.
-5. NVIDIA CDI access was explicitly enabled and GPU inference verified on the gaming rig. The lower-powered mini-PC is a distinct machine; don't infer AI suitability from the gaming rig's results. CPU inference, longer contexts and concurrent requests remain unvalidated.
+1. Validate the new defaults (32k context, two parallel slots, no memory limit) on the real hardware: memory use, tokens/s, and whether the other services stay healthy under both sessions. Lower the context or parallelism in the unit if they do not.
+2. Run a real OpenCode session from another device against `ai-server:11434/v1` (streaming and a tool round trip) and a real Open WebUI conversation at the same time.
+3. Add the AI advice to the wizard (it exists as `scripts/probe.sh --ai` but no screen calls it yet), and compare a module's `RAM_MB`/`VRAM_MB`/`GPU` with the machine on the review screen.
+4. Structured diagnostics (#59) and bounded read-only MCP tools (#58) for a separately permissioned Homelab Copilot.
+5. NVIDIA CDI access was explicitly enabled and GPU inference verified on the gaming rig. No GPU is attached automatically on other machines. CPU inference, longer contexts and concurrent requests remain unvalidated.

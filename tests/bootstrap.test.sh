@@ -26,7 +26,7 @@ test_installs_every_unit_file() {
   local f; for f in $(default_units) $(cd "$REPO" && bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_unit_networks quadlet "$(hs_services_closure quadlet "$SERVICES_ENABLED")"'); do
     f="$REPO/quadlet/$f"; [ -f "$f" ] || f="$REPO/quadlet/$f.container"; assert_file "$(U)/$(basename "$f")"
   done
-  assert_no_file "$(U)/ai-gateway.container"; assert_no_file "$(U)/ai-runtime.container"
+  assert_no_file "$(U)/ai-client.container"; assert_no_file "$(U)/ai-runtime.container"
 }
 test_installs_monitoring_configs_and_dashboards() {
   require_linux || return 0; setup; boot; assert_rc 0
@@ -59,14 +59,6 @@ test_address_flag_overrides_the_guess() {
 test_no_private_address_falls_back_to_the_first_one_then_localhost() {
   require_linux || return 0; setup; stub hostname 'echo "100.1.2.3"'; boot; assert_rc 0; assert_out "Using 100.1.2.3 as"
   setup; stub hostname 'exit 1'; boot; assert_rc 0; assert_out "Using 127.0.0.1 as"
-}
-test_ai_gateway_bootstrap_refuses_symlinked_client_data_before_writing() {
-  require_linux || return 0; setup
-  usercfg services 'SERVICES_ENABLED="ai-gateway"'
-  mkdir -p "$HOME/homeserver/appdata/ai-gateway" "$SB/outside"
-  ln -s "$SB/outside" "$HOME/homeserver/appdata/ai-gateway/clients"
-  boot; assert_rc 1; assert_err "symbolic link in the AI Gateway data path"
-  assert_eq "" "$(ls -A "$SB/outside")" "bootstrap must not create or change files through the link"
 }
 test_creates_the_five_password_files_unless_told_not_to() {
   require_linux || return 0; setup; boot; assert_rc 0
