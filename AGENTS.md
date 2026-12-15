@@ -205,7 +205,7 @@ Two opt-in modules, neither in the default service list:
 
 | Module | Unit | What it is |
 | --- | --- | --- |
-| `ai-server` | `ai-runtime`, `ai-config` | Ollama, pinned by digest, serving the OpenAI-compatible API on **port 11434**. 32,768-token context, one request slot (two 32k slots spilled layers to CPU on an 8 GiB GPU; a second client waits), 30-minute keep-alive, `q8_0` KV cache with flash attention, and **no memory or CPU limit** on purpose. Its Podman network is `Internal=true` (no outbound access). `ai-config` serves the OpenCode config on port 11435 (no secret; it sets `reasoning_effort: none` so Qwen3 does not hide short replies in thinking). |
+| `ai-server` | `ai-runtime`, `ai-config` | Ollama, pinned by digest, serving the OpenAI-compatible API on **port 11434**. 32,768-token context, one request slot (two 32k slots spilled layers to CPU on an 8 GiB GPU; a second client waits), 30-minute keep-alive, `q8_0` KV cache with flash attention, and **no memory or CPU limit** on purpose. Its Podman network is `Internal=true` (no outbound access). `ai-config` serves the OpenCode config on port 11435 (no secret): the active model, named from `models.conf`, selected as the default, with `reasoning_effort: none` so Qwen3 does not hide short replies in thinking. |
 | `ai-client` | `ai-client` | Open WebUI (pinned by digest), the chat page on port 8080. It talks to `AI_SERVER_URL` (default `http://host.containers.internal:11434`), so the server may be on this machine or another. Its data and conversations are under `~/homeserver/appdata/ai-client`; it has its own login. |
 
 - The model API has **no login of its own**: anything that can reach 11434 can use or delete models. The

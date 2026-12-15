@@ -242,17 +242,18 @@ curl -fsSL http://<server-address>:11435/opencode.json -o opencode.json
 opencode
 ```
 
-`wget -qO opencode.json http://<server-address>:11435/opencode.json` works too. The file it returns sets the `ollama` provider to the address you asked, with `/v1`, declares the active model with its 32k context limit, and sends `reasoning_effort: none` so Qwen3 answers instead of thinking silently. It holds no secret (the model API has no key), so it is safe to keep with the project.
+`wget -qO opencode.json http://<server-address>:11435/opencode.json` works too. The file it returns sets the `ollama` provider to the address you asked, with `/v1`, declares the active model with its 32k context limit, selects that model as OpenCode's default so `opencode` opens ready to use, and sends `reasoning_effort: none` so Qwen3 answers instead of thinking silently. It holds no secret (the model API has no key), so it is safe to keep with the project.
 
 ### Settings you may change
 
 | Setting (in `config/*.example.conf`) | Default | What it does |
 | --- | --- | --- |
-| `EXPOSE_AI_SERVER` (`network`) | `lan` | Who can reach the model API: `lan`, `localhost` or `tailscale`. `localhost` is for host-side clients only; containerized Open WebUI needs `lan` or `tailscale` |
+| `EXPOSE_AI_SERVER` (`network`) | `lan` | Who can reach the model API and the OpenCode config endpoint, both on this setting: `lan`, `localhost` or `tailscale`. `localhost` is for host-side clients only; containerized Open WebUI needs `lan` or `tailscale` |
 | `EXPOSE_AI_CLIENT` (`network`) | `lan` | Who can reach the chat page |
 | `PORT_AI_CLIENT` (`network`) | `8080` | The chat page's port |
 | `AI_SERVER_URL` (`services`) | `http://host.containers.internal:11434` | Which AI server the chat page uses |
 | `SVC_AI_RUNTIME_MEMORY_MAX`, `SVC_AI_RUNTIME_CPUS` (`services`) | empty | An optional cap for the model server; empty means no limit |
+| `SVC_AI_CONFIG_MEMORY_MAX`, `SVC_AI_CONFIG_CPUS` (`services`) | empty | An optional cap for the config endpoint; empty means no limit |
 | `SVC_AI_CLIENT_MEMORY_MAX` (`services`) | `2g` | The chat page's memory limit |
 
 Put a changed value in `~/.config/homeserver/<file>.conf`, then run `dominara apply` and restart the service it names. If the AI server is on another machine, set `AI_SERVER_URL=http://<server-address>:11434` in `services.conf` (and keep `EXPOSE_AI_SERVER=lan` on that server). The model server's context and concurrency are in `quadlet/ai-runtime.container`: a 32,768-token context, one request at a time (Open WebUI and OpenCode share the slot and a second request waits), a 30-minute keep-alive, a quantized KV cache, and **no memory or CPU limit**. Two 32k slots overflowed an 8 GiB GPU and pushed 6 of 37 layers onto the CPU, so the default is one slot; raise `OLLAMA_NUM_PARALLEL` only on a card with enough memory for another KV cache. Lower `OLLAMA_CONTEXT_LENGTH` there if the machine starts swapping, then run `dominara apply`.
