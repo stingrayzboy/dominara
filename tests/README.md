@@ -1,6 +1,7 @@
 # Tests
 
-Plain Bash. Nothing to install: `tests/run.sh` is all it takes.
+Use a throwaway Linux VM for the commands below. When one isn't available,
+use [local Podman CI](#local-ci-on-macos-podman) for all unit tests.
 
 ```bash
 tests/run.sh                  # everything
@@ -10,6 +11,28 @@ tests/run.sh -v               # also show each test's output (default: only fail
 
 Most tests need **Linux** (the scripts use GNU tools, `systemd` and `/sys`). On another system those tests print `SKIP`; the checks that
 read the repository itself still run. GitHub Actions runs the full suite on every pull request (`.github/workflows/tests.yml`).
+
+## Local CI on macOS (Podman)
+
+Use a dedicated disposable Linux machine. With Podman installed, from the repository root:
+
+```bash
+podman machine init --cpus 4 --memory 4096 --disk-size 20 --volume '' --now local-ci
+bash tests/local-ci.sh                 # full suite, four workers
+bash tests/local-ci.sh -v secrets      # any tests/run.sh arguments
+podman machine stop local-ci           # when finished
+podman machine start local-ci          # next session
+```
+
+The build downloads Ubuntu 26.04 and test tools, then reuses cached layers.
+Each run sends the current commit's history and tracked working-tree changes
+to a new offline, non-root container. Stage new files to include them. The
+checkout is private to the container and disappears on exit. The runner
+returns the test command's exit status.
+
+This uses Ubuntu 26.04 userspace on the Podman machine's kernel. GitHub Actions
+uses Ubuntu 24.04. Use a booted Ubuntu Server VM for real installer, reboot,
+systemd and service integration checks.
 
 ## How a test works
 
