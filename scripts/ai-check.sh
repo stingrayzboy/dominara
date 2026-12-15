@@ -6,19 +6,14 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$here"
 . lib/config.sh && hs_config_load services network || exit 1
 . lib/render.sh
+. lib/aimodel.sh
 host="$(hs_bind_host EXPOSE_AI_SERVER)"
 network_internal=$(podman network inspect ai-runtime --format '{{.Internal}}' 2>/dev/null || true)
 [ "$network_internal" = true ] || { echo "The AI network is not present and marked internal; install ai-server first." >&2; exit 1; }
 
 model="${1:-}"
 if [ -z "$model" ]; then
-  active_file="$HOME/homeserver/appdata/ai-config/code/active-model"
-  if [ -f "$active_file" ] && [ ! -L "$active_file" ]; then
-    model="$(cat "$active_file" 2>/dev/null || true)"
-  fi
-  case "$model" in
-    ''|*[!A-Za-z0-9._:-]*) model="qwen3-4b-q4km" ;;
-  esac
+  model="$(hs_ai_active_model_id)"
 fi
 case "$model" in
   *[!A-Za-z0-9._:-]*) echo "That is not a model ID: $model" >&2; exit 2 ;;

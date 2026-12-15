@@ -2,13 +2,14 @@
 # "Your turn": what only a person can do in a browser or on a phone, per installed module, with a live check where the server can tell whether it was done.
 # Design: docs/WIZARD_PLAN.md section 7. The steps are in modules/<id>/next-steps.txt (TITLE, URL, WHY and STEP lines; {ADDRESS} and {PORT_NAME} are filled in).
 # Source after lib/modules.sh and lib/tui.sh with the settings loaded (the ports). Nothing here changes the machine.
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/aimodel.sh"
 
 # ns_http URL: the body of a page, quietly, or nothing (certificates are not checked: it only asks this computer about itself)
 ns_http() { curl -s -k -m 4 "$1" 2>/dev/null; }
 
 # ns_check ID: done | todo | unknown
 ns_check() {
-  local body code host
+  local body code host want
   case "$1" in
     media)      body="$(ns_http "http://127.0.0.1:$PORT_JELLYFIN/System/Info/Public")"; [ -n "$body" ] || { echo unknown; return 0; }
                 case "$body" in *'"StartupWizardCompleted":true'*) echo done ;; *) echo todo ;; esac ;;
@@ -26,7 +27,8 @@ ns_check() {
                 [ "${EXPOSE_AI_SERVER:-lan}" != tailscale ] || host="$(tailscale ip -4 2>/dev/null | head -1)"
                 [ -n "$host" ] || host=127.0.0.1
                 body="$(ns_http "http://$host:11434/api/tags")"; [ -n "$body" ] || { echo unknown; return 0; }
-                case "$body" in *'"name":"'*|*'"name": "'*) echo done ;; *) echo todo ;; esac ;;
+                want="$(hs_ai_active_model_id)"
+                case "$body" in *"\"name\":\"$want\""*|*"\"name\":\"$want:"*) echo done ;; *) echo todo ;; esac ;;
     *)          echo unknown ;;
   esac
 }

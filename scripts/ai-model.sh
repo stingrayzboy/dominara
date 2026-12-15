@@ -6,7 +6,8 @@ repo_root="$(cd "$here/.." && pwd)"
 catalog="$repo_root/modules/ai-server/models.conf"
 live_helper="$here/ai-live.py"
 models_dir="$HOME/homeserver/appdata/ai/models"
-active_file="$HOME/homeserver/appdata/ai-config/code/active-model"
+. "$repo_root/lib/aimodel.sh"
+active_file="$HS_AI_ACTIVE_MODEL_FILE"
 tmpdir=""
 part_file=""
 cleanup_paths() {
@@ -14,7 +15,7 @@ cleanup_paths() {
   if [ -n "${part_file:-}" ]; then rm -f "$part_file"; fi
 }
 trap cleanup_paths EXIT HUP INT TERM
-default_model_id="qwen3-4b-q4km"
+default_model_id="$HS_AI_DEFAULT_MODEL_ID"
 LIST_OFFLINE=0
 LIST_QUERY=""
 if [ -r "$repo_root/lib/brand.sh" ]; then . "$repo_root/lib/brand.sh"; hs_brand_load || true; fi
@@ -55,14 +56,7 @@ runtime_list_has() {
 }
 
 active_model_id() {
-  local m=""
-  if [ -f "$active_file" ] && [ ! -L "$active_file" ]; then
-    m="$(cat "$active_file" 2>/dev/null || true)"
-  fi
-  case "$m" in
-    ''|*[!A-Za-z0-9._:-]*) printf '%s' "$default_model_id" ;;
-    *) printf '%s' "$m" ;;
-  esac
+  hs_ai_active_model_id "$active_file" "$default_model_id"
 }
 
 write_active_model() {
