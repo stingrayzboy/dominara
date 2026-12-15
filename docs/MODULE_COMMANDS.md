@@ -38,3 +38,17 @@ Ollama endpoint from inside the container. `backend` shows its environment
 setting, `models` lists that backend's models and `storage` measures chat
 data. These probe the configured server, not per-user permissions or any
 extra connections added in the web UI.
+
+## Media
+
+Use `exec media check` for the public health endpoint. For authenticated
+operations create a Jellyfin API key in the administration dashboard and
+save it with a private editor in `~/.config/homeserver/media.key` (one
+line, owned by your account, permissions 600). Revoke it in Jellyfin when
+no longer needed. Queries use the configured local address and port.
+
+`libraries`, `sessions`, `activity` and `transcodes` help explain a missing
+film or high CPU use. `scan` requests a library refresh. `storage` includes
+shared media. `hwaccel status` and `hwaccel check` preview the hardware
+helper's decision; `hwaccel enable` can restart playback services. Check a
+real stream with `transcodes` after changing acceleration.
