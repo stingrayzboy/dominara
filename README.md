@@ -46,6 +46,8 @@ Pick any combination. Each is a module you can add or remove on its own:
 | A web page to manage it | `console` | Cockpit | Updates, disks and a terminal, in your browser |
 | To reach it away from home | `remote` | Tailscale | A private link to your own devices, with nothing opened on your router |
 | Safety copies | `backup` | restic | Nightly, encrypted, restore-tested backups to a USB drive |
+| Your own private AI | `ai-server` | Ollama | Runs local AI models on your server; your other devices use them over your network |
+| A chat page for it | `ai-client` | Open WebUI | A ChatGPT-style page in your browser, pointed at your AI server |
 
 ### The promises
 
@@ -107,7 +109,7 @@ After the first run the command is on your PATH. **Everything you do later is on
 | `dominara module ...` | the engine underneath, with every option (`--dry-run`, `--yes`, `--all` ...) |
 | `dominara help` | the same list, on the server |
 
-Every screen takes `--plain` (no colour or boxes: for screen readers and slow connections), `--dry-run` (show the plan and change nothing) and `--yes` (do not ask to confirm). The modules are `media` (Jellyfin), `photos` (Immich), `files` (Nextcloud), `monitoring`, `settop` (the Kodi TV box), `nas` (shared folders), `console` (Cockpit), `remote` (Tailscale) and `backup`.
+Every screen takes `--plain` (no colour or boxes: for screen readers and slow connections), `--dry-run` (show the plan and change nothing) and `--yes` (do not ask to confirm). The modules are `media` (Jellyfin), `photos` (Immich), `files` (Nextcloud), `monitoring`, `settop` (the Kodi TV box), `nas` (shared folders), `console` (Cockpit), `remote` (Tailscale), `backup`, `ai-server` (local AI models) and `ai-client` (Open WebUI).
 
 **What removal promises:** it shows every step first (`--dry-run` stops there); stops and removes the containers, their unit files, images and old image layers (an image another module uses is kept) and networks; **keeps your data unless you ask for it to go**; **never follows a link or crosses a mounted drive**; refuses to remove something another installed module needs; removes **only packages this project installed** (a server built before receipts asks for `--remove-packages`); and **never touches the backup drive, its repository or the encryption password file**. If it is interrupted, run it again and it finishes.
 
@@ -196,6 +198,63 @@ To change one, put a line in `~/.config/homeserver/<file>.conf` (this machine) o
 
 On the wiki's **[Extras page](https://github.com/stingrayzboy/dominara/wiki/Extras)**: hardware transcoding, **disk health (SMART)**, **GPU and heat graphs**. **Backups** have their own [page](https://github.com/stingrayzboy/dominara/wiki/Backups): `dominara add backup` (or `scripts/setup-backup.sh`) makes a nightly, encrypted, restore-tested backup to a USB drive. It stopped my own small server twice from heat, so do the first run in a cool room.
 
+## 🧠 Use it for AI (AI Server and AI Client)
+
+Two modules make the server a private AI machine, and neither runs unless you choose it:
+
+- **`ai-server`** runs the models (Ollama) on this server. This is the module that wants memory, and optionally an NVIDIA card.
+- **`ai-client`** runs [Open WebUI](https://openwebui.com), the chat page you open in a browser. It can use the AI server on this machine or one on another machine.
+
+### Set it up
+
+```bash
+dominara add ai-server                  # or: scripts/module.sh install ai-server
+scripts/ai-model.sh list                # what the local catalog offers (nothing is contacted)
+scripts/ai-model.sh install qwen3-4b-q4km  # shows source, licence, size and checksum; then downloads and imports
+scripts/ai-check.sh                     # one real completion: proves it works without printing the prompt
+
+dominara add ai-client                  # Open WebUI, on port 8080
+```
+
+Then open `http://<server-address>:8080`: the first account you create is the administrator, and the chat page is already pointed at this machine's AI server. If you have an NVIDIA card, `scripts/ai-gpu.sh enable` gives the runtime access to it (it explains and asks first); run `scripts/ai-check.sh` afterwards.
+
+Nothing else is required. Both modules are opt-in; the AI runtime is not part of the default service list.
+
+### Use it from OpenCode on another device
+
+OpenCode stays on your workstation and keeps your repository there; only the prompts go to the server. Configure an OpenAI-compatible provider with:
+
+- **Base URL:** `http://<server-address>:11434/v1`
+- **API key:** any non-empty string (the server does not check one)
+- **Model:** `qwen3-4b-q4km`
+
+`EXPOSE_AI_SERVER=lan` (the default) is what lets another device connect. For access away from home, set it to `tailscale` instead and use the server's Tailscale address - never forward the port on your router.
+
+### Settings you may change
+
+| Setting (in `config/*.example.conf`) | Default | What it does |
+| --- | --- | --- |
+| `EXPOSE_AI_SERVER` (`network`) | `lan` | Who can reach the model API: `lan`, `localhost` or `tailscale` |
+| `EXPOSE_AI_CLIENT` (`network`) | `lan` | Who can reach the chat page |
+| `PORT_AI_CLIENT` (`network`) | `8080` | The chat page's port |
+| `AI_SERVER_URL` (`services`) | `http://host.containers.internal:11434` | Which AI server the chat page uses |
+| `SVC_AI_RUNTIME_MEMORY_MAX`, `SVC_AI_RUNTIME_CPUS` (`services`) | empty | An optional cap for the model server; empty means no limit |
+| `SVC_AI_CLIENT_MEMORY_MAX` (`services`) | `2g` | The chat page's memory limit |
+
+Put a changed value in `~/.config/homeserver/<file>.conf`, then run `scripts/bootstrap.sh` and restart the service it names. If the AI server is on another machine, set `AI_SERVER_URL=http://<server-address>:11434` in `services.conf` (and keep `EXPOSE_AI_SERVER=lan` on that server). The model server's context and concurrency are in `quadlet/ai-runtime.container`: a 32,768-token context, two parallel requests (enough for Open WebUI and OpenCode at once), a quantized KV cache, and **no memory or CPU limit**. Lower `OLLAMA_CONTEXT_LENGTH` or `OLLAMA_NUM_PARALLEL` there if the machine starts swapping, then run `scripts/bootstrap.sh`.
+
+### Change the model
+
+- **In the chat page (`ai-client`):** the model selector in the top bar lists what the AI server has. Its admin settings can also add another Ollama or OpenAI-compatible server. It cannot download a new model for you while the runtime has no internet access.
+- **On the server (`ai-server`):** `scripts/ai-model.sh list` shows the reviewed catalog, and `scripts/ai-model.sh install <id>` downloads, checksum-checks and imports one.
+- **What is installed:** `podman exec ai-runtime ollama list`. Remove one with `podman exec ai-runtime ollama rm <model>` (the downloaded file in `~/homeserver/appdata/ai/models` stays until you delete it).
+- **A model outside the catalog (manual):** download its `.gguf` into `~/homeserver/appdata/ai/models/`, write a `Modelfile` there whose only line is `FROM /root/.ollama/<file>.gguf`, then run `podman exec ai-runtime ollama create <name> -f /root/.ollama/Modelfile`. The catalog is the reviewed path; this one asks you to judge the file yourself.
+- A bigger model or longer context needs more memory. If it does not fit, lower the context or parallel slots in `quadlet/ai-runtime.container`, or use a smaller model.
+
+### Keep it safe
+
+The model API on port 11434 has **no password**: any device that can reach it can use the models or delete them. Leave it on your home LAN or Tailscale, and never forward the port through your router. The connection is plain HTTP, so a device on the same network could read prompts in transit; the chat page has its own login, the model API does not. Open WebUI's conversations stay in `~/homeserver/appdata/ai-client` and are kept when you remove the module unless you delete the data.
+
 ## 🔄 Keeping it running
 
 - **Health:** `scripts/check.sh`. Security updates install themselves. Image versions are **pinned on purpose**: Immich and Nextcloud change their databases when they upgrade, so read the release notes first, then change the tag in `quadlet/`.
@@ -267,6 +326,7 @@ Got something not in this table? Run `dominara probe`, and [tell us what happene
 - **Hardware:** verified on an Intel mini PC, a VM, and an AMD Ryzen + NVIDIA RTX PC; AMD graphics, Intel Arc and ARM are untested. The table is in [Does it work on my hardware?](#-does-it-work-on-my-hardware).
 - **Remote access:** the install, including the sign-in with a real phone and account, has been run end to end on a real (virtual) machine. **Signing out again** (`dominara remove remote`) against a real account, and deleting the machine from the admin page, has not yet been verified: treat sign-out as unproven until someone has done it.
 - The Kodi TV box is verified at 1080p H.264; 4K, HEVC, HDR, a real USB remote and HDMI-CEC are not.
+- **AI:** local inference was verified once on the gaming rig, but a full Open WebUI conversation and an OpenCode session have not been validated on this release, and the model API has no password (see [Use it for AI](#-use-it-for-ai-ai-server-and-ai-client)).
 - It is a hobby project written down as I learned it, **with no warranty.** Back up before you trust it with anything you care about.
 
 ## 📄 Licence
