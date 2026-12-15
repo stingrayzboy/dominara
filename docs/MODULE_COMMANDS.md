@@ -83,3 +83,13 @@ Service changes affect `smbd` only and can interrupt transfers.
 `scan USER` indexes one account; `scan` indexes all accounts. `maintenance
 enable` prevents normal access until `maintenance disable`. `repair` runs
 Nextcloud's application repair rather than reinstalling a module.
+
+## Monitoring
+
+`exec monitoring check` checks Prometheus, Loki and Alloy readiness, Grafana
+database health and required scrape jobs. `targets` reports missing jobs and
+distinguishes the optional SMART exporter. `alerts`, `gpu` and `temperature`
+query Prometheus. GPU readings require a healthy node exporter and a collector
+file no more than a minute old (four 15-second collection cycles).
+`retention` displays configured durations; `dashboards` reads installed
+provisioning files rather than browser edits. `storage` measures local data.

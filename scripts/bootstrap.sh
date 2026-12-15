@@ -31,7 +31,8 @@ opt_units=$(hs_optional_units . | tr '\n' ' ')   # SERVICES_OPTIONAL and the old
 # only that. With the default settings that is every module, which is exactly what this script always did.
 want_units=$(hs_services_closure quadlet "$SERVICES_ENABLED")
 active_mods=$(hs_mod_active quadlet "$SERVICES_ENABLED" | tr '\n' ' ')
-has() { printf '%s\n' "$want_units" | grep -qx "$1"; }                       # is this tracked unit wanted?
+# Match complete unit names without an early-closing grep under pipefail.
+has() { [[ $'\n'$want_units$'\n' == *$'\n'"$1"$'\n'* ]]; }
 hasmod() { case " $active_mods " in *" $1 "*) return 0 ;; esac; return 1; }  # is this module wanted?
 unit_file() { if [ -f "quadlet/$1.container" ]; then echo "quadlet/$1.container"; else echo "optional/$1.container"; fi; }
 say() { printf '\n== %s\n' "$*"; }

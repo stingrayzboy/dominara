@@ -37,7 +37,11 @@ if [ "$cmd" = print ]; then hs_render_dropin "$units_dir" "$unit"; exit $?; fi
 if [ "$cmd" = install ]; then
   want="$(hs_render_file "$src_file")" || exit 1
   if [ -f "$dest_file" ] && [ "$want" = "$(cat "$dest_file")" ]; then exit 0; fi
-  mkdir -p "$(dirname "$dest_file")"; printf '%s\n' "$want" > "$dest_file.new" && chmod 644 "$dest_file.new" && mv "$dest_file.new" "$dest_file"; exit 0
+  mkdir -p "$(dirname "$dest_file")" &&
+    printf '%s\n' "$want" > "$dest_file.new" &&
+    chmod 644 "$dest_file.new" &&
+    mv "$dest_file.new" "$dest_file"
+  exit $?
 fi
 
 # Everything is worked out first, so a setting that cannot be met (EXPOSE_X=tailscale with no Tailscale address) stops the run before a single file is written.
