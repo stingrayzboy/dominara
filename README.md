@@ -228,6 +228,17 @@ OpenCode stays on your workstation and keeps your repository there; only the pro
 
 `EXPOSE_AI_SERVER=lan` (the default) is what lets another device connect. For access away from home, set it to `tailscale` instead and use the server's Tailscale address - never forward the port on your router.
 
+### Get this config from the server
+
+You do not have to write the OpenCode config by hand. The AI server answers a small config endpoint, so from the project directory on the machine where you run OpenCode:
+
+```bash
+curl -fsSL http://<server-address>:11435/opencode.json -o opencode.json
+opencode
+```
+
+`wget -qO opencode.json http://<server-address>:11435/opencode.json` works too. The file it returns sets the `ollama` provider to the address you asked, with `/v1`; OpenCode discovers the model list from the server. It holds no secret (the model API has no key), so it is safe to keep with the project.
+
 ### Settings you may change
 
 | Setting (in `config/*.example.conf`) | Default | What it does |

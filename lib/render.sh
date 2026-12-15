@@ -106,7 +106,7 @@ _hs_port_for() {
 _hs_expose_for() {
   case "$1" in
     jellyfin) echo EXPOSE_JELLYFIN ;; immich-server) echo EXPOSE_IMMICH ;; nextcloud) echo EXPOSE_NEXTCLOUD ;; grafana) echo EXPOSE_GRAFANA ;;
-    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;; ai-runtime) echo EXPOSE_AI_SERVER ;; ai-client) echo EXPOSE_AI_CLIENT ;;
+    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;; ai-runtime) echo EXPOSE_AI_SERVER ;; ai-config) echo EXPOSE_AI_SERVER ;; ai-client) echo EXPOSE_AI_CLIENT ;;
   esac
 }
 

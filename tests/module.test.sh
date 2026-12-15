@@ -86,7 +86,7 @@ test_select_orders_the_services_as_the_default_does() {
   setup; mod select monitoring files media; assert_out "services: jellyfin nextcloud prometheus grafana loki alloy"
 }
 test_choosing_all_modules_stores_the_opt_in_ai_modules() {
-  setup; mod select all; assert_rc 0; assert_out "ai-runtime"; assert_out "ai-client"; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" "ai-runtime"; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" "ai-client"
+  setup; mod select all; assert_rc 0; assert_out "ai-runtime"; assert_out "ai-config"; assert_out "ai-client"; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" "ai-runtime"; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" "ai-config"; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" "ai-client"
 }
 test_select_dry_run_changes_nothing_and_clear_goes_back_to_every_module() {
   setup; mod select media --dry-run; assert_out "(dry run: nothing was written)"; assert_no_file "$HOME/.config/homeserver/wizard"

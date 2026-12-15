@@ -96,7 +96,7 @@ test_bootstrap_starts_the_enabled_services_and_the_defaults_reach_every_unit() {
   grep -q 'systemctl --user start \$SERVICES_ENABLED' scripts/bootstrap.sh || _fail "bootstrap.sh does not start SERVICES_ENABLED"
   closure=" $(bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"' | tr '\n' ' ') "
   # every container is either enabled by default or pulled in (Requires=) by one that is: a unit that nothing reaches would never run
-  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-client) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
+  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-config|ai-client) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
   assert_eq "" "$bad" "units the default settings would never start"
   for unit in $(sed -n 's/^SERVICES_ENABLED="\([^"]*\)".*/\1/p' config/services.example.conf); do [ -f "quadlet/$unit.container" ] || bad="$bad $unit(no unit)"; done
   assert_eq "" "$bad" "default enabled services without a unit file"
@@ -253,6 +253,7 @@ test_every_container_has_a_memory_and_a_cpu_setting_and_nothing_else_has() {
 }
 test_the_ai_server_is_reachable_and_the_ai_client_is_pinned() {
   assert_file_has quadlet/ai-runtime.container 'PublishPort=11434:11434'
+  assert_file_has quadlet/ai-config.container 'PublishPort=11435:11435'
   assert_file_has quadlet/ai-client.container 'Image=ghcr.io/open-webui/open-webui:v0.14.0@sha256:'
   assert_file_has quadlet/ai-client.container 'Volume=%h/homeserver/appdata/ai-client/data:/app/backend/data'
 }
@@ -299,7 +300,7 @@ test_every_setting_marker_in_a_tracked_file_names_a_real_setting() {
   [ "$(grep -c '# @' monitoring/prometheus.yml)" = 1 ] && [ "$(grep -c '# @' monitoring/loki-config.yml)" = 1 ] || _fail "expected exactly one marked line in each monitoring file"
 }
 test_every_exposure_setting_has_a_unit_that_publishes_a_port() {
-  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy EXPOSE_AI_SERVER:ai-runtime EXPOSE_AI_CLIENT:ai-client"
+  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy EXPOSE_AI_SERVER:ai-runtime EXPOSE_AI_SERVER:ai-config EXPOSE_AI_CLIENT:ai-client"
   for k in $pairs; do u=${k#*:}; k=${k%%:*}; grep -q "^$k=" config/network.example.conf || bad="$bad $k"; grep -q '^PublishPort=' "quadlet/$u.container" || bad="$bad $u(publishes nothing)"; grep -q "$k" lib/render.sh || bad="$bad $k(render.sh)"; done
   assert_eq "" "$bad" "exposure settings that are not wired through"
   assert_eq "127.0.0.1" "$(sed -n 's/^PublishPort=\([0-9.]*\):3100:3100/\1/p' quadlet/loki.container)" "loki's own binding must match EXPOSE_LOKI's default (localhost)"

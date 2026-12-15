@@ -205,7 +205,7 @@ Two opt-in modules, neither in the default service list:
 
 | Module | Unit | What it is |
 | --- | --- | --- |
-| `ai-server` | `ai-runtime` | Ollama, pinned by digest, serving the OpenAI-compatible API on **port 11434**. 32,768-token context, two parallel slots, `q8_0` KV cache with flash attention, and **no memory or CPU limit** on purpose. Its Podman network is `Internal=true` (no outbound access). |
+| `ai-server` | `ai-runtime`, `ai-config` | Ollama, pinned by digest, serving the OpenAI-compatible API on **port 11434**. 32,768-token context, two parallel slots, `q8_0` KV cache with flash attention, and **no memory or CPU limit** on purpose. Its Podman network is `Internal=true` (no outbound access). `ai-config` serves the OpenCode config on port 11435 (no secret). |
 | `ai-client` | `ai-client` | Open WebUI (pinned by digest), the chat page on port 8080. It talks to `AI_SERVER_URL` (default `http://host.containers.internal:11434`), so the server may be on this machine or another. Its data and conversations are under `~/homeserver/appdata/ai-client`; it has its own login. |
 
 - The model API has **no login of its own**: anything that can reach 11434 can use or delete models. The

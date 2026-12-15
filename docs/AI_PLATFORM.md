@@ -105,7 +105,7 @@ dominara add ai-client                   # Open WebUI on port 8080, pointed at t
 `dominara exec MODULE COMMAND` is the front end for a module's own scripts: `scripts/exec.sh` dispatches to `scripts/MODULE.sh` (today `ai-server.sh`, which runs `ai-model.sh`, `ai-check.sh` or `ai-gpu.sh`).
 
 - **From Open WebUI:** open `http://<server>:8080`, create the first account (it is the administrator) and pick `qwen3-4b-q4km`.
-- **From OpenCode on another device:** provider base URL `http://<server>:11434/v1`, any API key string, model `qwen3-4b-q4km`. The repository and tools stay on that device.
+- **From OpenCode on another device:** provider base URL `http://<server>:11434/v1`, any API key string, model `qwen3-4b-q4km`. The repository and tools stay on that device. The `ai-config` unit also serves that config: `curl -fsSL http://<server>:11435/opencode.json -o opencode.json`.
 - **A server on another machine:** set `AI_SERVER_URL=http://<server-address>:11434` in the settings, then run `dominara apply`. `EXPOSE_AI_SERVER=lan` (the default) is what makes it reachable.
 - **No authentication:** the API is open to anything that can reach port 11434. Keep it on the home LAN or Tailscale, never on the public internet. Open WebUI has its own login; the model API does not.
 - **Two sessions at once:** the runtime has two parallel slots. Open WebUI and OpenCode can each use one; a third request waits.

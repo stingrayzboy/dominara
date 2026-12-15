@@ -61,6 +61,7 @@ test_the_default_install_uses_only_its_required_units_and_networks() {
   setup; mx 'for u in $(hs_services_closure quadlet "$SERVICES_ENABLED"); do echo "$u.container"; done; hs_unit_networks quadlet $(hs_services_closure quadlet "$SERVICES_ENABLED")'
   assert_eq "alloy.container grafana.container immich-database.container immich-machine-learning.container immich-redis.container immich-server.container immich.network jellyfin.container loki.container monitoring.network nextcloud-database.container nextcloud-redis.container nextcloud.container nextcloud.network node-exporter.container prometheus.container " "$(printf '%s\n' "$O" | LC_ALL=C sort | tr '\n' ' ')" "the default unit and network set"
   assert_not_out "ai-runtime.container" "local AI modules are opt-in"
+  assert_not_out "ai-config.container" "local AI modules are opt-in"
   assert_not_out "ai-client.container" "local AI modules are opt-in"
 }
 

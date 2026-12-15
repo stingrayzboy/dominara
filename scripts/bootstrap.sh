@@ -83,6 +83,11 @@ if has grafana; then
   dashdir="$(hs_profile_dashdir)"; echo "  dashboards: the $(hs_profile) profile"
   install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
 fi
+if hasmod ai-server; then
+  if ! cmp -s services/ai-config/server.py "$H/appdata/ai-config/code/server.py" 2>/dev/null; then
+    install -m 644 services/ai-config/server.py "$H/appdata/ai-config/code/server.py"
+  fi
+fi
 # the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
 if has node-exporter && [ "$(hs_profile)" = nvidia ]; then
   install -m 755 monitoring/gpu-metrics.sh "$L/gpu-metrics.sh"; mkdir -p "$L/textfile" "$HOME/.config/systemd/user"
