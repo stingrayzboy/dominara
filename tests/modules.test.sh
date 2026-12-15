@@ -7,7 +7,7 @@ setup() { mkrepo; export HS_MODULES_DIR="$FAKE/modules"; }
 mx() { run bash -c '. "$1/lib/config.sh"; hs_config_load services; . "$1/lib/render.sh"; . "$1/lib/modules.sh"; cd "$1"; eval "$2"' _ "$FAKE" "$1"; }
 
 test_the_eleven_modules_are_listed_in_display_order() {
-  setup; mx 'hs_mod_ids | tr "\n" " "'; assert_rc 0; assert_eq "media photos files monitoring settop nas console remote backup ai-runtime ai-gateway " "$O"
+  setup; mx 'hs_mod_ids | tr "\n" " "'; assert_rc 0; assert_eq "media photos files monitoring settop nas console remote backup ai-server ai-client " "$O"
 }
 test_every_manifest_is_valid_and_says_what_it_is() {
   setup; mx 'for i in $(hs_mod_ids); do hs_mod_read $i || echo "BAD $i"; [ -n "$MOD_TITLE" ] && [ -n "$MOD_SUMMARY" ] && [ "$MOD_RAM_MB" -gt 0 ] || echo "EMPTY $i"; done'; assert_rc 0; assert_eq "" "$O" "invalid manifests"
@@ -61,7 +61,7 @@ test_the_default_install_uses_only_its_required_units_and_networks() {
   setup; mx 'for u in $(hs_services_closure quadlet "$SERVICES_ENABLED"); do echo "$u.container"; done; hs_unit_networks quadlet $(hs_services_closure quadlet "$SERVICES_ENABLED")'
   assert_eq "alloy.container grafana.container immich-database.container immich-machine-learning.container immich-redis.container immich-server.container immich.network jellyfin.container loki.container monitoring.network nextcloud-database.container nextcloud-redis.container nextcloud.container nextcloud.network node-exporter.container prometheus.container " "$(printf '%s\n' "$O" | sort | tr '\n' ' ')" "the default unit and network set"
   assert_not_out "ai-runtime.container" "local AI modules are opt-in"
-  assert_not_out "ai-gateway.container" "local AI modules are opt-in"
+  assert_not_out "ai-client.container" "local AI modules are opt-in"
 }
 
 # ---- reality: what is installed ----

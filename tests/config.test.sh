@@ -157,6 +157,8 @@ EXPOSE_NEXTCLOUD=lan
 EXPOSE_GRAFANA=lan
 EXPOSE_LOKI=localhost
 EXPOSE_ALLOY=localhost
+EXPOSE_AI_SERVER=lan
+EXPOSE_AI_CLIENT=lan
 PROM_RETENTION=30d
 LOKI_RETENTION=720h
 SCRAPE_INTERVAL=15s
@@ -169,16 +171,19 @@ PORT_JELLYFIN=8096
 PORT_IMMICH=2283
 PORT_NEXTCLOUD=8081
 PORT_GRAFANA=3000
+PORT_AI_CLIENT=8080
 SERVICES_OPTIONAL=
 SERVICES_ENABLED=jellyfin immich-server immich-machine-learning nextcloud prometheus grafana loki alloy
 UPDATE_UNITS=jellyfin
 SVC_LOKI_MEMORY_MAX=1g
 SVC_ALLOY_MEMORY_MAX=384m
+SVC_AI_CLIENT_MEMORY_MAX=2g
+AI_SERVER_URL=http://host.containers.internal:11434
 EOT
   # every other per-container limit is empty (the units have no limit), so the default settings make no drop-in
-  local others; others=$(bash "$TOOL" show | awk '$1 ~ /^SVC_/ && $1 != "SVC_LOKI_MEMORY_MAX" && $1 != "SVC_ALLOY_MEMORY_MAX" && $2 !~ /^\(/ {print $1}')
+  local others; others=$(bash "$TOOL" show | awk '$1 ~ /^SVC_/ && $1 != "SVC_LOKI_MEMORY_MAX" && $1 != "SVC_ALLOY_MEMORY_MAX" && $1 != "SVC_AI_CLIENT_MEMORY_MAX" && $2 !~ /^\(/ {print $1}')
   assert_eq "" "$others" "limits that default to something"
-  assert_eq 69 "$(bash "$TOOL" show | wc -l | tr -d ' ')" "the number of settings: add the new one to this table"
+  assert_eq 77 "$(bash "$TOOL" show | wc -l | tr -d ' ')" "the number of settings: add the new one to this table"
 }
 
 # ---- scripts/config.sh ----

@@ -6,3 +6,4 @@ optional/enabled
 
 # real values for this checkout only; never committed
 config/local/
+__pycache__/

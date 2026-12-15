@@ -218,6 +218,9 @@ test_exposure_changes_the_address_a_port_is_published_on_and_only_that() {
   require_linux || return 0; setup; usercfg network 'EXPOSE_GRAFANA=localhost'; pr grafana; assert_out "PublishPort=127.0.0.1:3000:3000"
   usercfg network 'EXPOSE_LOKI=lan'; pr loki; assert_out "PublishPort="; assert_out "PublishPort=3100:3100"; assert_not_out "127.0.0.1"
   usercfg network 'EXPOSE_JELLYFIN=localhost' 'PORT_JELLYFIN=8920'; pr jellyfin; assert_out "PublishPort=127.0.0.1:8920:8096"; assert_out "PublishPort=127.0.0.1:7359:7359/udp"
+  usercfg network 'EXPOSE_AI_SERVER=localhost'; pr ai-runtime; assert_out "PublishPort=127.0.0.1:11434:11434"
+  usercfg network 'PORT_AI_CLIENT=8180' 'EXPOSE_AI_CLIENT=localhost'; pr ai-client; assert_out "PublishPort=127.0.0.1:8180:8080"
+  usercfg services 'AI_SERVER_URL=http://192.168.1.9:11434'; pr ai-client; assert_out "Environment=OLLAMA_BASE_URL=http://192.168.1.9:11434"
 }
 test_exposure_to_tailscale_uses_the_tailscale_address() {
   require_linux || return 0; setup; stub tailscale 'echo 100.64.0.7; exit 0'; usercfg network 'EXPOSE_GRAFANA=tailscale'; pr grafana; assert_rc 0; assert_out "PublishPort=100.64.0.7:3000:3000"

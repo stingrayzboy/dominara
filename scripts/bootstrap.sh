@@ -83,14 +83,6 @@ if has grafana; then
   dashdir="$(hs_profile_dashdir)"; echo "  dashboards: the $(hs_profile) profile"
   install -m 644 monitoring/grafana/provisioning/dashboards/dashboards.yml "$dashdir/performance.json" "$dashdir/logs.json" "$P/dashboards/"
 fi
-if hasmod ai-gateway; then
-  if ! cmp -s services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py" 2>/dev/null; then
-    install -m 644 services/ai-gateway/gateway.py "$H/appdata/ai-gateway/code/gateway.py"
-  fi
-  if ! cmp -s services/ai-gateway/healthcheck.py "$H/appdata/ai-gateway/code/healthcheck.py" 2>/dev/null; then
-    install -m 644 services/ai-gateway/healthcheck.py "$H/appdata/ai-gateway/code/healthcheck.py"
-  fi
-fi
 # the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
 if has node-exporter && [ "$(hs_profile)" = nvidia ]; then
   install -m 755 monitoring/gpu-metrics.sh "$L/gpu-metrics.sh"; mkdir -p "$L/textfile" "$HOME/.config/systemd/user"
@@ -151,7 +143,7 @@ scripts/render-units.sh apply --units quadlet --dest "$U" || exit 1
 echo "  done"
 
 say "5/6 Passwords"
-need=""; hasmod photos && need="$need,immich"; hasmod files && need="$need,nextcloud"; hasmod monitoring && need="$need,grafana"; hasmod ai-gateway && need="$need,ai"; need="${need#,}"
+need=""; hasmod photos && need="$need,immich"; hasmod files && need="$need,nextcloud"; hasmod monitoring && need="$need,grafana"; hasmod ai-client && need="$need,ai-client"; need="${need#,}"
 if [ "$secrets" != 1 ]; then echo "  skipped (--no-secrets)"
 elif [ -z "$need" ]; then echo "  none of the modules you chose needs a password file"
 else scripts/setup-secrets.sh --address "$address" --only "$need"; fi

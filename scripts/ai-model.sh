@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# List, review and import pinned Phase 1 models. Run on the server, as its normal user.
+# List, review and import pinned models. Run on the server, as its normal user.
 set -euo pipefail
 usage() {
   cat <<'EOF'
@@ -94,8 +94,6 @@ printf '%s  %s\n' "$sha256" "$target" | sha256sum --check --status || { echo "Mo
 if podman container exists ai-runtime && podman container inspect ai-runtime --format '{{.State.Running}}' 2>/dev/null | grep -qx true; then
   cat > "$(dirname "$target")/Modelfile" <<EOF
 FROM /root/.ollama/$filename
-PARAMETER num_ctx 2048
-PARAMETER num_predict 512
 EOF
   chmod 600 "$(dirname "$target")/Modelfile"
   podman exec --env OLLAMA_HOST=127.0.0.1:11434 ai-runtime ollama create "$model_id" -f /root/.ollama/Modelfile
