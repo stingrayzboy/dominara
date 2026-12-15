@@ -122,3 +122,9 @@ bound to Tailscale unavailable.
 network. `check` tests socket activation and an unauthenticated local Cockpit
 ping. `sessions` lists Cockpit login sessions. Service actions control the
 listening socket and do not sign users out.
+
+## TV appliance
+
+`exec settop display` reports DRM connectors; `audio` lists ALSA devices.
+`check` checks the Kodi unit, connected display and Jellyfin endpoint.
+`restart` restarts the appliance without restarting Jellyfin.
