@@ -13,8 +13,9 @@
   <img alt="Grafana" src="https://img.shields.io/badge/Grafana-dashboards-F46800?logo=grafana&logoColor=white&style=for-the-badge">
   <img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-metrics-E6522C?logo=prometheus&logoColor=white&style=for-the-badge">
   <img alt="Cockpit" src="https://img.shields.io/badge/Cockpit-web%20console-0066CC?logo=cockpit&logoColor=white&style=for-the-badge">
-  <img alt="AI Server" src="https://img.shields.io/badge/AI%20Server-Ollama-1F2937?logo=ollama&logoColor=white&style=for-the-badge">
-  <img alt="AI Client" src="https://img.shields.io/badge/AI%20Client-Open%20WebUI-4F46E5?style=for-the-badge">
+  <img alt="AI Server" src="https://img.shields.io/badge/Ollama-AI%20Server-1F2937?logo=ollama&logoColor=white&style=for-the-badge">
+  <!-- Open WebUI has no simple-icons logo: the mark is a small chat bubble, inline so the badge stays one URL. -->
+  <img alt="AI Client" src="https://img.shields.io/badge/Open%20WebUI-AI%20Client-4F46E5?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTQgM2gxNmEyIDIgMCAwIDEgMiAydjEwYTIgMiAwIDAgMS0yIDJIOWwtNSA0di00SDRhMiAyIDAgMCAxLTItMlY1YTIgMiAwIDAgMSAyLTJ6Ii8+PC9zdmc+&style=for-the-badge">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache%202.0-D22128?logo=apache&logoColor=white&style=for-the-badge">
   <img alt="Kodi" src="https://img.shields.io/badge/Kodi-TV%20box%20and%20travel%20mode-17B2E7?logo=kodi&logoColor=white&style=for-the-badge">
 </p>
