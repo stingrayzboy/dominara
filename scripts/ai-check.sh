@@ -3,8 +3,9 @@
 set -euo pipefail
 [ "$(id -u)" != 0 ] || { echo "Run as your normal user, not root." >&2; exit 1; }
 here="$(cd "$(dirname "$0")/.." && pwd)"
-. "$here/lib/config.sh" && hs_config_load services network || exit 1
-. "$here/lib/render.sh"
+cd "$here"
+. lib/config.sh && hs_config_load services network || exit 1
+. lib/render.sh
 host="$(hs_bind_host EXPOSE_AI_SERVER)"
 network_internal=$(podman network inspect ai-runtime --format '{{.Internal}}' 2>/dev/null || true)
 [ "$network_internal" = true ] || { echo "The AI network is not present and marked internal; install ai-server first." >&2; exit 1; }

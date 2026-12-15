@@ -10,6 +10,13 @@ TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$TESTS_DIR/.." && pwd)"
 ORIG_PATH="$PATH"
 OS="$(uname -s)"
+# Widths and sorted lists must mean the same on every machine: run the tests in a UTF-8 locale when one is available.
+# A test that wants another locale sets it for the command it runs (HS_TEST_KEEP_LOCALE=1 keeps the caller's).
+if [ -z "${HS_TEST_KEEP_LOCALE:-}" ]; then
+  for _hs_l in C.UTF-8 en_US.UTF-8; do
+    if [ "$(LC_ALL=$_hs_l locale charmap 2>/dev/null)" = UTF-8 ]; then LC_ALL="$_hs_l"; export LC_ALL; break; fi
+  done
+fi
 n_pass=0; n_fail=0; n_skip=0; failed_names=()
 
 # ---- sandbox ---------------------------------------------------------------------------------------------------------------
