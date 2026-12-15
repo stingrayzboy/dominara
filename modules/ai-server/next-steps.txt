@@ -1,7 +1,7 @@
 TITLE: Install a model and connect your AI
 URL: http://{ADDRESS}:11434
 WHY: The AI server starts without a model, and it has no login of its own: every device on your home network can reach it.
-STEP: On the server, run dominara exec ai-server list to review the catalog, then dominara exec ai-server install <model-id> (for example qwen3.5-9b-q4km on an 8 GB GPU) to approve, import and activate it (the download is checksum-checked).
+STEP: On the server, run dominara exec ai-server list (or list <query>, or list --offline) to see the reviewed catalog and live models available now from Ollama and Hugging Face, then dominara exec ai-server install <model> (a catalog ID such as qwen3.5-9b-q4km, an Ollama tag such as qwen3.5:9b, or a Hugging Face GGUF owner/repo) to review, verify and activate it.
 STEP: Run dominara exec ai-server check to confirm a local completion works without printing the prompt.
 STEP: For the chat interface, install ai-client: Open WebUI is already pointed at this server.
 STEP: From OpenCode on another device, use base URL http://{ADDRESS}:11434/v1, any API key string, and the active model ID from dominara exec ai-server list.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The AI server's own commands (run through: dominara exec ai-server ...).
-#   ai-server.sh list                    the reviewed model catalog and what is installed (nothing is contacted)
-#   ai-server.sh install [MODEL]         review, download, checksum-check, import and activate a model
+#   ai-server.sh list [QUERY] [--offline]  reviewed catalog, live Ollama/Hugging Face listings and what is installed (--offline contacts nothing)
+#   ai-server.sh install [MODEL]         review, download, verify, import and activate a catalog, Ollama or Hugging Face model
 #   ai-server.sh use MODEL               switch to a model already installed in the runtime
 #   ai-server.sh check [MODEL]           one real completion, without printing the prompt
 #   ai-server.sh gpu enable|disable|status  NVIDIA access for the runtime (it explains and asks first)

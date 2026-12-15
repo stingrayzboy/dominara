@@ -212,10 +212,15 @@ Two opt-in modules, neither in the default service list:
   network boundary (home LAN, or Tailscale) is the trust boundary, the API is HTTP and unencrypted, and
   the port must never be forwarded. `EXPOSE_AI_SERVER` and `EXPOSE_AI_CLIENT` decide who can reach them.
 - Models come from the reviewed, pinned catalog in `modules/ai-server/models.conf`
-  (`qwen3-4b-q4km`, `qwen3.5-9b-q4km`, `qwen3-8b-q4km`, `qwen2.5-coder-7b-instruct-q4km`). `dominara exec
-  ai-server list` contacts nothing; `install <model-id>` downloads the chosen file on the host after review
-  and SHA-256 verification, imports it into the runtime, and records it as active; `use <model-id>` switches
-  among installed models. The runtime never downloads. `check` tests the active model, and
+  (`qwen3-4b-q4km`, `qwen3.5-9b-q4km`, `qwen3-8b-q4km`, `qwen2.5-coder-7b-instruct-q4km`) or from live
+  public listings of Ollama library tags and Hugging Face GGUF repositories. `dominara exec ai-server list
+  [QUERY] [--offline]` shows the catalog and, unless `--offline`, fetches live listings with `curl` and
+  parses them with `scripts/ai-live.py`; failures are skipped without hiding the catalog. `install <model>`
+  accepts a catalog ID, an Ollama tag (`name:tag`), or a Hugging Face `owner/repo[/FILE.gguf]`: it asks for
+  confirmation at the terminal, downloads or pulls on the host (never from the runtime's internal network),
+  verifies checksums where available, imports, and records the active model. `use <model-id>` switches among
+  installed models. Ollama library pulls use a temporary host-side container running the pinned Ollama image
+  with a local server; the runtime's own outbound network stays internal. `check` tests the active model, and
   `gpu enable|disable|status` manages NVIDIA CDI access. `dominara exec MODULE COMMAND` dispatches to
   `scripts/MODULE.sh`; `dominara apply` is `bootstrap.sh`. The active ID is in
   `~/homeserver/appdata/ai-config/code/active-model`, which `ai-config` reads per request so OpenCode's

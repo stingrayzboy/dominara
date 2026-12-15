@@ -24,7 +24,7 @@ test_a_module_without_commands_says_so() {
 test_help_names_the_commands() {
   mkrepo
   D exec --help; assert_rc 0; assert_out "exec.sh MODULE COMMAND"
-  D exec ai-server --help; assert_rc 0; assert_out "ai-server.sh list"; assert_out "ai-server.sh install"; assert_out "ai-server.sh use"; assert_out "ai-server.sh gpu"
+  D exec ai-server --help; assert_rc 0; assert_out "ai-server.sh list [QUERY] [--offline]"; assert_out "ai-server.sh install"; assert_out "ai-server.sh use"; assert_out "ai-server.sh gpu"
 }
 
 test_apply_runs_bootstrap_with_the_options_given() {

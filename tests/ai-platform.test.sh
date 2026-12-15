@@ -100,10 +100,15 @@ test_model_use_switches_the_active_model_to_an_installed_one() {
   assert_rc 1; assert_err "not installed in the runtime"
 }
 
-test_an_unknown_catalog_model_is_refused_before_any_download() {
+test_an_unknown_ollama_model_is_refused_before_any_download() {
   setup_model_tests
+  stub curl 'exit 22'
   run bash "$REPO/scripts/ai-model.sh" install no-such-model
-  assert_rc 2; assert_err "Unknown model: no-such-model"; assert_not_called '^curl'; assert_not_called '^podman exec'
+  assert_rc 1; assert_err "Could not find no-such-model in the Ollama library"
+  assert_called 'registry\.ollama\.ai/v2/library/no-such-model/manifests/latest'
+  assert_not_called '^podman'; assert_no_file "$HOME/homeserver/appdata/ai-config/code/active-model"
+  run bash "$REPO/scripts/ai-model.sh" install 'Bad!Name'
+  assert_rc 2; assert_err "Unknown model: Bad!Name"
 }
 
 test_the_model_catalog_is_well_formed_and_every_entry_is_complete() {
@@ -123,6 +128,148 @@ test_the_model_catalog_is_well_formed_and_every_entry_is_complete() {
   ' "$REPO/modules/ai-server/models.conf")"
   assert_eq "" "$bad" "model catalog problems"
   grep -q '^qwen3.5-9b-q4km|' "$REPO/modules/ai-server/models.conf" || _fail "catalog lost qwen3.5-9b-q4km"
+}
+
+test_live_list_shows_current_ollama_and_hugging_face_models() {
+  setup_model_tests
+  mkdir -p "$SB/fixtures"
+  cat > "$SB/fixtures/ollama.html" <<'HTML'
+<ul>
+<li class="row">
+  <a href="/library/llama3.2" class="group">
+    <h2>llama3.2</h2>
+    <p class="mb-3 break-words text-sm">Meta's Llama 3.2 goes small with 1B and 3B models.</p>
+    <span class="bg-indigo-50 text-blue-600">tools</span>
+    <span class="bg-[#ddf4ff] text-blue-600">1b</span>
+    <span class="bg-[#ddf4ff] text-blue-600">3b</span>
+  </a>
+</li>
+</ul>
+HTML
+  cat > "$SB/fixtures/hf.json" <<'JSON'
+[
+  {"modelId": "owner/Model-GGUF", "downloads": 1234567, "pipeline_tag": "text-generation", "gated": false, "tags": ["gguf", "license:apache-2.0"]},
+  {"id": "owner/Gated-GGUF", "downloads": 2500, "pipeline_tag": "text-generation", "gated": "manual", "tags": ["gguf", "license:mit"]}
+]
+JSON
+  stub podman 'case "$*" in
+    "container exists ai-runtime") exit 0 ;;
+    *inspect*) echo true ;;
+    "exec ai-runtime ollama list") printf "NAME ID SIZE MODIFIED\nllama3.2:1b abc 2 GB now\n" ;;
+    *) exit 0 ;;
+  esac'
+  stub curl 'out=""; url=""; while [ "$#" -gt 0 ]; do case "$1" in --output) shift; out="$1" ;; http*) url="$1" ;; esac; shift; done
+    case "$url" in
+      *"ollama.com/search?q=llama3.2"*) cp "$SB/fixtures/ollama.html" "$out" ;;
+      *"huggingface.co/api/models?search=llama3.2"*) cp "$SB/fixtures/hf.json" "$out" ;;
+      *) exit 22 ;;
+    esac'
+  run bash "$REPO/scripts/ai-model.sh" list llama3.2
+  assert_rc 0; assert_out "Available now from Ollama library (live, ollama.com):"
+  assert_out "llama3.2 — Meta's Llama 3.2 goes small with 1B and 3B models. [installed]"
+  assert_out "capabilities: tools; tags: 1b, 3b"
+  assert_out "exec ai-server install llama3.2:<tag>"
+  assert_out "Available now from Hugging Face (live, GGUF models by downloads):"
+  assert_out "owner/Model-GGUF — 1.2M downloads; licence: apache-2.0; task: text-generation"
+  assert_out "exec ai-server install owner/Model-GGUF"
+  assert_out "owner/Gated-GGUF — 2.5K downloads; licence: mit; task: text-generation [gated]"
+  assert_called 'ollama\.com/search\?q=llama3\.2'
+  assert_called 'huggingface\.co/api/models\?search=llama3\.2&filter=gguf'
+}
+
+test_live_list_failures_are_reported_and_do_not_hide_the_catalog() {
+  setup_model_tests
+  stub curl 'exit 22'
+  run bash "$REPO/scripts/ai-model.sh" list
+  assert_rc 0; assert_out "Local model catalog"; assert_out "qwen3.5-9b-q4km"
+  assert_out "Ollama library (live): unavailable right now"
+  assert_out "Hugging Face (live): unavailable right now"
+  assert_out "Installed in the runtime:"
+}
+
+test_offline_list_contacts_nothing() {
+  setup_model_tests
+  run bash "$REPO/scripts/ai-model.sh" list --offline
+  assert_rc 0; assert_out "Local model catalog"; assert_out "qwen3.5-9b-q4km"
+  assert_out "Live model sources skipped (--offline)."
+  assert_not_out "Available now from"
+  assert_not_called '^curl'
+}
+
+test_live_ollama_install_pulls_and_activates_the_selected_tag() {
+  setup_model_tests
+  stub curl 'out=""; while [ "$#" -gt 0 ]; do case "$1" in --output) shift; out="$1" ;; esac; shift; done
+    printf "{\"config\":{\"size\":177,\"digest\":\"sha256:config\"},\"layers\":[{\"size\":900}]}" > "$out"'
+  stub podman 'case "$*" in
+    "container exists ai-runtime") exit 0 ;;
+    *inspect*) echo true ;;
+    "exec ai-runtime ollama list") printf "NAME ID SIZE MODIFIED\nqwen3.5:9b abc 6 GB now\n" ;;
+    *) exit 0 ;;
+  esac'
+  run_pty --expect 'Download and install this model.*=>y' -- bash "$REPO/scripts/ai-model.sh" install qwen3.5:9b
+  assert_rc 0
+  assert_out "Model: qwen3.5:9b (Ollama library)"
+  assert_out "Manifest layers: 1; digest: sha256:config"
+  assert_out "Pulled qwen3.5:9b into the local runtime."
+  assert_out "Active model: qwen3.5:9b"
+  assert_file_has "$HOME/homeserver/appdata/ai-config/code/active-model" "qwen3.5:9b"
+  assert_called 'https://registry\.ollama\.ai/v2/library/qwen3\.5/manifests/9b'
+  assert_called 'podman run --rm --pull=never'
+  assert_called 'OLLAMA_NO_CLOUD=1'
+  assert_called 'docker\.io/ollama/ollama:0\.40\.22'
+  assert_called 'sh qwen3\.5:9b'
+  assert_not_called 'ollama create'
+}
+
+test_live_hugging_face_install_pins_resolves_verifies_and_activates() {
+  setup_model_tests
+  mkdir -p "$SB/fixtures"
+  local rev="1111111111111111111111111111111111111111"
+  local sha="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  cat > "$SB/fixtures/model.json" <<JSON
+{"id":"owner/repo","sha":"$rev","gated":false,"cardData":{"license":"apache-2.0"},"tags":["gguf","license:apache-2.0"]}
+JSON
+  cat > "$SB/fixtures/tree.json" <<JSON
+[
+  {"path":"mmproj-vision.gguf","size":100,"lfs":{"oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+  {"path":"model-00001-of-00002.gguf","size":100,"lfs":{"oid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+  {"path":"Model-Q4_K_M.gguf","size":4096,"lfs":{"oid":"$sha"}}
+]
+JSON
+  stub curl 'out=""; url=""; while [ "$#" -gt 0 ]; do case "$1" in --output) shift; out="$1" ;; http*) url="$1" ;; esac; shift; done
+    case "$url" in
+      "https://huggingface.co/api/models/owner/repo") cp "$SB/fixtures/model.json" "$out" ;;
+      "https://huggingface.co/api/models/owner/repo/tree/'"$rev"'?recursive=true") cp "$SB/fixtures/tree.json" "$out" ;;
+      "https://huggingface.co/owner/repo/resolve/'"$rev"'/Model-Q4_K_M.gguf?download=true") printf "mock-model" > "$out" ;;
+      *) exit 22 ;;
+    esac'
+  run_pty --expect 'Download and install this model.*=>y' -- bash "$REPO/scripts/ai-model.sh" install owner/repo
+  assert_rc 0
+  assert_out "Revision: $rev (pinned from current main at install)"
+  assert_out "Imported hf-owner-model-q4_k_m into the local runtime."
+  assert_out "Active model: hf-owner-model-q4_k_m"
+  assert_file "$HOME/homeserver/appdata/ai/models/owner-Model-Q4_K_M.gguf"
+  assert_mode "$HOME/homeserver/appdata/ai/models/owner-Model-Q4_K_M.gguf" 600
+  assert_file_has "$HOME/homeserver/appdata/ai/models/Modelfile" "FROM /root/.ollama/owner-Model-Q4_K_M.gguf"
+  assert_file_has "$HOME/homeserver/appdata/ai-config/code/active-model" "hf-owner-model-q4_k_m"
+  assert_called "resolve/$rev/Model-Q4_K_M\.gguf"
+  assert_called 'sha256sum --check --status'
+  assert_called 'ollama create hf-owner-model-q4_k_m'
+}
+
+test_live_install_refuses_unsafe_references_and_unverifiable_files() {
+  setup_model_tests
+  run bash "$REPO/scripts/ai-model.sh" install owner/repo/../evil.gguf
+  assert_rc 2; assert_err "not a safe Hugging Face model reference"; assert_not_called '^curl'
+  require_cmd python3 || return 0
+  mkdir -p "$SB/fixtures"
+  printf '{"sha":"1111111111111111111111111111111111111111","gated":false,"tags":[]}\n' > "$SB/fixtures/model.json"
+  printf '[{"path":"model-Q4_K_M.gguf","size":4096}]\n' > "$SB/fixtures/tree.json"
+  run python3 "$REPO/scripts/ai-live.py" hf-resolve "$SB/fixtures/model.json" "$SB/fixtures/tree.json" owner/repo
+  assert_rc 1; assert_err "no LFS SHA-256 digest"
+  printf '[{"path":"model-00001-of-00002.gguf","size":4096,"lfs":{"oid":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}]\n' > "$SB/fixtures/tree.json"
+  run python3 "$REPO/scripts/ai-live.py" hf-resolve "$SB/fixtures/model.json" "$SB/fixtures/tree.json" owner/repo
+  assert_rc 1; assert_err "No single-file GGUF file"
 }
 
 test_model_checksum_failure_removes_partial_download_and_never_imports() {
