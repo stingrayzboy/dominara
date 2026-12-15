@@ -30,6 +30,16 @@ test_a_good_backup_passes_and_writes_the_metrics() {
   assert_eq 0 "$(prom homeserver_backup_verify_files_different)"; [ "$(prom homeserver_backup_verify_files_compared)" -ge 1 ] || _fail "no files were compared"
   assert_mode "$SB/prom/backup_verify.prom" 644
 }
+test_failed_verification_preserves_last_success() {
+  require_linux || return 0
+  vf; assert_rc 0
+  local stamp; stamp="$(prom homeserver_backup_verify_timestamp_seconds)"
+  assert_eq "$stamp" "$(cat "$SB/state/last_verify_success")"
+  export CHECK_RC=1
+  run bash "$V"; assert_rc 1
+  assert_eq 1 "$(prom homeserver_backup_verify_status)"
+  assert_eq "$stamp" "$(prom homeserver_backup_verify_last_success_timestamp_seconds)"
+}
 test_scratch_restores_are_deleted_afterwards() { require_linux || return 0; vf; assert_rc 0; assert_eq 0 "$(ls "$SB/state" | grep -c '^verify\.')" "scratch folders left behind"; }
 test_live_files_are_never_touched() {
   require_linux || return 0; vf_world; local before; before=$(cat "$HS"/data/p/*.jpg | cksum); run bash "$V"; assert_rc 0; assert_eq "$before" "$(cat "$HS"/data/p/*.jpg | cksum)"
