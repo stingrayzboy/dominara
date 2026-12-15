@@ -18,7 +18,31 @@ test_an_unknown_module_or_command_is_refused() {
 
 test_a_module_without_commands_says_so() {
   mkrepo
-  D exec media list; assert_rc 2; assert_err "has no commands of its own"
+  mkdir "$FAKE/modules/example"
+  D exec example list; assert_rc 2; assert_err "has no commands of its own"
+}
+
+test_discovery_and_service_controls_are_scoped() {
+  mkrepo
+  stub systemctl
+  stub journalctl
+  D exec; assert_rc 0; assert_out ai-server
+  D exec ai-server; assert_rc 0; assert_out "remove MODEL"
+  D exec ai-server restart --dry-run; assert_rc 0; assert_out ai-runtime.service
+  D exec ai-server stop; assert_rc 1; assert_not_called '^systemctl'
+  D exec ai-server logs --lines 15 --errors; assert_rc 0
+  assert_called 'journalctl --user .* -n 15 -p err -u ai-runtime.service -u ai-config.service'
+}
+
+test_service_exit_codes_and_help() {
+  mkrepo
+  stub systemctl 'exit 3'
+  stub journalctl 'exit 2'
+  D exec ai-server restart --help; assert_rc 0; assert_out 'Example:'; assert_out 'restart --dry-run'
+  assert_not_called 'systemctl|journalctl'
+  D exec ai-server status; assert_rc 1
+  D exec ai-server logs; assert_rc 1
+  D exec ai-server logs --lines nope; assert_rc 2
 }
 
 test_help_names_the_commands() {
