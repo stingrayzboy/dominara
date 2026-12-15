@@ -115,3 +115,10 @@ state. `ip` shows local addresses and `devices` lists peers. `connect` and
 with a matching local logind session. SSH, browser terminals and unverified
 sessions are refused. Disconnecting keeps the account but makes services
 bound to Tailscale unavailable.
+
+## Administration console
+
+`exec console url` lists candidate IPv4 URLs; choose the address on your home
+network. `check` tests socket activation and an unauthenticated local Cockpit
+ping. `sessions` lists Cockpit login sessions. Service actions control the
+listening socket and do not sign users out.
