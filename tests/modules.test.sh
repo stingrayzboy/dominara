@@ -52,7 +52,7 @@ test_the_active_modules_follow_the_enabled_services() {
 test_the_networks_a_set_of_units_needs() {
   setup; mx 'hs_unit_networks quadlet jellyfin | tr "\n" " "'; assert_eq "" "$O" "jellyfin has no network file"
   mx 'hs_unit_networks quadlet immich-server immich-database nextcloud | tr "\n" " "'; assert_eq "immich.network nextcloud.network " "$O"
-  mx 'hs_unit_networks quadlet $(hs_units_in quadlet) | tr "\n" " "'; assert_eq "ai-runtime.network immich.network monitoring.network nextcloud.network " "$O"
+  mx 'hs_unit_networks quadlet $(hs_units_in quadlet) | tr "\n" " "'; assert_eq "ai-client.network ai-runtime.network immich.network monitoring.network nextcloud.network " "$O"
 }
 test_what_every_module_requires_exists() {
   setup; mx 'for i in $(hs_mod_ids); do hs_mod_read $i; for r in $MOD_REQUIRES; do hs_mod_read $r >/dev/null 2>&1 || echo "$i requires missing $r"; done; done'; assert_eq "" "$O"

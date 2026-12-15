@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Focused Phase 1 checks: gateway contract, approved model import and GPU drop-in safety.
+# Focused AI checks: approved model import and GPU drop-in safety.
 . "$(dirname "$0")/lib.sh"
 
 setup_model_tests() {
