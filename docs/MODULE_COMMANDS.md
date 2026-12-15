@@ -29,3 +29,12 @@ with the displayed ID. Ollama manages its shared layers. The command also
 removes the matching verified catalog or newly recorded live GGUF unless
 `--keep-download` is set. `--download-only` works with the runtime offline.
 Older live files without records are preserved; no conversations are removed.
+
+## Chat client
+
+`exec ai-client check` tests Open WebUI readiness (including its database)
+and then the container's configured
+Ollama endpoint from inside the container. `backend` shows its environment
+setting, `models` lists that backend's models and `storage` measures chat
+data. These probe the configured server, not per-user permissions or any
+extra connections added in the web UI.
