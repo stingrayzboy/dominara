@@ -2,16 +2,21 @@
 # Verify the AI server's network is internal and a real completion works, without printing the prompt or the answer.
 set -euo pipefail
 [ "$(id -u)" != 0 ] || { echo "Run as your normal user, not root." >&2; exit 1; }
-cd "$(dirname "$0")/.."
+here="$(cd "$(dirname "$0")/.." && pwd)"
+. "$here/lib/config.sh" && hs_config_load services network || exit 1
+. "$here/lib/render.sh"
+host="$(hs_bind_host EXPOSE_AI_SERVER)"
 network_internal=$(podman network inspect ai-runtime --format '{{.Internal}}' 2>/dev/null || true)
 [ "$network_internal" = true ] || { echo "The AI network is not present and marked internal; install ai-server first." >&2; exit 1; }
 
-python3 - <<'PY'
+python3 - "$host" <<'PY'
 import json
+import sys
 import time
 import urllib.error
 import urllib.request
 
+host = sys.argv[1]
 payload = json.dumps({
     "model": "qwen3-4b-q4km",
     "messages": [{"role": "user", "content": "Reply with exactly: offline inference OK"}],
@@ -20,7 +25,7 @@ payload = json.dumps({
     "reasoning_effort": "none",
 }).encode()
 request = urllib.request.Request(
-    "http://127.0.0.1:11434/v1/chat/completions",
+    f"http://{host}:11434/v1/chat/completions",
     data=payload,
     headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
     method="POST",
@@ -34,7 +39,7 @@ except urllib.error.HTTPError as exc:
         raise SystemExit("No local model is installed; run scripts/ai-model.sh install qwen3-4b-q4km.")
     raise SystemExit(f"The AI server returned HTTP {exc.code}.")
 except (urllib.error.URLError, TimeoutError) as exc:
-    raise SystemExit(f"The AI server is not answering on 127.0.0.1:11434 ({getattr(exc, 'reason', 'timeout')}); is ai-server installed and running?")
+    raise SystemExit(f"The AI server is not answering on {host}:11434 ({getattr(exc, 'reason', 'timeout')}); is ai-server installed and running?")
 
 try:
     text = result["choices"][0]["message"]["content"].strip()

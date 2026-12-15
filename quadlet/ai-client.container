@@ -4,6 +4,7 @@ Description=Open WebUI chat interface
 [Container]
 Image=ghcr.io/open-webui/open-webui:v0.14.0@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10
 ContainerName=ai-client
+Network=ai-client.network
 PublishPort=8080:8080
 Volume=%h/homeserver/appdata/ai-client/data:/app/backend/data:Z
 EnvironmentFile=%h/homeserver/appdata/ai-client/client.env
