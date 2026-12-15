@@ -26,7 +26,7 @@ test_installs_every_unit_file() {
   local f; for f in $(default_units) $(cd "$REPO" && bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_unit_networks quadlet "$(hs_services_closure quadlet "$SERVICES_ENABLED")"'); do
     f="$REPO/quadlet/$f"; [ -f "$f" ] || f="$REPO/quadlet/$f.container"; assert_file "$(U)/$(basename "$f")"
   done
-  assert_no_file "$(U)/ai-gateway.container"; assert_no_file "$(U)/ai-runtime.container"
+  assert_no_file "$(U)/ai-client.container"; assert_no_file "$(U)/ai-runtime.container"
 }
 test_installs_monitoring_configs_and_dashboards() {
   require_linux || return 0; setup; boot; assert_rc 0

@@ -16,7 +16,7 @@ h=$(podman ps --format '{{.Status}}' | grep -c '(healthy)'); n=$(podman ps -q | 
 echo "containers: $n running, $h healthy (expect $want_n running, $want_h healthy$nohc_txt)"
 [ "$n" -ge "$want_n" ] && [ "$h" -ge "$want_h" ] || bad=1
 open=""
-for t in jellyfin=$PORT_JELLYFIN:/health:Jellyfin immich-server=$PORT_IMMICH:/api/server/ping:Immich nextcloud=$PORT_NEXTCLOUD:/status.php:Nextcloud grafana=$PORT_GRAFANA:/api/health:Grafana prometheus=9090:/-/ready:Prometheus; do
+for t in jellyfin=$PORT_JELLYFIN:/health:Jellyfin immich-server=$PORT_IMMICH:/api/server/ping:Immich nextcloud=$PORT_NEXTCLOUD:/status.php:Nextcloud grafana=$PORT_GRAFANA:/api/health:Grafana prometheus=9090:/-/ready:Prometheus ai-client=$PORT_AI_CLIENT:/health:OpenWebUI; do
   unit=${t%%=*}; t=${t#*=}
   hs_services_closure "$q" "$SERVICES_ENABLED" | grep -qx "$unit" || continue
   p=${t%%:*}; r=${t#*:}; path=${r%%:*}; name=${r#*:}

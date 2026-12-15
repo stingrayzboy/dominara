@@ -4,7 +4,7 @@
 #   scripts/setup-secrets.sh                 ask for each secret; press Enter to have a strong random one generated and shown to you
 #   scripts/setup-secrets.sh --generate      ask nothing: generate everything (also what happens when no person is at the keyboard)
 #   scripts/setup-secrets.sh --generate --print     the same, and show the generated passwords on screen
-#   options:  --only LIST       only for these groups (comma separated: immich,nextcloud,grafana,ai); the default is all three, and
+#   options:  --only LIST       only for these groups (comma separated: immich,nextcloud,grafana,ai-client); the default is immich,nextcloud,grafana, and
 #                               bootstrap.sh passes the ones for the modules you chose
 #             --templates DIR   where the *.env.example files are   (default: ../env next to this script, or next to it)
 #             --target DIR      where the env files go              (default: ~/homeserver/appdata)
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$templates" ] || { if [ -d "$here/../env" ]; then templates="$here/../env"; else templates="$here"; fi; }
-for f in grafana immich-server immich-postgres nextcloud-server nextcloud-postgres ai; do
+for f in grafana immich-server immich-postgres nextcloud-server nextcloud-postgres ai-client; do
   [ -r "$templates/$f.env.example" ] || { echo "Cannot find $templates/$f.env.example" >&2; exit 1; }
 done
 
@@ -101,19 +101,19 @@ mk() { # mk TEMPLATE TARGETFILE
 IS="$target/immich/server.env";  IP="$target/immich/postgres.env"
 NS="$target/nextcloud/server.env"; NP="$target/nextcloud/postgres.env"
 GR="$target/grafana/grafana.env"
-AI="$target/ai-gateway/gateway.env"
+AI="$target/ai-client/client.env"
 
 st_immich=$(group_state "$IS" "$IP"); st_nc=$(group_state "$NS" "$NP"); st_gr=$(group_state "$GR"); st_ai=$(group_state "$AI")
 want() { case ",$only," in *",$1,"*) return 0 ;; esac; return 1; }
-for g in $(echo "$only" | tr ',' ' '); do case "$g" in immich|nextcloud|grafana|ai) ;; *) echo "unknown group in --only: $g (immich, nextcloud, grafana, ai)" >&2; exit 2 ;; esac; done
+for g in $(echo "$only" | tr ',' ' '); do case "$g" in immich|nextcloud|grafana|ai-client) ;; *) echo "unknown group in --only: $g (immich, nextcloud, grafana, ai-client)" >&2; exit 2 ;; esac; done
 # a group that was not asked for counts as done
 want immich || st_immich=complete; want nextcloud || st_nc=complete; want grafana || st_gr=complete
-want ai || st_ai=complete
+want ai-client || st_ai=complete
 
 if [ "$st_immich" = complete ] && [ "$st_nc" = complete ] && [ "$st_gr" = complete ] && [ "$st_ai" = complete ]; then
   say "All env files already exist and are filled in. Nothing to do. (Existing files are never overwritten.)"; exit 0
 fi
-for pair in "Immich:$st_immich" "Nextcloud:$st_nc" "Grafana:$st_gr" "AI gateway:$st_ai"; do
+for pair in "Immich:$st_immich" "Nextcloud:$st_nc" "Grafana:$st_gr" "AI chat interface:$st_ai"; do
   if [ "${pair#*:}" = partial ]; then
     say "The ${pair%%:*} env files are only partly there (or still contain CHANGE_ME). I will not guess: fix them by hand (see env/*.example) or delete them and run this again." >&2; exit 1
   fi
@@ -160,10 +160,9 @@ if want grafana && [ "$st_gr" = absent ]; then
   ask "Grafana (dashboards) admin password (user name: admin)"; pw="$answer"; record "Grafana admin login (user: admin)" "$GR"
   mk grafana "$GR"; set_kv "$GR" GF_SECURITY_ADMIN_PASSWORD "$pw"
 fi
-if want ai && [ "$st_ai" = absent ]; then
-  ask "AI Copilot API token"; cpw="$answer"; record "AI Copilot API token" "$AI"
-  ask "AI Personal API token"; ppw="$answer"; record "AI Personal API token" "$AI"
-  mk ai "$AI"; set_kv "$AI" AI_COPILOT_TOKEN "$cpw"; set_kv "$AI" AI_PERSONAL_TOKEN "$ppw"
+if want ai-client && [ "$st_ai" = absent ]; then
+  ask "Open WebUI session secret"; spw="$answer"; record "Open WebUI session secret" "$AI"
+  mk ai-client "$AI"; set_kv "$AI" WEBUI_SECRET_KEY "$spw"
 fi
 
 # --- check what we wrote -------------------------------------------------------------------------------
@@ -192,8 +191,8 @@ if [ "${#reveal[@]}" -gt 0 ]; then
   else
     say "  Generated credentials were NOT printed (no person at a terminal, so they stay out of logs and chat)."
     say "  To read generated credentials yourself, open their private files under ~/homeserver/appdata/ on the server."
-    if [ -n "$(printf '%s\n' "${summary[@]}" | grep -F 'AI ' || true)" ]; then
-      say "  AI workspace tokens are in:             ~/homeserver/appdata/ai-gateway/gateway.env"
+    if [ -n "$(printf '%s\n' "${summary[@]}" | grep -F 'Open WebUI' || true)" ]; then
+      say "  The AI chat interface's secret is in:   ~/homeserver/appdata/ai-client/client.env"
     fi
     say "  and copy them into a password manager."
   fi

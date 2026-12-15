@@ -1,0 +1,8 @@
+TITLE: Install a model and connect your AI
+URL: http://{ADDRESS}:11434
+WHY: The AI server starts without a model, and it has no login of its own: every device on your home network can reach it.
+STEP: On the server, run scripts/ai-model.sh list to review the local catalog, then scripts/ai-model.sh install qwen3-4b-q4km to approve and import it (the download is checksum-checked).
+STEP: Run scripts/ai-check.sh to confirm a local completion works without printing the prompt.
+STEP: For the chat interface, install ai-client: Open WebUI is already pointed at this server.
+STEP: From OpenCode on another device, use base URL http://{ADDRESS}:11434/v1, any API key string, and model qwen3-4b-q4km.
+STEP: NVIDIA owners can run scripts/ai-gpu.sh enable to opt in to GPU access, then scripts/ai-check.sh again.

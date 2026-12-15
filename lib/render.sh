@@ -52,7 +52,7 @@ hs_render_dropin() {
   if [ "$want" != "$base_args" ]; then
     body="${body}PodmanArgs=${_HS_NL}"; [ -z "$want" ] || body="${body}PodmanArgs=$want${_HS_NL}"
   fi
-  # the published ports: the web port (a setting for four units) and who may reach them (EXPOSE_*, for six units). Every other published port of the
+  # the published ports: the web port (a setting for five units) and who may reach them (EXPOSE_*, for eight units). Every other published port of the
   # unit is kept as it is, and the whole PublishPort list is reset and set again, because a drop-in would only add to it.
   local pinfo pvar="" cport="" evar want_p="" spec proto cont rest host ip line out="" pchanged=0 want_ip="" have_expose=0
   pinfo="$(_hs_port_for "$u")"; evar="$(_hs_expose_for "$u")"
@@ -83,6 +83,11 @@ hs_render_dropin() {
   wants_au=0; _hs_words_have "${UPDATE_UNITS:-}" "$u" && wants_au=1
   if [ "$wants_au" = 1 ] && [ "$has_au" = 0 ]; then body="${body}AutoUpdate=registry${_HS_NL}"
   elif [ "$wants_au" = 0 ] && [ "$has_au" = 1 ]; then body="${body}AutoUpdate=${_HS_NL}"; fi
+  # the chat interface's AI server address: a later Environment= line for the same name wins
+  if [ "$u" = ai-client ] && [ -n "${AI_SERVER_URL:-}" ]; then
+    local cur_url; cur_url="$(sed -n 's/^Environment=OLLAMA_BASE_URL=//p' "$f" | head -1)"
+    [ "$cur_url" = "$AI_SERVER_URL" ] || body="${body}Environment=OLLAMA_BASE_URL=$AI_SERVER_URL${_HS_NL}"
+  fi
   [ -n "$body" ] || return 0
   printf '%s\n[Container]\n%s' "$HS_RENDER_MARK" "$body"
 }
@@ -93,6 +98,7 @@ _HS_NL="
 _hs_port_for() {
   case "$1" in
     jellyfin) echo "PORT_JELLYFIN 8096" ;; immich-server) echo "PORT_IMMICH 2283" ;; nextcloud) echo "PORT_NEXTCLOUD 80" ;; grafana) echo "PORT_GRAFANA 3000" ;;
+    ai-client) echo "PORT_AI_CLIENT 8080" ;;
   esac
 }
 
@@ -100,7 +106,7 @@ _hs_port_for() {
 _hs_expose_for() {
   case "$1" in
     jellyfin) echo EXPOSE_JELLYFIN ;; immich-server) echo EXPOSE_IMMICH ;; nextcloud) echo EXPOSE_NEXTCLOUD ;; grafana) echo EXPOSE_GRAFANA ;;
-    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;;
+    loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;; ai-runtime) echo EXPOSE_AI_SERVER ;; ai-client) echo EXPOSE_AI_CLIENT ;;
   esac
 }
 

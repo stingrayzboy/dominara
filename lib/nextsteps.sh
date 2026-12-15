@@ -22,6 +22,8 @@ ns_check() {
                 case "$code" in 200|301|302) echo done ;; 000|"") echo unknown ;; *) echo todo ;; esac ;;
     remote)     command -v tailscale >/dev/null 2>&1 || { echo unknown; return 0; }
                 case "$(tailscale status --json 2>/dev/null | grep -o '"BackendState": *"[A-Za-z]*"' | head -1)" in *Running*) echo done ;; *) echo todo ;; esac ;;
+    ai-server)  body="$(ns_http "http://127.0.0.1:11434/api/tags")"; [ -n "$body" ] || { echo unknown; return 0; }
+                case "$body" in *'"name":"qwen3-4b-q4km'*) echo done ;; *) echo todo ;; esac ;;
     *)          echo unknown ;;
   esac
 }

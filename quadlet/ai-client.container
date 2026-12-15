@@ -1,0 +1,25 @@
+[Unit]
+Description=Open WebUI chat interface
+
+[Container]
+Image=ghcr.io/open-webui/open-webui:v0.14.0@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10
+ContainerName=ai-client
+PublishPort=8080:8080
+Volume=%h/homeserver/appdata/ai-client/data:/app/backend/data:Z
+EnvironmentFile=%h/homeserver/appdata/ai-client/client.env
+Environment=OLLAMA_BASE_URL=http://host.containers.internal:11434
+Environment=ENABLE_VERSION_UPDATE_CHECK=false
+HealthCmd=curl --silent --fail http://127.0.0.1:8080/health
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=10
+HealthStartPeriod=60s
+
+[Service]
+PodmanArgs=--memory=2g --memory-swap=2g
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target
