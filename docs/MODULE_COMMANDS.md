@@ -106,3 +106,12 @@ for results and `schedule` for timers. `snapshots`, `browse latest [PATH]`
 and `restore latest EMPTY_FOLDER [PATH ...]` use the existing restore tool.
 Choose a scratch folder outside live data and the backup drive. This restores
 files only and never loads a database.
+
+## Remote access
+
+`exec remote status` checks the daemon; `check` checks Tailscale's connection
+state. `ip` shows local addresses and `devices` lists peers. `connect` and
+`disconnect` use the installed client. Disconnect at a physical Linux console
+with a matching local logind session. SSH, browser terminals and unverified
+sessions are refused. Disconnecting keeps the account but makes services
+bound to Tailscale unavailable.
