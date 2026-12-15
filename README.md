@@ -208,15 +208,15 @@ Two modules make the server a private AI machine, and neither runs unless you ch
 ### Set it up
 
 ```bash
-dominara add ai-server                  # or: scripts/module.sh install ai-server
-scripts/ai-model.sh list                # what the local catalog offers (nothing is contacted)
-scripts/ai-model.sh install qwen3-4b-q4km  # shows source, licence, size and checksum; then downloads and imports
-scripts/ai-check.sh                     # one real completion: proves it works without printing the prompt
+dominara add ai-server
+dominara exec ai-server list                   # what the local catalog offers (nothing is contacted)
+dominara exec ai-server install qwen3-4b-q4km  # shows source, licence, size and checksum; then downloads and imports
+dominara exec ai-server check                  # one real completion: proves it works without printing the prompt
 
-dominara add ai-client                  # Open WebUI, on port 8080
+dominara add ai-client                   # Open WebUI, on port 8080
 ```
 
-Then open `http://<server-address>:8080`: the first account you create is the administrator, and the chat page is already pointed at this machine's AI server. If you have an NVIDIA card, `scripts/ai-gpu.sh enable` gives the runtime access to it (it explains and asks first); run `scripts/ai-check.sh` afterwards.
+Then open `http://<server-address>:8080`: the first account you create is the administrator, and the chat page is already pointed at this machine's AI server. If you have an NVIDIA card, `dominara exec ai-server gpu enable` gives the runtime access to it (it explains and asks first); run `dominara exec ai-server check` afterwards.
 
 Nothing else is required. Both modules are opt-in; the AI runtime is not part of the default service list.
 
@@ -246,7 +246,7 @@ Put a changed value in `~/.config/homeserver/<file>.conf`, then run `scripts/boo
 ### Change the model
 
 - **In the chat page (`ai-client`):** the model selector in the top bar lists what the AI server has. Its admin settings can also add another Ollama or OpenAI-compatible server. It cannot download a new model for you while the runtime has no internet access.
-- **On the server (`ai-server`):** `scripts/ai-model.sh list` shows the reviewed catalog, and `scripts/ai-model.sh install <id>` downloads, checksum-checks and imports one.
+- **On the server (`ai-server`):** `dominara exec ai-server list` shows the reviewed catalog, and `dominara exec ai-server install <id>` downloads, checksum-checks and imports one. The scripts under `scripts/` (`ai-model.sh`, `ai-check.sh`, `ai-gpu.sh`) are the engine underneath; the `exec` command runs them for you.
 - **What is installed:** `podman exec ai-runtime ollama list`. Remove one with `podman exec ai-runtime ollama rm <model>` (the downloaded file in `~/homeserver/appdata/ai/models` stays until you delete it).
 - **A model outside the catalog (manual):** download its `.gguf` into `~/homeserver/appdata/ai/models/`, write a `Modelfile` there whose only line is `FROM /root/.ollama/<file>.gguf`, then run `podman exec ai-runtime ollama create <name> -f /root/.ollama/Modelfile`. The catalog is the reviewed path; this one asks you to judge the file yourself.
 - A bigger model or longer context needs more memory. If it does not fit, lower the context or parallel slots in `quadlet/ai-runtime.container`, or use a smaller model.
