@@ -66,3 +66,12 @@ queries require an administrator. Use `statistics`, `users`, `jobs`,
 the application; `ml check`, `ml status`, `ml logs` and `ml restart` target
 only the optional machine learning service. A successful ping does not prove
 that a phone upload or a machine learning job succeeded.
+
+## Network shares
+
+`exec nas check` validates Samba configuration and service state. `shares`,
+`connections`, `users`, `permissions` and `storage` inspect share paths,
+clients, Samba accounts and local folders. `password` changes your existing
+Samba password in a terminal. Choose a permanent whole-disk path from
+`disks` for `smart /dev/disk/by-id/ID` when SMART tools are installed.
+Service changes affect `smbd` only and can interrupt transfers.
