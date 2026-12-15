@@ -63,6 +63,8 @@ head1 "2. Files copied by hand"
 prof="$(ssh "$HOST" 'if test -e /proc/driver/nvidia/version && { test -e /etc/cdi/nvidia.yaml || test -e /var/run/cdi/nvidia.yaml; }; then echo nvidia; fi' 2>/dev/null || true)"
 if [ "$prof" = nvidia ]; then dashdir=monitoring/grafana/profiles/nvidia/dashboards; else dashdir=monitoring/grafana/dashboards; fi
 manifest='monitoring/alloy.alloy|homelab/monitoring/alloy.alloy||alloy
+services/ai-config/server.py|homeserver/appdata/ai-config/code/server.py||ai-config
+modules/ai-server/models.conf|homeserver/appdata/ai-config/code/models.conf||ai-config
 systemd-user/podman-auto-update.timer.d/schedule.conf|.config/systemd/user/podman-auto-update.timer.d/schedule.conf|
 monitoring/grafana/provisioning/datasources/datasources.yml|homelab/monitoring/grafana-provisioning/datasources/datasources.yml||grafana
 monitoring/grafana/provisioning/dashboards/dashboards.yml|homelab/monitoring/grafana-provisioning/dashboards/dashboards.yml||grafana

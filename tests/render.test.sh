@@ -219,6 +219,7 @@ test_exposure_changes_the_address_a_port_is_published_on_and_only_that() {
   usercfg network 'EXPOSE_LOKI=lan'; pr loki; assert_out "PublishPort="; assert_out "PublishPort=3100:3100"; assert_not_out "127.0.0.1"
   usercfg network 'EXPOSE_JELLYFIN=localhost' 'PORT_JELLYFIN=8920'; pr jellyfin; assert_out "PublishPort=127.0.0.1:8920:8096"; assert_out "PublishPort=127.0.0.1:7359:7359/udp"
   usercfg network 'EXPOSE_AI_SERVER=localhost'; pr ai-runtime; assert_out "PublishPort=127.0.0.1:11434:11434"
+  pr ai-config; assert_out "PublishPort=127.0.0.1:11435:11435"
   usercfg network 'PORT_AI_CLIENT=8180' 'EXPOSE_AI_CLIENT=localhost'; pr ai-client; assert_out "PublishPort=127.0.0.1:8180:8080"
   usercfg services 'AI_SERVER_URL=http://192.168.1.9:11434'; pr ai-client; assert_out "Environment=OLLAMA_BASE_URL=http://192.168.1.9:11434"
 }

@@ -183,7 +183,7 @@ EOT
   # every other per-container limit is empty (the units have no limit), so the default settings make no drop-in
   local others; others=$(bash "$TOOL" show | awk '$1 ~ /^SVC_/ && $1 != "SVC_LOKI_MEMORY_MAX" && $1 != "SVC_ALLOY_MEMORY_MAX" && $1 != "SVC_AI_CLIENT_MEMORY_MAX" && $2 !~ /^\(/ {print $1}')
   assert_eq "" "$others" "limits that default to something"
-  assert_eq 77 "$(bash "$TOOL" show | wc -l | tr -d ' ')" "the number of settings: add the new one to this table"
+  assert_eq 79 "$(bash "$TOOL" show | wc -l | tr -d ' ')" "the number of settings: add the new one to this table"
 }
 
 # ---- scripts/config.sh ----

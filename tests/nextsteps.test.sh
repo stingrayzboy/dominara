@@ -24,9 +24,16 @@ test_a_module_is_done_when_the_server_says_its_first_setup_is_finished() {
 test_nothing_is_guessed_when_a_service_does_not_answer_or_cannot_be_checked() {
   world; check media; assert_eq unknown "$O"; check photos; assert_eq unknown "$O"; check console; assert_eq unknown "$O"; check nas; assert_eq unknown "$O"; check backup; assert_eq unknown "$O"
 }
-test_the_ai_server_ticks_only_when_the_model_is_installed() {
+test_the_ai_server_ticks_only_when_the_active_model_is_installed() {
   world
+  local active="$HOME/homeserver/appdata/ai-config/code/active-model"
   answer 11434 '{"models":[{"name":"qwen3-4b-q4km:latest"}]}'; check ai-server; assert_eq done "$O"
+  # a model whose ID merely starts with the active one is not the active model
+  answer 11434 '{"models":[{"name":"qwen3-4b-q4km-extra:latest"}]}'; check ai-server; assert_eq todo "$O"
+  # another installed model is not the one OpenCode will ask for
+  answer 11434 '{"models":[{"name":"qwen3.5-9b-q4km:latest"}]}'; check ai-server; assert_eq todo "$O"
+  mkdir -p "$(dirname "$active")"; printf 'qwen3.5-9b-q4km\n' > "$active"; check ai-server; assert_eq done "$O"
+  printf '../not-a-model\n' > "$active"; check ai-server; assert_eq todo "$O"
   answer 11434 '{"models":[]}'; check ai-server; assert_eq todo "$O"
   rm -f "$SB/http-11434"; check ai-server; assert_eq unknown "$O"
 }

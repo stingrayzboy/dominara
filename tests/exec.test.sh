@@ -6,7 +6,7 @@ D() { run bash "$FAKE/scripts/dominara" "$@"; }
 test_a_module_runs_its_own_command() {
   mkrepo
   D exec ai-server list
-  assert_rc 0; assert_out "Local model catalog"; assert_out "qwen3-4b-q4km"
+  assert_rc 0; assert_out "Local model catalog"; assert_out "qwen3-4b-q4km"; assert_out "qwen3.5-9b-q4km"
 }
 
 test_an_unknown_module_or_command_is_refused() {
@@ -24,7 +24,7 @@ test_a_module_without_commands_says_so() {
 test_help_names_the_commands() {
   mkrepo
   D exec --help; assert_rc 0; assert_out "exec.sh MODULE COMMAND"
-  D exec ai-server --help; assert_rc 0; assert_out "ai-server.sh list"; assert_out "ai-server.sh gpu"
+  D exec ai-server --help; assert_rc 0; assert_out "ai-server.sh list [QUERY] [--offline]"; assert_out "ai-server.sh install"; assert_out "ai-server.sh use"; assert_out "ai-server.sh gpu"
 }
 
 test_apply_runs_bootstrap_with_the_options_given() {

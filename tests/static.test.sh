@@ -96,7 +96,7 @@ test_bootstrap_starts_the_enabled_services_and_the_defaults_reach_every_unit() {
   grep -q 'systemctl --user start \$SERVICES_ENABLED' scripts/bootstrap.sh || _fail "bootstrap.sh does not start SERVICES_ENABLED"
   closure=" $(bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"' | tr '\n' ' ') "
   # every container is either enabled by default or pulled in (Requires=) by one that is: a unit that nothing reaches would never run
-  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-client) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
+  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-config|ai-client) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
   assert_eq "" "$bad" "units the default settings would never start"
   for unit in $(sed -n 's/^SERVICES_ENABLED="\([^"]*\)".*/\1/p' config/services.example.conf); do [ -f "quadlet/$unit.container" ] || bad="$bad $unit(no unit)"; done
   assert_eq "" "$bad" "default enabled services without a unit file"
@@ -136,9 +136,13 @@ test_no_ai_attribution_in_history() {
 
 # ---- the repo's own manifests ------------------------------------------------------------------------------------------------
 test_drift_manifest_paths_exist_in_the_repo() {
-  local p bad=""
+  local p bad="" lp rp opt need badu=""
   for p in $(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | sed "s/^manifest='//; s/'\$//" | cut -d'|' -f1); do [ -e "$p" ] || bad="$bad $p"; done
   assert_eq "" "$bad" "drift.sh compares files that no longer exist in the repo"
+  while IFS='|' read -r lp rp opt need; do [ -z "$need" ] || [ -f "quadlet/$need.container" ] || badu="$badu $need"; done < <(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | sed "s/^manifest='//; s/'\$/p")
+  assert_eq "" "$badu" "drift.sh expects files to belong to units that do not exist"
+  assert_file_has scripts/drift.sh 'services/ai-config/server.py|homeserver/appdata/ai-config/code/server.py||ai-config'
+  assert_file_has scripts/drift.sh 'modules/ai-server/models.conf|homeserver/appdata/ai-config/code/models.conf||ai-config'
   [ "$(sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | wc -l | tr -d ' ')" -ge 15 ] || _fail "the drift manifest looks too short"
 }
 test_every_installed_file_exists() {
@@ -253,6 +257,16 @@ test_every_container_has_a_memory_and_a_cpu_setting_and_nothing_else_has() {
 }
 test_the_ai_server_is_reachable_and_the_ai_client_is_pinned() {
   assert_file_has quadlet/ai-runtime.container 'PublishPort=11434:11434'
+  assert_file_has quadlet/ai-config.container 'PublishPort=11435:11435'
+  assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_NUM_PARALLEL=1'
+  assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_CONTEXT_LENGTH=32768'
+  assert_file_has quadlet/ai-runtime.container 'Environment=OLLAMA_KEEP_ALIVE=30m'
+  # the served config must advertise the runtime's real context window, and the endpoint must have the catalog it names models from
+  assert_file_has quadlet/ai-config.container 'Environment=AI_CONTEXT_LENGTH=32768'
+  assert_eq "$(sed -n 's/^Environment=OLLAMA_CONTEXT_LENGTH=\([0-9]*\)$/\1/p' quadlet/ai-runtime.container)" "$(sed -n 's/^Environment=AI_CONTEXT_LENGTH=\([0-9]*\)$/\1/p' quadlet/ai-config.container)" "the served context window must match the runtime's"
+  assert_file_has scripts/bootstrap.sh 'appdata/ai-config/code/models.conf'
+  # one default model: the shell helper and the endpoint must agree, or a fresh install would advertise two
+  assert_eq "$(sed -n 's/^HS_AI_DEFAULT_MODEL_ID="${HS_AI_DEFAULT_MODEL_ID:-\([^}]*\)}"/\1/p' lib/aimodel.sh)" "$(sed -n 's/^DEFAULT_MODEL_ID = "\([^"]*\)"/\1/p' services/ai-config/server.py)" "the default model in lib/aimodel.sh and services/ai-config/server.py"
   assert_file_has quadlet/ai-client.container 'Image=ghcr.io/open-webui/open-webui:v0.14.0@sha256:'
   assert_file_has quadlet/ai-client.container 'Volume=%h/homeserver/appdata/ai-client/data:/app/backend/data'
 }
@@ -299,7 +313,7 @@ test_every_setting_marker_in_a_tracked_file_names_a_real_setting() {
   [ "$(grep -c '# @' monitoring/prometheus.yml)" = 1 ] && [ "$(grep -c '# @' monitoring/loki-config.yml)" = 1 ] || _fail "expected exactly one marked line in each monitoring file"
 }
 test_every_exposure_setting_has_a_unit_that_publishes_a_port() {
-  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy EXPOSE_AI_SERVER:ai-runtime EXPOSE_AI_CLIENT:ai-client"
+  local k u bad="" pairs="EXPOSE_JELLYFIN:jellyfin EXPOSE_IMMICH:immich-server EXPOSE_NEXTCLOUD:nextcloud EXPOSE_GRAFANA:grafana EXPOSE_LOKI:loki EXPOSE_ALLOY:alloy EXPOSE_AI_SERVER:ai-runtime EXPOSE_AI_SERVER:ai-config EXPOSE_AI_CLIENT:ai-client"
   for k in $pairs; do u=${k#*:}; k=${k%%:*}; grep -q "^$k=" config/network.example.conf || bad="$bad $k"; grep -q '^PublishPort=' "quadlet/$u.container" || bad="$bad $u(publishes nothing)"; grep -q "$k" lib/render.sh || bad="$bad $k(render.sh)"; done
   assert_eq "" "$bad" "exposure settings that are not wired through"
   assert_eq "127.0.0.1" "$(sed -n 's/^PublishPort=\([0-9.]*\):3100:3100/\1/p' quadlet/loki.container)" "loki's own binding must match EXPOSE_LOKI's default (localhost)"

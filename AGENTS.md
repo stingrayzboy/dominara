@@ -205,16 +205,26 @@ Two opt-in modules, neither in the default service list:
 
 | Module | Unit | What it is |
 | --- | --- | --- |
-| `ai-server` | `ai-runtime` | Ollama, pinned by digest, serving the OpenAI-compatible API on **port 11434**. 32,768-token context, two parallel slots, `q8_0` KV cache with flash attention, and **no memory or CPU limit** on purpose. Its Podman network is `Internal=true` (no outbound access). |
+| `ai-server` | `ai-runtime`, `ai-config` | Ollama, pinned by digest, serving the OpenAI-compatible API on **port 11434**. 32,768-token context, one request slot (two 32k slots spilled layers to CPU on an 8 GiB GPU; a second client waits), 30-minute keep-alive, `q8_0` KV cache with flash attention, and **no memory or CPU limit** on purpose. Its Podman network is `Internal=true` (no outbound access). `ai-config` serves the OpenCode config on port 11435 (no secret): the active model, named from `models.conf`, selected as the default, with `reasoning_effort: none` so Qwen3 does not hide short replies in thinking. |
 | `ai-client` | `ai-client` | Open WebUI (pinned by digest), the chat page on port 8080. It talks to `AI_SERVER_URL` (default `http://host.containers.internal:11434`), so the server may be on this machine or another. Its data and conversations are under `~/homeserver/appdata/ai-client`; it has its own login. |
 
 - The model API has **no login of its own**: anything that can reach 11434 can use or delete models. The
   network boundary (home LAN, or Tailscale) is the trust boundary, the API is HTTP and unencrypted, and
   the port must never be forwarded. `EXPOSE_AI_SERVER` and `EXPOSE_AI_CLIENT` decide who can reach them.
-- Models are downloaded on the host after a review (`dominara exec ai-server install qwen3-4b-q4km`), then
-  imported into the runtime; the runtime never downloads. `dominara exec ai-server list|check` and
-  `gpu enable|disable|status` are the rest. `dominara exec MODULE COMMAND` dispatches to
-  `scripts/MODULE.sh`; `dominara apply` is `bootstrap.sh`.
+- Models come from the reviewed, pinned catalog in `modules/ai-server/models.conf`
+  (`qwen3-4b-q4km`, `qwen3.5-9b-q4km`, `qwen3-8b-q4km`, `qwen2.5-coder-7b-instruct-q4km`) or from live
+  public listings of Ollama library tags and Hugging Face GGUF repositories. `dominara exec ai-server list
+  [QUERY] [--offline]` shows the catalog and, unless `--offline`, fetches live listings with `curl` and
+  parses them with `scripts/ai-live.py`; failures are skipped without hiding the catalog. `install <model>`
+  accepts a catalog ID, an Ollama tag (`name:tag`), or a Hugging Face `owner/repo[/FILE.gguf]`: it asks for
+  confirmation at the terminal, downloads or pulls on the host (never from the runtime's internal network),
+  verifies checksums where available, imports, and records the active model. `use <model-id>` switches among
+  installed models. Ollama library pulls use a temporary host-side container running the pinned Ollama image
+  with a local server; the runtime's own outbound network stays internal. `check` tests the active model, and
+  `gpu enable|disable|status` manages NVIDIA CDI access. `dominara exec MODULE COMMAND` dispatches to
+  `scripts/MODULE.sh`; `dominara apply` is `bootstrap.sh`. The active ID is in
+  `~/homeserver/appdata/ai-config/code/active-model`, which `ai-config` reads per request so OpenCode's
+  served config follows the active model.
 - The GPU is opt-in and only after terminal confirmation: `scripts/ai-gpu.sh enable` writes an NVIDIA CDI
   drop-in. Never attach a GPU device automatically.
 - Design, honest limits and hardware notes: [`docs/AI_PLATFORM.md`](docs/AI_PLATFORM.md).
