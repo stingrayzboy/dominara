@@ -1,0 +1,6 @@
+TITLE: Choose your indexers in Prowlarr
+URL: http://{ADDRESS}:{PORT_PROWLARR}/
+WHY: Indexers are not supplied. Only connect services you choose.
+STEP: Require authentication for every address and choose a private login.
+STEP: Add one indexer and use Test. Keep its account details in Prowlarr.
+STEP: In Apps, test each manager separately (http://radarr:7878 or http://sonarr:8989 on the private network). Review sync options before saving.

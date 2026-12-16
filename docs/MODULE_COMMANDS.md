@@ -121,6 +121,13 @@ on localhost:8989 before changing `EXPOSE_SONARR`. `SONARR_IMPORT=yes` in
 read-only. Apply, restart Sonarr and test a copy of one episode. Use
 `http://sonarr:8989` from the bridge.
 
+### Prowlarr
+
+`add prowlarr` needs no library or download directory. Set a private login
+on localhost:9696 before changing `EXPOSE_PROWLARR`. Test each indexer and
+each manager separately before enabling sync. The internal address is
+`http://prowlarr:9696`.
+
 ## Monitoring
 
 Open Grafana (port 3000 by default). Grafana queries `http://prometheus:9090`

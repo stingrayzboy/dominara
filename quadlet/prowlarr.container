@@ -1,0 +1,29 @@
+[Unit]
+Description=Prowlarr indexer manager
+
+[Container]
+Image=ghcr.io/linuxserver/prowlarr:3.1.0.5799-ls173@sha256:1aa1afd6c10534389d0659d61108d9a5a983dff0e7e03e39c93b53a64c2df0e0
+ContainerName=prowlarr
+Network=media-apps.network
+PublishPort=127.0.0.1:9696:9696
+UserNS=keep-id:uid=1000,gid=1000
+User=1000:1000
+DropCapability=all
+NoNewPrivileges=true
+LogDriver=none
+Volume=%h/homeserver/appdata/prowlarr:/config:Z
+Entrypoint=/app/prowlarr/bin/Prowlarr
+Exec=-nobrowser -data=/config
+HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:9696/ping
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=60s
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target
