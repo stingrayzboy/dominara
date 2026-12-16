@@ -20,11 +20,16 @@ for t in jellyfin=$PORT_JELLYFIN:/health:Jellyfin immich-server=$PORT_IMMICH:/ap
   unit=${t%%=*}; t=${t#*=}
   hs_services_closure "$q" "$SERVICES_ENABLED" | grep -qx "$unit" || continue
   p=${t%%:*}; r=${t#*:}; path=${r%%:*}; name=${r#*:}
+  if [ "$unit" = prometheus ]; then
+    timeout 10 podman exec prometheus wget -q -T 8 -O /dev/null "http://127.0.0.1:$p$path" && ok=OK || { ok="NOT YET"; bad=1; }
+    printf '  %-11s internal   %s\n' "$name" "$ok"
+    continue
+  fi
   ev=$(_hs_expose_for "$unit"); h=127.0.0.1; [ -z "$ev" ] || h=$(hs_bind_host "$ev")   # a service on only the Tailscale address is asked there
   c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "http://$h:$p$path")
   [ "$c" = 200 ] && ok=OK || { ok="NOT YET"; bad=1; }
   printf '  %-11s port %-5s %s (%s)\n' "$name" "$p" "$ok" "$c"
-  [ "$unit" = prometheus ] || open="${open:+$open, }${open:+:}$p ($name)"
+  open="${open:+$open, }${open:+:}$p ($name)"
 done
 if [ "$bad" = 0 ]; then
   echo "All good.${open:+ Open http://$( (hostname -I 2>/dev/null || true) | awk '{print $1}')$(printf '%s' "$open" | sed 's/^\([0-9]\)/:\1/').}"

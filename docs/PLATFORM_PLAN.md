@@ -121,8 +121,7 @@ Container images stay pinned in the quadlet files, **not** in config: a pin is r
 | **`PORT_<NAME>`** | `PORT_JELLYFIN=8096`, `PORT_IMMICH=2283`, `PORT_NEXTCLOUD=8081`, `PORT_GRAFANA=3000`, `PORT_LOKI=3100`, `PORT_ALLOY=12345` | 2 |
 | **`EXPOSE_<NAME>`** | `lan` for Jellyfin, Immich, Nextcloud, Grafana; `localhost` for Loki and Alloy (`lan`, `localhost`, `tailscale`) | 3 |
 
-Prometheus and node-exporter use host networking and listen where their `Exec=` line says; they join `EXPOSE_*` in phase 3 through their listen
-address.
+Prometheus has no published port. Node-exporter listens on host loopback only.
 
 ### `config/monitoring.example.conf`
 
@@ -266,7 +265,7 @@ unit would quietly break monitoring and the health check.
 - **Who may reach a port.** `EXPOSE_JELLYFIN`, `_IMMICH`, `_NEXTCLOUD`, `_GRAFANA`, `_LOKI`, `_ALLOY` = `lan` (all networks, what the units always did),
   `localhost`, or `tailscale` (the machine's Tailscale address; no address is an error). It applies to every port the service publishes, and shares the one
   `PublishPort` reset-then-set with `PORT_*`. Loki and Alloy default to `localhost`, as their units already said. `check.sh` and `drift.sh` ask a
-  Tailscale-only service on its Tailscale address. Prometheus and node-exporter use host networking and are not covered.
+  Tailscale-only service on its Tailscale address. Prometheus and node-exporter have no exposure setting.
 - **Monitoring policy.** `PROM_RETENTION` is the flag on the one `Exec=` line of the Prometheus unit (a drop-in carries the whole line with that flag
   changed). `LOKI_RETENTION` and `SCRAPE_INTERVAL` live in two config files that `bootstrap.sh` copies: each now has one `# @SETTING` marker on the line that
   holds the value, `render-units.sh install` fills it in (a file with the default settings is byte-identical to the one in git), and `drift.sh` no longer

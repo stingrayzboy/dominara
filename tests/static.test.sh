@@ -70,6 +70,7 @@ test_networks_used_by_units_exist() {
 }
 test_unit_dependencies_exist() {
   local f d bad="" all=" $(for f in quadlet/*.container; do printf '%s ' "$(basename "$f" .container).service"; done) "
+  for f in systemd-user/*.service; do [ ! -f "$f" ] || all="$all${f##*/} "; done
   for f in quadlet/*.container; do
     for d in $(sed -n 's/^\(Requires\|After\|Wants\|BindsTo\)=//p' "$f"); do
       case "$d" in *.service) case "$all" in *" $d "*) ;; *) bad="$bad $f->$d" ;; esac ;; esac; done; done

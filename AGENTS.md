@@ -294,7 +294,7 @@ Follow [`README.md`](README.md), and do not start a phase until its check passes
   `systemctl` command.
 - **`Restart=always` needs `RestartSec=`**, or a crash loop trips systemd's start limit and the unit stays dead.
 - **`Network=host` needs a reason.** It shares the machine's whole network. Use it only to see the host's
-  interfaces (node-exporter) or reach a host-loopback service (Prometheus), and write the reason in the
+  interfaces (node-exporter). Keep Prometheus on `monitoring.network`. Write the reason in the
   unit. A container on its own network reaches host services via `host.containers.internal`, but **not**
   ones bound to `127.0.0.1`. After moving a container off host networking, test `localhost` **and**
   `127.0.0.1`: with Podman 5.7's pasta the port is on IPv4 and IPv6 regardless of a `0.0.0.0:` prefix, and
@@ -304,7 +304,7 @@ Follow [`README.md`](README.md), and do not start a phase until its check passes
 
 - **Never print an unmasked diff of unit files.** A password once appeared in a drift diff: mask any name
   containing `PASSWORD`, `PASSWD`, `PASS`, `PW`, `SECRET`, `TOKEN`, `KEY` or `CREDENTIAL`.
-- **Cockpit lives on port 9091, not 9090** (Prometheus has 9090). Install
+- **Cockpit lives on port 9091, not 9090** (reserved for legacy installs). Install
   `host/system/cockpit.socket.d/listen.conf` before the package, open it only for the LAN and Tailscale,
   and never expose it to the internet: it is a root-capable console.
 - **Redacting by pattern can hide a secret you then commit.** Before every push, search for known secret

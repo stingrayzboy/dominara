@@ -8,7 +8,7 @@ Image=docker.io/grafana/loki:3.7.11
 ContainerName=loki
 
 Network=monitoring.network
-# Reachable only from the monitoring network (Grafana, Alloy) and, for Prometheus's own scrape, from this machine's loopback.
+# Prometheus scrapes over the monitoring network. Local CLI checks use loopback.
 PublishPort=127.0.0.1:3100:3100
 
 Volume=%h/homelab/monitoring/loki-config.yml:/etc/loki/config.yml:ro,Z

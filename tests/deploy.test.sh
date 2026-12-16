@@ -68,6 +68,12 @@ test_several_changed_units_restart_in_one_command() {
   assert_eq 1 "$(grep -c 'systemctl --user restart' "$CALLS")" "restart commands issued"
   assert_called 'restart (jellyfin|grafana)\.service (jellyfin|grafana)\.service'
 }
+test_quadlet_only_deploy_stops_before_breaking_legacy_monitoring() {
+  require_linux || return 0; setup; changed prometheus.container
+  stub ssh 'case "$*" in *exporters.py*) exit 1 ;; esac'
+  apply; assert_rc 1; assert_err "Upgrade monitoring"
+  assert_not_called '^rsync -ai '; assert_not_called 'systemctl --user restart'
+}
 test_changes_that_are_not_container_units_restart_nothing() {
   require_linux || return 0; setup; changed monitoring.network; apply; assert_rc 0
   assert_out "No container units changed"; assert_not_called 'systemctl --user restart'; assert_called 'daemon-reload'

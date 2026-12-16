@@ -75,7 +75,11 @@ echo "  done"
 say "3/6 Configs and dashboards"
 . lib/profile.sh
 # the two files that hold a setting (the scrape interval, Loki's retention) are filled in from your settings; only a changed file is written
-if has prometheus; then scripts/render-units.sh install monitoring/prometheus.yml "$L/prometheus/prometheus.yml" || exit 1; fi
+if has prometheus; then
+  scripts/render-units.sh install monitoring/prometheus.yml "$L/prometheus/prometheus.yml" || exit 1
+  install -Dm644 monitoring/exporters.py "$L/exporters.py"
+  install -Dm644 systemd-user/monitoring-exporters.service "$HOME/.config/systemd/user/monitoring-exporters.service"
+fi
 if has loki; then scripts/render-units.sh install monitoring/loki-config.yml "$L/loki-config.yml" || exit 1; fi
 if has alloy; then install -m 644 monitoring/alloy.alloy "$L/"; fi
 if has grafana; then
@@ -180,6 +184,10 @@ if [ "$start" = 1 ]; then
     echo "  [$i/$n] downloading ${img%%@*}"; podman pull -q "$img" >/dev/null || { echo "  FAILED to download $img: check your internet connection and run this script again." >&2; exit 1; }; done
   # shellcheck disable=SC2086
   systemctl --user start $SERVICES_ENABLED $opt_units
+  # A start alone leaves the old host-networked container running on upgrades.
+  if has prometheus && [ "$(podman inspect --type container --format '{{.HostConfig.NetworkMode}}' prometheus)" = host ]; then
+    systemctl --user restart node-exporter.service prometheus.service
+  fi
   # a running ai-config keeps the code it started with, so restart it when its files changed (start would leave it running)
   if [ "${ai_config_changed:-0}" = 1 ] && systemctl --user is-active --quiet ai-config 2>/dev/null; then
     systemctl --user restart ai-config && echo "  ai-config restarted: the served code or catalog changed"

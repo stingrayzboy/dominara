@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib.sh"
 monitor() { run bash "$REPO/scripts/dominara" exec monitoring "$@"; }
+test_no_fallback_to_a_host_listener_when_prometheus_is_down() {
+  stub podman 'exit 125'
+  stub curl 'exit 0'
+  monitor check; assert_rc 1; assert_err "Prometheus is not ready"
+  assert_called '^podman exec prometheus wget .*9090/-/ready'
+  assert_not_called '^curl .*9090'
+}
+test_alerts_use_internal_prometheus_api() {
+  stub podman 'echo "{\"data\":{\"alerts\":[]}}"'
+  monitor alerts; assert_rc 0; assert_out 'Active alerts: 0'
+  assert_called '^podman exec prometheus wget .*9090/api/v1/alerts'
+  assert_not_called '^curl '
+}
+test_exporter_relay_restricts_host_access() {
+  require_linux || return 0
+  run python3 -B "$REPO/tests/exporters.py"
+  assert_rc 0
+}
 test_optional_target_and_required_target_failures() {
   export HS_LC_SYSROOT="$SB/root"
   local config="$HOME/homelab/monitoring/prometheus"
@@ -8,6 +26,8 @@ test_optional_target_and_required_target_failures() {
   printf '  - job_name: custom\n' > "$config/prometheus.yml"
   stub curl 'case "$*" in
     */api/health) echo "{\"database\":\"ok\"}" ;;
+  esac'
+  stub podman 'case "$*" in
     *targets*) printf "{\"data\":{\"activeTargets\":[%s]}}" "$TARGETS" ;;
   esac'
   local node='{"labels":{"job":"node"},"health":"up"}'
@@ -34,15 +54,16 @@ test_optional_target_and_required_target_failures() {
   monitor check; assert_rc 0
 }
 test_a_scrapable_service_may_not_be_ready() {
+  stub podman 'exit 0'
   stub curl 'case "$*" in *:3100/ready) exit 22 ;; esac'
   monitor check; assert_rc 1; assert_err 'Loki is not ready'
   stub curl 'case "$*" in *:12345/-/ready) exit 22 ;; esac'
   monitor check; assert_rc 1; assert_err 'Alloy is not ready'
 }
 test_unknown_reading_is_not_zero() {
-  stub curl 'echo "{\"data\":{\"result\":[]}}"'
+  stub podman 'echo "{\"data\":{\"result\":[]}}"'
   monitor gpu; assert_rc 1; assert_err 'No readings'
-  stub curl 'echo "{\"data\":{\"result\":[{\"metric\":{\"__name__\":\"homeserver_gpu_frequency_mhz\",\"card\":\"card0\"},\"value\":[1,\"0\"]}]}}"'
+  stub podman 'echo "{\"data\":{\"result\":[{\"metric\":{\"__name__\":\"homeserver_gpu_frequency_mhz\",\"card\":\"card0\"},\"value\":[1,\"0\"]}]}}"'
   local dir="$HOME/homelab/monitoring/textfile"
   mkdir -p "$dir"
   monitor gpu; assert_rc 1; assert_err "missing collector"

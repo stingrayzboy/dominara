@@ -15,7 +15,7 @@ op_begin monitoring user default "$@"
 . "$here/../lib/config.sh" && hs_config_load monitoring network || exit 1
 . "$here/../lib/render.sh"
 home="$HOME/homelab/monitoring"
-prom=http://127.0.0.1:9090
+prom_get() { timeout 12 podman exec prometheus wget -q -T 10 -O - "http://127.0.0.1:9090$1"; }
 get() { curl -q -fsS --noproxy '*' --max-time 10 "$@"; }
 case "$1" in
   retention)
@@ -35,7 +35,7 @@ PY
     ;;
   check|targets)
     if [ "$1" = check ]; then
-      get "$prom/-/ready" >/dev/null || op_error "Prometheus is not ready."
+      prom_get /-/ready >/dev/null || op_error "Prometheus is not ready."
       get "http://$(hs_bind_host EXPOSE_LOKI):3100/ready" >/dev/null || op_error "Loki is not ready."
       get "http://$(hs_bind_host EXPOSE_ALLOY):12345/-/ready" >/dev/null || op_error "Alloy is not ready."
       get "http://$(hs_bind_host EXPOSE_GRAFANA):$PORT_GRAFANA/api/health" |
@@ -49,7 +49,7 @@ PY
     # The renderer emits one static target per job in this format.
     jobs="$(awk '$1=="-" && $2=="job_name:" {print $3}' "$here/../monitoring/prometheus.yml" "$config")"
     [ -n "$jobs" ] || op_error "No scrape jobs found in $config."
-    get "$prom/api/v1/targets?state=active" | python3 -c '
+    prom_get "/api/v1/targets?state=active" | python3 -c '
 import json,sys
 targets = json.load(sys.stdin)["data"]["activeTargets"]
 expected = set(sys.argv[3].split())
@@ -73,7 +73,7 @@ for job in sorted(expected):
 sys.exit(int(bool(failed or expected) and sys.argv[2] == "check"))
 ' "$smart" "$1" "$jobs"
     exit ;;
-  alerts) get "$prom/api/v1/alerts" | python3 -c '
+  alerts) prom_get /api/v1/alerts | python3 -c '
 import json,sys
 alerts = json.load(sys.stdin)["data"]["alerts"]
 print("Active alerts:", len(alerts))
@@ -85,7 +85,8 @@ for alert in alerts:
   temperature) query='node_hwmon_temp_celsius or homeserver_nvidia_temperature_celsius' ;;
   *) op_usage "Unknown monitoring command: $1" ;;
 esac
-get -G --data-urlencode "query=($query) and on(job,instance) (up{job=\"node\"} == 1)" "$prom/api/v1/query" | python3 -c '
+encoded=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "($query) and on(job,instance) (up{job=\"node\"} == 1)")
+prom_get "/api/v1/query?query=$encoded" | python3 -c '
 import json, pathlib, sys, time
 samples = json.load(sys.stdin)["data"]["result"]
 if not samples:

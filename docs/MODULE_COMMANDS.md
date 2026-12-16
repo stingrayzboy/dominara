@@ -86,6 +86,21 @@ Nextcloud's application repair rather than reinstalling a module.
 
 ## Monitoring
 
+Open Grafana (port 3000 by default). Grafana queries `http://prometheus:9090`
+on the private monitoring network. Prometheus publishes no host port. The CLI
+queries it inside its container. Node and optional SMART metrics stay on host
+loopback; `monitoring-exporters.service` relays only `/metrics` to Prometheus's
+own loopback. Check `journalctl --user -u monitoring-exporters.service` if
+both jobs go down.
+
+**Upgrading from host networking:** with monitoring selected, run
+`scripts/bootstrap.sh` on the server from the updated checkout before using
+`scripts/deploy.sh`. This installs the relay and both configurations and
+restarts the old monitoring services. After a scrape interval, verify
+`exec monitoring check` and a Grafana dashboard. `podman port prometheus`
+should print nothing and `podman inspect --format '{{.HostConfig.NetworkMode}}' prometheus`
+must not say `host`. Check `ss -ltn 'sport = :9090'` for any other listener.
+
 `exec monitoring check` checks Prometheus, Loki and Alloy readiness, Grafana
 database health and required scrape jobs. `targets` reports missing jobs and
 distinguishes the optional SMART exporter. `alerts`, `gpu` and `temperature`

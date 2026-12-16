@@ -538,7 +538,7 @@ Not changed, deliberately: the web console still installs Cockpit's three plugin
 | The wizard becomes a second installer | it only writes settings and calls the tested engine; no install logic in `wizard.sh` |
 | Scope growth (more services) | a module is a folder; the wizard needs no change to list a new one |
 | Weak hardware chosen for heavy modules | the memory rules warn, set limits, or leave a module out, and say why |
-| Tailscale makes "all networks" mean "the whole tailnet" too | the explanation screen says so; the wizard lists what has no login; the engine's `EXPOSE_*` values can keep Loki and Alloy on this machine only (already the default); **Prometheus and node-exporter use host networking and cannot yet be limited, so a follow-up is proposed (question 6)** |
+| Tailscale makes "all networks" mean "the whole tailnet" too | Loki and Alloy default to localhost. Prometheus is private to Podman and node-exporter binds to loopback. |
 | Removal deletes something the person wanted | keep-data is the default; deleting data needs the typed module name, shows sizes and folders, offers a copy first; only receipt-listed paths, never symlink targets or mount points; a dry-run and a report every time |
 | Removing something the wizard did not create (an adopted server) | adoption marks receipts `inferred`; for anything it cannot prove it created it **asks**; pre-existing packages are never removed |
 | A half-finished removal | each module's removal is an ordered, repeatable list of steps; the receipt is updated step by step; running it again continues |

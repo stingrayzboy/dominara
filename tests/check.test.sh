@@ -7,6 +7,7 @@ C="$REPO/scripts/check.sh"
 world() {
   export T_RUNNING="$1" T_HEALTHY="$2"; shift 2
   stub podman 'case "$*" in
+    "exec prometheus wget "*) [ "${CODE_9090:-200}" = 200 ] ;;
     *"{{.Status}}"*) i=0; while [ "$i" -lt "$T_HEALTHY" ]; do echo "Up 3 hours (healthy)"; i=$((i+1)); done; j=0; while [ "$j" -lt $((T_RUNNING - T_HEALTHY)) ]; do echo "Up 3 hours"; j=$((j+1)); done ;;
     *"ps -q"*) i=0; while [ "$i" -lt "$T_RUNNING" ]; do echo "abc$i"; i=$((i+1)); done ;;
   esac'
@@ -24,7 +25,7 @@ test_each_web_page_is_asked_on_its_own_port_and_path() {
   world 13 11; run bash "$C"
   assert_called 'curl .*http://127.0.0.1:8096/health'; assert_called 'curl .*http://127.0.0.1:2283/api/server/ping'
   assert_called 'curl .*http://127.0.0.1:8081/status.php'; assert_called 'curl .*http://127.0.0.1:3000/api/health'
-  assert_called 'curl .*http://127.0.0.1:9090/-/ready'
+  assert_called 'podman exec prometheus wget .*http://127.0.0.1:9090/-/ready'
 }
 test_too_few_running_containers_fail() {
   world 12 11; run bash "$C"; assert_rc 1; assert_out "Not all up yet"; assert_not_out "All good"
