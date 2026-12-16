@@ -84,6 +84,25 @@ Service changes affect `smbd` only and can interrupt transfers.
 enable` prevents normal access until `maintenance disable`. `repair` runs
 Nextcloud's application repair rather than reinstalling a module.
 
+## Optional media apps
+
+Each companion has its own `exec ID status`, `check`, `logs --lines 30`,
+`start`, `stop` and `restart`. Preview changes with `--dry-run`. Logs show
+only event categories to avoid disclosing passwords and provider URLs.
+Use `next` for the actual address and SSH tunnel. Presence on the bridge
+does not verify credentials or connections.
+
+### qBittorrent
+
+`add qbittorrent` needs a terminal for the first admin password. **Ordinary
+connection, no VPN.** The UI defaults to localhost:8180. `PORT_QBITTORRENT`
+changes the listener and published port together. Use `exec qbittorrent
+check --login` to verify the API and automatic port forwarding settings.
+Peer port 6881 (TCP/UDP) stays unpublished; incoming connections may be limited.
+Review the [category paths](MEDIA_AUTOMATION_SETUP.md#2-set-up-the-download-client)
+before adding a transfer. Removal keeps incomplete and completed downloads,
+even when deleting private application settings.
+
 ## Monitoring
 
 Open Grafana (port 3000 by default). Grafana queries `http://prometheus:9090`

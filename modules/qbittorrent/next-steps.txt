@@ -1,0 +1,6 @@
+TITLE: Sign in to qBittorrent (ordinary connection — no VPN)
+URL: http://{ADDRESS}:{PORT_QBITTORRENT}/
+WHY: Transfers use your normal connection. If you need a VPN, do not start a transfer.
+STEP: Use admin and the password you chose during setup. Run exec qbittorrent check --login to verify the API privately.
+STEP: Check /downloads/incomplete and /downloads/complete. Create movies and tv categories with matching subfolders under /downloads/complete.
+STEP: Leave automatic port forwarding off. No peer port is published on the host.

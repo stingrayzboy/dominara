@@ -17,7 +17,7 @@ test_list_describes_every_module_in_plain_words() {
 }
 test_status_on_a_clean_machine_says_nothing_is_installed_and_what_would_be() {
   setup; mod status; assert_rc 0; assert_out "Modules on this server"; assert_not_out "running"; assert_not_out "stopped"; assert_out "Installing next (SERVICES_ENABLED): $DEFAULT"
-  assert_eq 12 "$(printf '%s\n' "$O" | grep -c '^  [a-z-]* .*absent')" "every module absent"
+  assert_eq "$(find "$FAKE/modules" -name module.conf | wc -l | tr -d ' ')" "$(printf '%s\n' "$O" | grep -c '^  [a-z-]* .*absent')" "every module absent"
 }
 test_status_on_a_server_built_the_readme_way_shows_four_running_modules() {
   setup; all_units; mod status; assert_rc 0

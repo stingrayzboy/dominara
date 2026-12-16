@@ -32,7 +32,11 @@ op_help() {
   {
     sed -n '2,/^set /s/^# *//p' "$here/$module.sh"
     if [ "$scope" != jobs ]; then echo "status  Inspect service state without starting anything."; fi
-    echo "logs [--lines N] [--follow] [--since TIME] [--errors]  Read the service journal.  logs --lines 30"
+    if declare -F media_commands >/dev/null; then
+      echo "logs [--lines N]  Show up to 200 redacted service events.  logs --lines 30"
+    else
+      echo "logs [--lines N] [--follow] [--since TIME] [--errors]  Read the service journal.  logs --lines 30"
+    fi
     if [ "$scope" = user ] || [ "$scope" = system ]; then
       local action
       for action in start stop restart; do
