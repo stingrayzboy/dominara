@@ -1,0 +1,6 @@
+TITLE: Connect Seerr to Jellyfin
+URL: http://{ADDRESS}:{PORT_JELLYSEERR}/
+WHY: The module ID is jellyseerr. A reachable Jellyfin server is needed to finish setup.
+STEP: Sign in privately with your Jellyfin administrator account, using its reachable private address. Container localhost is not the host.
+STEP: Choose libraries and requesters. Assign approval rights separately and leave automatic approval off.
+STEP: Test Radarr and Sonarr individually. Choose a quality profile and root for each enabled destination before testing a request.

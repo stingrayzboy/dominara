@@ -137,6 +137,14 @@ then restart to grant library access. The default `none` mounts no media.
 Write access includes the videos themselves. Test the manager, set a language
 profile and try one missing subtitle before scheduling searches.
 
+### Seerr
+
+`add jellyseerr` installs Seerr. Start on localhost:5055. Connect a reachable
+Jellyfin server and finish the administrator setup before changing
+`EXPOSE_JELLYSEERR`. Assign request and approval rights separately. Keep
+automatic approvals off. Existing unrecognized data needs manual migration;
+back up the original database before following the upstream migration guide.
+
 ## Monitoring
 
 Open Grafana (port 3000 by default). Grafana queries `http://prometheus:9090`
