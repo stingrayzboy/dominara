@@ -1,9 +1,9 @@
 # Set up Jellyfin and its optional media apps
 
-**Draft for the [planned installer](MEDIA_AUTOMATION_PROPOSAL.md).** The six
-companion modules are not shipped yet. Ports, paths and screen labels below
-are proposed defaults. Use the addresses on your installation's **Next steps**
-screen when available. The complete workflow still needs a disposable VM test.
+**Preview on the media branch.** The six optional apps are under review.
+Use the addresses on your installation's **Next steps** screen. The
+[release checks](MEDIA_AUTOMATION_PROPOSAL.md#delivery-and-acceptance)
+include a disposable Ubuntu Server walkthrough that is still outstanding.
 
 ## Choose a starting point
 
@@ -24,9 +24,39 @@ If you require a protected connection, skip the download steps until
 
 ### Open the right address
 
-In the install or **Add** menu, select only the apps you want. Review the
+Use `add --preview-media` for the grouped list or `add ID` for one app.
+The IDs are `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr` and
+`jellyseerr` (Seerr). Both qBittorrent and Bazarr ask for a new admin
+password at the terminal. Use a different password for each. Review the
 folders each can change, free space, ports and network exposure before
 confirming. An existing Jellyfin installation can stay as it is.
+
+### What has been verified
+
+All six pinned images passed Podman health checks together on an isolated
+ARM64 bridge. The two managers tested a private qBittorrent connection
+without saving it. A synthetic clip copied from a read-only category into
+a writable library decoded with Jellyfin's FFmpeg. That exercise used a
+manual copy. It did not test a manager's import queue, Jellyfin library
+discovery, household approvals or a backup restore.
+
+### Access and recovery
+
+Every companion starts on loopback by default. To change this after setting
+up authentication, set the corresponding `EXPOSE_…` key in
+`~/.config/homeserver/network.conf` to `tailscale` or `lan`, run `apply`,
+then restart that app. LAN publishing uses HTTP on all host interfaces.
+Prefer an SSH tunnel for administration. Never forward these ports on the
+router. The homepage lists only reachable, running interfaces.
+
+Before changing versions, verify a restore of private app state to an empty
+temporary directory. The nightly backup excludes completed and incomplete
+staging while the client receipt is present. Keep another copy of any
+irreplaceable files there. Removing an app keeps private data by default;
+even explicit deletion of its settings must leave borrowed libraries and
+downloads intact. Stop and review remaining integrations before removal.
+
+### Local browser tunnel
 
 For a localhost-only UI, run this example on **your laptop**, replacing
 `USER` and `SERVER` with your SSH login and server address:
@@ -59,11 +89,11 @@ settings field; keep them out of URLs, screenshots and support logs.
 
 ## 2. Set up the download client
 
-Use the client from [issue #76][client]. Its proposed Web UI port is `8180`,
+Use [qBittorrent][client]. Its default Web UI port is `8180`,
 not `8080` (used by the chat service). This is not a peer-transfer port.
 
-1. Use the private first-login method specified in Next steps. Set a unique
-   password under **Options → Web UI** and sign back in. Keep authentication
+1. Sign in as `admin` with the password chosen during installation. Verify
+   it with `exec qbittorrent check --login`. Keep authentication
    enabled, including for local clients. Do not disable CSRF or host checks.
    Confirm router port forwarding is off under both **Connection** and **Web UI**.
 2. Under **Options → Downloads**, set **Default Save Path** to
@@ -95,6 +125,13 @@ each one you selected. Set up authentication first.
 | Download client category | `movies` | `tv` |
 | Expected completed path | `/downloads/complete/movies` | `/downloads/complete/tv` |
 
+For imports, first make sure the corresponding completed folder exists
+under `~/homeserver/downloads/complete` on the server. Add `RADARR_IMPORT=yes`
+or `SONARR_IMPORT=yes` to `~/.config/homeserver/services.conf`, run `apply`
+and restart the affected manager with `exec ID restart`. Without this choice
+the manager sees its library only. On the private network use `qbittorrent`
+and port `8180` (or your `PORT_QBITTORRENT` override).
+
 1. In **Settings → Media Management → Root Folders**, add the corresponding
    library root. Leave bulk rename and library import alone until you review
    the proposed changes. For an existing collection, try **Library Import**
@@ -106,7 +143,7 @@ each one you selected. Set up authentication first.
    from the table. Use **Test**, then **Save**. Repeat with a distinct category
    in the other manager. The client never needs write access to the library.
 4. Check **Completed Download Handling**. Leave automatic removal off. For the
-   proposed read-only source mounts, use copy imports; disable hardlinks for
+   read-only source mounts, use copy imports; disable hardlinks for
    this first test. If the app requires a move or a writable source, stop
    and report the mismatch rather than granting access to the whole disk.
 
@@ -187,9 +224,12 @@ Keep a separate original. Allow enough room for both source and library copy.
 
 ## 7. Set up Bazarr for subtitles
 
-1. Select only the movie or TV folders you want Bazarr to manage. It needs
+1. Set `BAZARR_LIBRARIES` to `movies`, `tv` or `both` in
+   `~/.config/homeserver/services.conf` (default `none`). Run `apply` and
+   `exec bazarr restart` after changing it. Bazarr needs
    write access there to save subtitles alongside videos. It does not need downloads.
-2. Open port `6767` through the tunnel described above. Secure first login.
+2. Open port `6767` through the tunnel described above. Sign in as `admin`
+   using the password chosen at the terminal.
    Connect at least one manager. For local companions use `radarr:7878`
    or `sonarr:8989` and test each connection. Enter API keys only in the private UI.
 3. Confirm `/media/movies` and `/media/tv` match the selected managers' paths.
