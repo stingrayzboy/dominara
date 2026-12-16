@@ -256,12 +256,34 @@ _lc_remote_after() {
   [ -z "$LC_TS_NAME$LC_TS_ADDR" ] || _lc_say "NOW, ONE STEP ONLY YOU CAN DO: this computer ($LC_TS_NAME, $LC_TS_ADDR) is signed out, but its entry stays in your Tailscale account until you delete it. Open https://login.tailscale.com/admin/machines, find it, and choose Delete."
 }
 
+# Run in a subshell so reading other manifests cannot change the removal target.
+# Include old receipts and interrupted removals even after unit files disappear.
+_lc_borrowed_paths() (
+  local qdir="$1" target="$2" peer file
+  for file in "$(hs_receipt_dir)"/*.receipt; do
+    [ -f "$file" ] || continue
+    sed -n 's/^SHARED_PATHS="\(.*\)"$/\1/p' "$file"
+  done
+  for peer in $(hs_mod_ids); do
+    hs_mod_read "$peer" || exit 1
+    [ -n "$MOD_SHARED_PATHS" ] || continue
+    if [ "$peer" != "$target" ] && [ ! -f "$(hs_lc_marker "$peer")" ]; then
+      case "$(hs_mod_state "$qdir" "$HS_LC_UNITDIR" "$peer")" in installed|running|stopped|partial) ;; *) continue ;; esac
+    fi
+    printf '%s\n' "$MOD_SHARED_PATHS"
+  done
+)
+
 # hs_lc_remove QDIR ID MODE DRY: the removal. MODE=keep|delete. Returns 1 if something was left behind.
 # Extra inputs (variables): LC_COPY_TO (copy the data there first, delete mode only).
 hs_lc_remove() {
   local qdir="$1" id="$2" mode="$3" dry="$4" left=0 u n name img p d f marker users shared s rel why x
   hs_config_load services >/dev/null || return 1   # fresh: an earlier removal in this run changed the wizard's choice
   hs_mod_read "$id" || return 1
+  local refs
+  local -a borrowed
+  refs="$(_lc_borrowed_paths "$qdir" "$id")" || return 1
+  read -r -a borrowed <<< "${refs//$'\n'/ }"
   LC_QDIR="$qdir"
   hs_lc_facts "$qdir" "$id"
   # remote access has its own opening steps (sign out first): a refusal stops everything before anything is written
@@ -335,6 +357,7 @@ hs_lc_remove() {
   # 8. configuration copies
   for rel in $MOD_CONFIG_PATHS; do
     p="$HOME/$rel"; [ -e "$p" ] || [ -L "$p" ] || continue
+    if hs_path_overlaps "$rel" "${borrowed[@]}"; then _lc_say "kept borrowed path: $p"; continue; fi
     if ! hs_lc_safe_path "$p"; then _lc_say "NOT touching $p (outside the folders this project owns)"; left=1; continue; fi
     if why="$(hs_lc_blocked "$p")"; then _lc_say "kept $p: $why"; left=1; continue; fi
     _lc_act "$dry" "remove the configuration copy $p" _lc_rm "$p"
@@ -347,13 +370,21 @@ hs_lc_remove() {
     if [ -n "${LC_COPY_TO:-}" ]; then hs_lc_copy "$id" "$LC_COPY_TO" "$dry" || return 1; fi
     for rel in $MOD_DATA_PATHS; do
       p="$HOME/$rel"; [ -e "$p" ] || [ -L "$p" ] || continue
+      if hs_path_overlaps "$rel" "${borrowed[@]}"; then _lc_say "kept borrowed path: $p"; continue; fi
       if ! hs_lc_safe_path "$p"; then _lc_say "NOT touching $p (outside the folders this project owns)"; left=1; continue; fi
       if why="$(hs_lc_blocked "$p")"; then _lc_say "kept $p: it $why"; left=1; continue; fi
       if [ -n "$shared" ] && case "$rel" in homeserver/media/*) true ;; *) false ;; esac; then _lc_say "kept $p: it is also used by$shared, which is still installed"; left=1; continue; fi
       if [ "$dry" = 1 ]; then _lc_say "would: DELETE your data $p ($(_lc_size "$p"))"; else _lc_say "deleted your data $p"; _lc_rm "$p"; fi
     done
-    for rel in $MOD_FOLDERS; do [ "$dry" = 1 ] || rmdir "$HOME/homeserver/$rel" 2>/dev/null || true; done
-    [ "$dry" = 1 ] || { rmdir "$HOME/homeserver/media" "$HOME/homeserver/data" "$HOME/homeserver/appdata" "$HOME/homelab/monitoring/prometheus" 2>/dev/null || true; }
+    if [ "$dry" = 0 ]; then
+      for rel in $MOD_FOLDERS media data appdata; do
+        hs_path_overlaps "homeserver/$rel" "${borrowed[@]}" && continue
+        if [ -n "$shared" ]; then case "$rel" in media|media/*) continue ;; esac; fi
+        hs_lc_blocked "$HOME/homeserver/$rel" >/dev/null && continue
+        rmdir "$HOME/homeserver/$rel" 2>/dev/null || true
+      done
+      rmdir "$HOME/homelab/monitoring/prometheus" 2>/dev/null || true
+    fi
   fi
   # 10. the receipt and the log
   if [ "$dry" = 1 ]; then _lc_say "would: forget the receipt of $id"; else

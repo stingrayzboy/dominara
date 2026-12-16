@@ -59,6 +59,13 @@ echo "Using $address as this server's address (Nextcloud and Jellyfin are set up
 
 say "1/6 Folders"
 H="$HOME/homeserver"; L="$HOME/homelab/monitoring"
+# Check all borrowed mounts before even the first mkdir, including fstab
+# entries marked nofail. A missing disk must not turn into a new library.
+for m in $active_mods; do
+  hs_mod_read "$m" || exit 1
+  [ -n "$MOD_SHARED_PATHS" ] || continue
+  python3 lib/check-shared.py "$PREFLIGHT_FSTAB" $MOD_SHARED_PATHS || exit 1
+done
 mkdir -p "$H/shared"
 for m in $active_mods; do hs_mod_read "$m"; for f in $MOD_FOLDERS; do mkdir -p "$H/$f"; done; for f in $MOD_HOMELAB; do mkdir -p "$HOME/homelab/$f"; done; done
 hasmod monitoring && mkdir -p "$L"/{prometheus,grafana-provisioning/{datasources,dashboards,plugins,alerting}}
