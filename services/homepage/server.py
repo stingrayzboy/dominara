@@ -35,6 +35,12 @@ class App:
 # Only user-facing apps, not their APIs, configuration endpoints or collectors.
 APPS = (
     App("jellyfin", "Jellyfin", "Movies & music", "jellyfin", 8096, "/health"),
+    App("jellyseerr", "Seerr", "Media requests", "seerr", 5055, "/api/v1/status"),
+    App("qbittorrent", "qBittorrent", "Downloads", "qbittorrent", 8180, "/"),
+    App("radarr", "Radarr", "Movies", "radarr", 7878, "/ping"),
+    App("sonarr", "Sonarr", "TV series", "sonarr", 8989, "/ping"),
+    App("prowlarr", "Prowlarr", "Indexers", "prowlarr", 9696, "/ping"),
+    App("bazarr", "Bazarr", "Subtitles", "bazarr", 6767, "/api/swagger.json"),
     App("immich-server", "Immich", "Photos & videos", "immich", 2283, "/api/server/ping"),
     App("nextcloud", "Nextcloud", "Files & folders", "nextcloud", 80, "/status.php"),
     App("ai-client", "Open WebUI", "AI chat", "open-webui-light", 8080, "/ready"),
@@ -78,7 +84,9 @@ def published_port(app, address):
             if len(fields) != 3:
                 continue
             bind, host, container = fields
-            if bind in ("", "0.0.0.0", address) and container == str(app.port):
+            # qBittorrent tracks a custom host port inside the container too.
+            expected = host if app.unit == "qbittorrent" else str(app.port)
+            if bind in ("", "0.0.0.0", address) and container == expected:
                 ports.append(int(host))
     return next((port for port in ports if 0 < port <= 65535 and port != 80), None)
 
@@ -97,7 +105,9 @@ def ready(app, address, port):
             return False
         if app.unit == "jellyfin":
             return True
-        data = json.loads(response.read(16384))
+        if app.unit == "qbittorrent":
+            return b"qbittorrent" in response.read(16384).lower()
+        data = json.loads(response.read(1048576 if app.unit == "bazarr" else 16384))
         if not isinstance(data, dict):
             return False
         if app.unit == "nextcloud":
@@ -108,6 +118,13 @@ def ready(app, address, port):
             return data.get("res") == "pong"
         if app.unit == "grafana":
             return data.get("database") == "ok"
+        if app.unit in ("radarr", "sonarr", "prowlarr"):
+            return data.get("status") == "OK"
+        if app.unit == "jellyseerr":
+            return bool(data.get("version")) and "restartRequired" in data
+        if app.unit == "bazarr":
+            info = data.get("info")
+            return isinstance(info, dict) and info.get("title") == "Bazarr"
         return data.get("service") == "cockpit"
     finally:
         conn.close()
