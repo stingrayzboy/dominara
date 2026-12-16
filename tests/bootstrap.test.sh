@@ -11,6 +11,23 @@ setup() {
   B="$FAKE/scripts/bootstrap.sh"
 }
 boot() { run bash "$B" --no-start "$@"; }
+test_missing_nofail_media_mount_blocks_folder_creation() {
+  require_linux || return 0; setup
+  echo 'SHARED_PATHS="homeserver/media/movies"' >> "$FAKE/modules/files/module.conf"
+  export PREFLIGHT_FSTAB="$SB/fstab"
+  echo "UUID=test $HOME/homeserver/media ext4 defaults,nofail 0 2" > "$PREFLIGHT_FSTAB"
+  stub findmnt 'exit 1'
+  boot; assert_rc 1; assert_err "Required shared drive is not mounted"
+  assert_no_file "$HOME/homeserver"
+}
+test_borrowed_storage_cannot_escape_through_a_parent_link() {
+  require_linux || return 0; setup
+  echo 'SHARED_PATHS="homeserver/media/movies"' >> "$FAKE/modules/files/module.conf"
+  mkdir -p "$HOME/homeserver" "$SB/elsewhere"
+  ln -s "$SB/elsewhere" "$HOME/homeserver/media"
+  boot; assert_rc 1; assert_err "symbolic link"
+  assert_no_file "$SB/elsewhere/movies"
+}
 U() { echo "$HOME/.config/containers/systemd"; }
 default_units() { (cd "$REPO" && bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"'); }
 
