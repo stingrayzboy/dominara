@@ -1,15 +1,19 @@
 # Proposal: optional apps alongside Jellyfin
 
-**Decision requested:** group four independently selectable apps with Jellyfin
+**Decision requested:** group five independently selectable apps with Jellyfin
 in the install and add menus. Keep Jellyfin alone as the default media choice.
 This is a design for review. No new service is available yet.
+
+See the [draft setup tutorials](MEDIA_AUTOMATION_SETUP.md) for the browser
+steps, connection tests and troubleshooting that should accompany the rollout.
 
 ## What the owner sees
 
 ```text
 Movies, TV and music
   [x] Jellyfin                  Play my media
-  Optional apps                 Choose any combination, or leave all four off
+  Optional apps                 Choose any combination, or leave all five off
+  [ ] Download client           Receive files over BitTorrent (no VPN)
   [ ] Movie manager             Organize movies
   [ ] TV manager                Organize TV series
   [ ] Indexer manager           Manage my indexers in one place
@@ -43,6 +47,7 @@ The parent [#74][74] describes a larger workflow. This first group covers:
 
 | Issue | App | Proposed UI port (TCP) | Optional connections and first-run work |
 | --- | --- | ---: | --- |
+| [#76][76] | Download client | 8180 | Secure the Web UI, set staging and completed paths, then test categories. Ordinary outbound traffic, no VPN. |
 | [#77][77] | Movie manager | 7878 | Select `/media/movies`; optionally connect a download client and indexer manager. |
 | [#77][77] | TV manager | 8989 | Select `/media/tv`; configure its own client category and indexers. |
 | [#78][78] | Indexer manager | 9696 | Add user-chosen indexers, then test and enable sync separately for each manager. |
@@ -50,9 +55,9 @@ The parent [#74][74] describes a larger workflow. This first group covers:
 
 **Policy decision before implementation:** the [local-only rule](../tests/static.test.sh)
 (`test_download_stack_is_not_in_git`) currently excludes even named references
-to the managers. The linked issues specify the products and lowercase IDs.
-Approve a separate change permitting the three reviewed managers while keeping
-personal settings, provider details and the download client out of the tree.
+to the managers and client. The linked issues specify the products and lowercase IDs.
+Approve a separate change permitting these four modules while keeping
+personal settings, provider details and actual download data out of the tree.
 Then show each app's name alongside its role in the menu.
 
 **Naming decision:** retain the `jellyseerr` ID requested in #80 for the CLI, paths and
@@ -64,17 +69,17 @@ databases automatically. Verify the selected release against the shipped
 Jellyfin image and both manager versions before advertising compatibility.
 
 [Storage and ownership #75][75] blocks implementation. [Integration tests
-#82][82] gate the menu. [Download client #76][76], [Bazarr #79][79] and
-[Gluetun #81][81] remain separate work. No download client, VPN, provider,
-indexer list or subtitle service comes with these choices. NZBGet is outside
-the parent scope. This subset makes no protected-download claim.
+#82][82] gate the menu. A configured client is needed for automated downloads,
+but an existing compatible client can fill that role. [Bazarr #79][79] and
+[Gluetun #81][81] remain separate work. Do not bundle a VPN, providers,
+indexers or subtitle services. NZBGet is outside the parent scope.
 
 ## What gets installed
 
 Each new module owns one `modules/ID/module.conf`, `next-steps.txt`,
 `quadlet/ID.container`, private state directory, receipt and command handler.
 Use rootless Podman and systemd Quadlet only. Leave `REQUIRES` empty for these
-four: API connections are optional, including when the peer is on another
+five: API connections are optional, including when the peer is on another
 machine. An absent peer may block a particular workflow or first-run setup;
 it must not prevent independent service management.
 
@@ -100,6 +105,26 @@ before shipping each manifest.
   metadata access and reachability on the target host. Remove the bridge
   only after its last user leaves.
 
+### Download client decisions (#76)
+
+- Use a private Web UI on TCP 8180 to avoid Open WebUI (8080) and Nextcloud
+  (8081). Keep the client listener and published port aligned for host-header
+  and CSRF checks. Show the actual rendered URL in `next`. Require authenticated
+  access even on the bridge. Some images print a temporary password on first
+  start. Require a tested private credential setup **before** starting the
+  service; reject images that expose credentials through logs or arguments.
+- Treat peer traffic separately from the UI. Document the chosen internal
+  TCP/UDP peer port at image review. Publish neither protocol on the host by
+  default. Disable both Web UI and peer UPnP/NAT-PMP before first start. No
+  router changes. Explain that inbound connectivity may be limited.
+- Label the selection **ordinary connection — no VPN** in review and status.
+  If protection is required, stop before adding a transfer. A future protected
+  mode must replace the normal route, never add a second one. Gate it on #81
+  and #82, including DNS, tunnel loss, restart, reboot and removal tests.
+- Test authenticated API readiness, persistent login after restart, credential
+  redaction, interrupted installation and retention of partial and completed
+  downloads after removal. Never start a transfer during installation.
+
 ## Storage contract to prove first
 
 Paths below are relative to `~/homeserver`. Keep the existing
@@ -112,9 +137,10 @@ Do not move, rename or recursively change permissions on a library.
 | `media/movies` | `/media/movies` | Movie manager read/write; user-owned movies and adjacent subtitle files. |
 | `media/tv` | `/media/tv` | TV manager read/write; user-owned series and adjacent subtitle files. |
 | `appdata/ID` | Image-specific config directory, to verify per image | Only that app, read/write. Private persistent settings, database and credentials. |
-| `downloads/incomplete` | `/downloads/incomplete` | Future client only. No access for these four or Jellyfin. |
-| `downloads/complete/movies` | `/downloads/complete/movies` | Future client read/write; movie manager read-only for copy import when explicitly configured. |
-| `downloads/complete/tv` | `/downloads/complete/tv` | Future client read/write; TV manager read-only for copy import when explicitly configured. |
+| `downloads/incomplete` | `/downloads/incomplete` | Download client read/write only. |
+| `downloads/complete` | `/downloads/complete` | Download client read/write, including the two category folders below. No library access. |
+| `downloads/complete/movies` | `/downloads/complete/movies` | Movie manager read-only for copy import when explicitly configured. |
+| `downloads/complete/tv` | `/downloads/complete/tv` | TV manager read-only for copy import when explicitly configured. |
 
 The indexer manager and Seerr need API access, **no media or download mounts**. Do not
 create download folders until an integration calls for them. An external
@@ -178,9 +204,10 @@ instead of assuming a webhook exists.
 1. **Contract (#75).** Prove mapped ownership, mount boundaries, copy failure
    handling and shared-path retention on a disposable Ubuntu Server VM.
    Record actual filesystem and Podman, Quadlet, systemd and kernel versions.
-2. **Modules (#77, #78, #80).** Review each app separately with its tests,
+2. **Modules (#76, #77, #78, #80).** Review each app separately with its tests,
    first-run instructions and CLI manual. Test every app alone, each manager
-   with the indexer manager, and Seerr with Jellyfin and either or both managers.
+   with the client and indexer manager, and Seerr with Jellyfin and either or both managers.
+   Walk through the tutorials with a first-time user on the pinned versions.
 3. **Integration (#82).** Use synthetic or public-domain fixtures. Verify
    denied requests cause no action, approved requests reach only the intended
    configured manager, and a test import becomes playable. Exercise unhealthy
