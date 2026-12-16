@@ -43,6 +43,7 @@ wiz_status() {
     case "$rc" in installer) printf ' (installed by %s)' "$HS_BRAND_NAME" ;; inferred) printf ' (set up by hand)' ;; esac
     printf '\n'
     case "$st" in running|installed|stopped|partial)
+      if [ "$id" = homepage ]; then printf '      http://%s/\n' "$addr"; fi
       for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && printf '      %shttp://%s:%s%s\n' "$(tui_c accent)" "$addr" "$p" "$(tui_c reset)"; done ;; esac
   done
   echo
@@ -256,6 +257,7 @@ wiz_review() {
   for id in $ids; do
     hs_mod_read "$id" >/dev/null; ram=$((ram + MOD_RAM_MB))
     lines+=("$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE")
+    if [ "$id" = homepage ]; then lines+=("      http://$addr/ (port 80, private IPv4, no login for the links)"); fi
     if [ "$MOD_KIND" = system ] && [ -n "$MOD_SYS_PACKAGES" ]; then
       local newp="" pk2; for pk2 in $MOD_SYS_PACKAGES; do _hs_pkg_installed "$pk2" || newp="$newp $pk2"; done
       if [ -n "$newp" ]; then set -- $newp; if [ "$#" = 1 ]; then lines+=("      adds the package:${newp} (and what it needs)"); else lines+=("      adds the packages:${newp} (and what they need)"); fi; fi

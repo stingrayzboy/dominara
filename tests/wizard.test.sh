@@ -8,6 +8,14 @@ D()  { run env HS_PROBE_ROOT="$FX/${MACHINE:-elitedesk-after}/root" HS_PROBE_FIX
 DI() { local input="$1"; shift; run_in "$input" env HS_PROBE_ROOT="$FX/${MACHINE:-elitedesk-after}/root" HS_PROBE_FIXTURE="$FX/${MACHINE:-elitedesk-after}" HS_WIZARD_PASS="--no-start" LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" "$@"; }
 world() { lc_sys_world; UD="$HOME/.config/containers/systemd"; mkdir -p "$UD"; }
 
+test_homepage_is_a_separate_port_80_choice() {
+  world
+  D add homepage --dry-run
+  assert_rc 0; assert_out "port 80, private IPv4"; assert_no_file "$SB/installer.log"
+  D add media --dry-run
+  assert_rc 0; assert_not_out "port 80, private IPv4"
+}
+
 # ---- brand ----
 test_the_brand_is_read_from_one_file_and_the_product_is_called_dominara() {
   run bash -c ". '$REPO/lib/brand.sh'; hs_brand_load; echo \"\$HS_BRAND_NAME|\$HS_BRAND_COMMAND\""; assert_out "Dominara|dominara"

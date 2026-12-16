@@ -1,0 +1,5 @@
+TITLE: Bookmark your service homepage
+URL: http://{ADDRESS}/
+WHY: One address for the web apps running on this network.
+STEP: Open the page and select an app. Each app still uses its own login.
+STEP: Keep port 80 private. The page updates automatically as apps come online.

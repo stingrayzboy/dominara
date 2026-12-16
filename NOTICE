@@ -6,3 +6,7 @@ This product is licensed under the Apache License, Version 2.0 (see the LICENSE 
 Dominara installs, but does not include, third-party software (for example Jellyfin, Immich,
 Nextcloud, Grafana, Prometheus, Samba, Cockpit, Kodi, Tailscale and restic). Each is a separate
 project under its own licence, which applies to that software when it is installed on your computer.
+
+The service homepage uses resized PNG icons from Dashboard Icons (Apache-2.0),
+https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef/png
+Product names and logos belong to their respective owners and identify the linked apps.
