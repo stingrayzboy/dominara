@@ -52,7 +52,7 @@ installed_models() {
 
 runtime_list_has() {
   local list="$1" id="$2"
-  printf '%s\n' "$list" | awk -v id="$id" '$1 == id || $1 == id ":latest" || index($1, id ":") == 1 { found = 1 } END { exit found ? 0 : 1 }'
+  printf '%s\n' "$list" | awk -v id="$id" -v mode="${3:-exact}" '$1 == id || $1 == id ":latest" || (mode == "family" && index($1,id ":") == 1) { found = 1 } END { exit found ? 0 : 1 }'
 }
 
 active_model_id() {
@@ -150,7 +150,7 @@ list_models() {
         echo "Available now from Ollama library (live, ollama.com):"
         while IFS=$'\t' read -r oname desc caps sizes; do
           state=""
-          if runtime_list_has "$installed" "$oname"; then state=" [installed]"; fi
+          if runtime_list_has "$installed" "$oname" family; then state=" [installed]"; fi
           printf '  %s — %s%s\n' "$oname" "${desc:-no description}" "$state"
           [ -z "$caps" ] && caps="none listed"
           [ -z "$sizes" ] || printf '    capabilities: %s; tags: %s\n' "$caps" "$sizes"
@@ -239,6 +239,9 @@ finish_gguf_install() {
   fi
   printf '%s  %s\n' "$M_SHA" "$target" | sha256sum --check --status || { echo "Model checksum did not match; refusing to import it." >&2; exit 1; }
 
+  if [[ "$M_ID" == hf-* ]]; then
+    python3 "$here/model-ops.py" record "$M_ID" "$M_FILE" "$M_SHA"
+  fi
   if runtime_running; then
     printf 'FROM /root/.ollama/%s\n' "$M_FILE" > "$models_dir/Modelfile"
     chmod 600 "$models_dir/Modelfile"

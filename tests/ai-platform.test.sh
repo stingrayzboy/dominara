@@ -4,7 +4,9 @@
 
 setup_model_tests() {
   stub curl 'out=""; while [ "$#" -gt 0 ]; do if [ "$1" = --output ]; then shift; out="$1"; fi; shift; done; printf "mock-model" > "$out"'
-  stub sha256sum 'echo "sha256sum $*" >> "$CALLS"; exit "${CHECKSUM_RC:-0}"'
+  # Consume the checksum line like the real command; otherwise the writer
+  # can receive SIGPIPE under pipefail before the stub returns success.
+  stub sha256sum 'cat >/dev/null; exit "${CHECKSUM_RC:-0}"'
   stub df 'printf "Filesystem 1M-blocks Used Available Use%% Mounted on\n/dev/fake 999999 0 999999 0%% /\n"'
   stub podman 'case "$*" in "container exists ai-runtime") exit 0 ;; *inspect*) echo true ;; "exec"*) exit 0 ;; esac; exit 0'
 }

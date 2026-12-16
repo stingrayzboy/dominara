@@ -1,0 +1,130 @@
+# Managing installed modules
+
+Run `<command> exec` for the available handlers, then `exec MODULE --help`
+for the syntax. `exec MODULE VERB --help` gives an example without contacting
+the server. The examples below omit the installed command prefix. Exit codes:
+0 success, 1 operational failure, 2 usage error.
+`status` and `logs` use the module's systemd units. Logs accept `--follow`,
+`--since TIME`, `--errors` and `--lines N`. Where offered, `start`, `stop`
+and `restart` accept `--dry-run` and require confirmation. These act on the
+listed services. The plan distinguishes direct targets from dependencies that
+systemd may start and leaves running dependencies alone on stop.
+
+## AI server
+
+Use `exec ai-server catalog` for offline choices, `list` for live listings,
+`install MODEL` to import and activate, and `use MODEL` to switch. `show MODEL`
+reports the installed tag, downloaded file, loaded state and active selection.
+`verify MODEL` checks a recorded GGUF. `storage` measures local files. `ps`,
+`load MODEL`, `unload MODEL`, `run MODEL`, `benchmark MODEL`, `check [MODEL]`
+and `gpu stats` distinguish memory residency, interactive use, a timed sample,
+an inference check and NVIDIA usage. GPU access remains opt-in.
+
+Preview `exec ai-server remove MODEL --dry-run` before removing a model.
+Check the installed, downloaded, active and loaded states. Offline cleanup
+reports runtime state as unknown. A mounted model store or a linked source
+blocks deletion. Use an exact local ID (`:latest` is implicit). Unload first. Switch active
+models first or specify `--clear-active` to leave no selected model. Confirm
+with the displayed ID. Ollama manages its shared layers. The command also
+removes the matching verified catalog or newly recorded live GGUF unless
+`--keep-download` is set. `--download-only` works with the runtime offline.
+Older live files without records are preserved; no conversations are removed.
+
+## Chat client
+
+`exec ai-client check` tests Open WebUI readiness (including its database)
+and then the container's configured
+Ollama endpoint from inside the container. `backend` shows its environment
+setting, `models` lists that backend's models and `storage` measures chat
+data. These probe the configured server, not per-user permissions or any
+extra connections added in the web UI.
+
+## Media
+
+Use `exec media check` for the public health endpoint. For authenticated
+operations create a Jellyfin API key in the administration dashboard and
+save it with a private editor in `~/.config/homeserver/media.key` (one
+line, owned by your account, permissions 600). Revoke it in Jellyfin when
+no longer needed. Queries use the configured local address and port.
+
+`libraries`, `sessions`, `activity` and `transcodes` help explain a missing
+film or high CPU use. `scan` requests a library refresh. `storage` includes
+shared media. `hwaccel status` and `hwaccel check` preview the hardware
+helper's decision; `hwaccel enable` can restart playback services. Check a
+real stream with `transcodes` after changing acceleration.
+
+## Photos
+
+`exec photos check` pings Immich. Create an API key in account settings for
+the queries you need and save it privately in `~/.config/homeserver/photos.key`
+(one line, mode 600, owned by you). Revoke it in account settings. Some
+queries require an administrator. Use `statistics`, `users`, `jobs`,
+`thumbnails status` and `libraries` to inspect activity. Use the UUID from
+`libraries` for `scan UUID`. This queues a scan of one external library.
+
+`storage` measures both uploads and application data. Service controls target
+the application; `ml check`, `ml status`, `ml logs` and `ml restart` target
+only the optional machine learning service. A successful ping does not prove
+that a phone upload or a machine learning job succeeded.
+
+## Network shares
+
+`exec nas check` validates Samba configuration and service state. `shares`,
+`connections`, `users`, `permissions` and `storage` inspect share paths,
+clients, Samba accounts and local folders. `password` changes your existing
+Samba password in a terminal. Choose a permanent whole-disk path from
+`disks` for `smart /dev/disk/by-id/ID` when SMART tools are installed.
+Service changes affect `smbd` only and can interrupt transfers.
+
+## Files
+
+`exec files check` runs Nextcloud's own status check. `users`, `apps`,
+`storage`, `cron status` and `maintenance status` inspect the installation.
+`scan USER` indexes one account; `scan` indexes all accounts. `maintenance
+enable` prevents normal access until `maintenance disable`. `repair` runs
+Nextcloud's application repair rather than reinstalling a module.
+
+## Monitoring
+
+`exec monitoring check` checks Prometheus, Loki and Alloy readiness, Grafana
+database health and required scrape jobs. `targets` reports missing jobs and
+distinguishes the optional SMART exporter. `alerts`, `gpu` and `temperature`
+query Prometheus. GPU readings require a healthy node exporter and a collector
+file no more than a minute old (four 15-second collection cycles).
+`retention` displays configured durations; `dashboards` reads installed
+provisioning files rather than browser edits. `storage` measures local data.
+
+## Backup
+
+`exec backup status` reports the marked drive, most recent backup outcome,
+the latest restore attempt, the last successful restore test and timers.
+The verifier retains that success timestamp across subsequent failures.
+The freshness thresholds assume a nightly
+backup and weekly verification (two and eight days of grace respectively).
+Missing metrics mean unverified. `run` and `verify` queue jobs; see `history`
+for results and `schedule` for timers. `snapshots`, `browse latest [PATH]`
+and `restore latest EMPTY_FOLDER [PATH ...]` use the existing restore tool.
+Choose a scratch folder outside live data and the backup drive. This restores
+files only and never loads a database.
+
+## Remote access
+
+`exec remote status` checks the daemon; `check` checks Tailscale's connection
+state. `ip` shows local addresses and `devices` lists peers. `connect` and
+`disconnect` use the installed client. Disconnect at a physical Linux console
+with a matching local logind session. SSH, browser terminals and unverified
+sessions are refused. Disconnecting keeps the account but makes services
+bound to Tailscale unavailable.
+
+## Administration console
+
+`exec console url` lists candidate IPv4 URLs; choose the address on your home
+network. `check` tests socket activation and an unauthenticated local Cockpit
+ping. `sessions` lists Cockpit login sessions. Service actions control the
+listening socket and do not sign users out.
+
+## TV appliance
+
+`exec settop display` reports DRM connectors; `audio` lists ALSA devices.
+`check` checks the Kodi unit, connected display and Jellyfin endpoint.
+`restart` restarts the appliance without restarting Jellyfin.

@@ -21,11 +21,28 @@ mkdir -p "$STATE"; log() { echo "$(date -Is) $*"; }
 checked=0; mism=0; dumps_ok=0; status=1
 
 metrics() {
+  local f="$PROM_DIR/backup_verify.prom" now last=""
+  now="$(date +%s)"
+  if [ "$status" = 0 ]; then
+    last="$now"
+  elif [ -f "$STATE/last_verify_success" ]; then
+    last="$(cat "$STATE/last_verify_success")"
+  elif [ -f "$f" ]; then
+    # Upgrade a previous successful result before a failure overwrites it.
+    last="$(awk '$1=="homeserver_backup_verify_status" {ok=($2==0)}
+      $1=="homeserver_backup_verify_timestamp_seconds" {stamp=$2}
+      END {if (ok) print stamp}' "$f")"
+  fi
+  if [[ "$last" =~ ^[1-9][0-9]{0,10}$ ]]; then
+    printf '%s\n' "$last" > "$STATE/last_verify_success.new" &&
+      mv "$STATE/last_verify_success.new" "$STATE/last_verify_success" || return 1
+  else last=0; fi
   [ -d "$PROM_DIR" ] || return 0
-  local f="$PROM_DIR/backup_verify.prom"
   { echo "# HELP homeserver_backup_verify_status 0 = the backup restored and matched, 1 = a problem"
     echo "# TYPE homeserver_backup_verify_status gauge";            echo "homeserver_backup_verify_status $status"
-    echo "# TYPE homeserver_backup_verify_timestamp_seconds gauge";  echo "homeserver_backup_verify_timestamp_seconds $(date +%s)"
+    echo "# TYPE homeserver_backup_verify_timestamp_seconds gauge";  echo "homeserver_backup_verify_timestamp_seconds $now"
+    echo "# TYPE homeserver_backup_verify_last_success_timestamp_seconds gauge"
+    echo "homeserver_backup_verify_last_success_timestamp_seconds $last"
     echo "# TYPE homeserver_backup_verify_files_compared gauge";     echo "homeserver_backup_verify_files_compared $checked"
     echo "# TYPE homeserver_backup_verify_files_different gauge";    echo "homeserver_backup_verify_files_different $mism"
     echo "# TYPE homeserver_backup_verify_dumps_ok gauge";           echo "homeserver_backup_verify_dumps_ok $dumps_ok"
@@ -85,4 +102,4 @@ case "$res" in
 esac
 log "compared $checked file(s); $mism different"
 [ "$mism" = 0 ] || fail "$mism restored file(s) differ from the live copy"
-status=0; metrics; log "verify OK"
+status=0; metrics || { log "Could not save verification evidence"; exit 1; }; log "verify OK"

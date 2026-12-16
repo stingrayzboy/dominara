@@ -15,6 +15,7 @@ model="${1:-}"
 if [ -z "$model" ]; then
   model="$(hs_ai_active_model_id)"
 fi
+[ -n "$model" ] || { echo "No active model. Install or select one first." >&2; exit 1; }
 case "$model" in
   *[!A-Za-z0-9._:-]*) echo "That is not a model ID: $model" >&2; exit 2 ;;
 esac
