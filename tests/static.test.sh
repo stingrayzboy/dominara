@@ -97,7 +97,14 @@ test_bootstrap_starts_the_enabled_services_and_the_defaults_reach_every_unit() {
   grep -q 'systemctl --user start \$SERVICES_ENABLED' scripts/bootstrap.sh || _fail "bootstrap.sh does not start SERVICES_ENABLED"
   closure=" $(bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"' | tr '\n' ' ') "
   # every container is either enabled by default or pulled in (Requires=) by one that is: a unit that nothing reaches would never run
-  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-config|ai-client) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
+  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do
+    case "$unit" in ai-runtime|ai-config|ai-client) continue ;; esac
+    if grep -qxF 'Network=media-apps.network' "quadlet/$unit.container"; then
+      case "$closure" in *" $unit "*) bad="$bad $unit(must be opt-in)" ;; esac
+      continue
+    fi
+    case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac
+  done
   assert_eq "" "$bad" "units the default settings would never start"
   for unit in $(sed -n 's/^SERVICES_ENABLED="\([^"]*\)".*/\1/p' config/services.example.conf); do [ -f "quadlet/$unit.container" ] || bad="$bad $unit(no unit)"; done
   assert_eq "" "$bad" "default enabled services without a unit file"
@@ -124,11 +131,19 @@ test_no_secret_shaped_strings_in_tracked_files() {
   hits=$(git grep -InE '^[A-Za-z_]*(PASSWORD|SECRET|TOKEN)[A-Za-z_]*=[^$"'"'"'[:space:]C][^[:space:]]{7,}' -- ':!*.md' ':!tests/' ':!scripts/' ':!backup/' 2>/dev/null | grep -v 'CHANGE_ME' || true)
   assert_eq "" "$hits" "assignments of a literal password"
 }
-test_download_stack_is_not_in_git() {
-  local hits
-  hits=$(git grep -IliE 'qbittorrent|radarr|sonarr|prowlarr' -- . ':!tests/' 2>/dev/null || true)
-  assert_eq "" "$hits" "the download stack must stay local only: tracked files that mention it"
-  assert_eq "" "$(tracked | grep -iE 'qbittorrent|radarr|sonarr|prowlarr|arr-first-setup' || true)" "tracked file names"
+test_media_runtime_data_stays_local() {
+  local path hits
+  for path in homeserver/appdata/bazarr/config/config.yaml downloads/complete/movie.mkv \
+      BT_backup/state sample.torrent sample.fastresume sample.!qB qBittorrent.conf \
+      radarr/config.xml sonarr.db prowlarr.db-wal jellyseerr/db.sqlite3 \
+      providers/local.json indexers/local.yml arr-first-setup.sh; do
+    git check-ignore -q --no-index "$path" || _fail "not ignored: $path"
+  done
+  # Check the index too: a forced add bypasses .gitignore. Report filenames only.
+  hits=$(tracked | grep -Ei '(^|/)(appdata|downloads|BT_backup|providers|indexers)/|(^|/)(arr-first-setup[^/]*|qBittorrent\.conf|config\.xml)$|\.(torrent|fastresume|!qb|db(-shm|-wal)?|sqlite[^/]*)$' || true)
+  assert_eq "" "$hits" "media settings or transfer data in git"
+  hits=$(git grep -IilE 'magnet:\?xt=urn:|<ApiKey>[[:alnum:]]{16,}</ApiKey>|[?&](apikey|passkey)=[[:alnum:]]{16,}|WebUI\\Password_(PBKDF2|ha1)=' -- . ':!tests/static.test.sh' || true)
+  assert_eq "" "$hits" "media links or credentials in git"
 }
 test_no_ai_attribution_in_history() {
   local n; n=$(git log --format=%B 2>/dev/null | grep -ciE '^co-authored-by:.*(claude|anthropic|copilot|gpt)|generated with.*(claude|ai)|🤖' || true)

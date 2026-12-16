@@ -33,7 +33,13 @@ test_dry_run_lists_what_would_change() {
 }
 test_ships_every_unit_in_quadlet() {
   require_linux || return 0; setup; dry; assert_rc 0
-  local f; for f in "$REPO"/quadlet/*.container; do assert_called "rsync-source: .*$(basename "$f")"; done
+  local f; for f in "$REPO"/quadlet/*.container; do
+    if grep -qxF 'Network=media-apps.network' "$f"; then
+      assert_not_called "rsync-source: .*$(basename "$f")"
+      assert_called "exclude=$(basename "$f")"
+    else assert_called "rsync-source: .*$(basename "$f")"; fi
+  done
+  assert_not_called 'rsync-source: .*media-apps.network'
 }
 test_optional_units_are_deployed_only_when_listed() {
   require_linux || return 0; setup

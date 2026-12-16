@@ -168,8 +168,18 @@ _hs_cfg_rules() {
   done
   # the web ports must differ from each other and from the ports the rest of the stack uses (Prometheus 9090, node-exporter 9100, Loki 3100,
   # Alloy 12345, Jellyfin discovery 7359, Cockpit 9091, SSH 22, Samba 139 and 445, the AI server 11434)
-  local seen=" " pk pv; for pk in PORT_JELLYFIN PORT_IMMICH PORT_NEXTCLOUD PORT_GRAFANA PORT_AI_CLIENT; do
+  local seen=" " pk pv unit
+  for pk in PORT_JELLYFIN PORT_IMMICH PORT_NEXTCLOUD PORT_GRAFANA PORT_AI_CLIENT PORT_QBITTORRENT PORT_RADARR PORT_SONARR PORT_PROWLARR PORT_BAZARR PORT_JELLYSEERR; do
     pv="${!pk:-}"; [ -n "$pv" ] || continue; pv=$((10#$pv))
+    case "$pk" in
+      PORT_JELLYFIN|PORT_IMMICH|PORT_NEXTCLOUD|PORT_GRAFANA|PORT_AI_CLIENT) ;;
+      # Unselected companions must not reserve ports on existing installations.
+      *) unit="$(printf '%s' "${pk#PORT_}" | tr A-Z a-z)"
+         case " ${SERVICES_ENABLED:-} " in *" $unit "*) ;; *) continue ;; esac ;;
+    esac
+    case "$pk" in PORT_QBITTORRENT|PORT_RADARR|PORT_SONARR|PORT_PROWLARR|PORT_BAZARR|PORT_JELLYSEERR)
+      if [ "$pv" -lt 1024 ] || [ "$pv" = 11435 ] || [ "$pv" = 9633 ]; then why="$pk=$pv is reserved"; fi ;;
+    esac
     case " 9090 9091 9100 3100 12345 7359 22 139 445 11434 " in *" $pv "*) why="$pk=$pv is a port the stack already uses (Prometheus 9090, Cockpit 9091, node-exporter 9100, Loki 3100, Alloy 12345, Jellyfin discovery 7359, SSH 22, Samba 139/445, the AI server 11434)" ;; esac
     case "$seen" in *" $pv "*) why="$pk=$pv is already used by another web port setting" ;; esac
     seen="$seen$pv "

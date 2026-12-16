@@ -7,3 +7,20 @@ optional/enabled
 # real values for this checkout only; never committed
 config/local/
 __pycache__/
+
+# Media application state and transfer data belong on the server.
+appdata/
+downloads/
+BT_backup/
+*.torrent
+*.fastresume
+*.!qB
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+qBittorrent.conf
+**/config.xml
+providers/
+indexers/
+arr-first-setup*

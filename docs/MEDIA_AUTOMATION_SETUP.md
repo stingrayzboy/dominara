@@ -1,6 +1,6 @@
 # Set up Jellyfin and its optional media apps
 
-**Draft for the [proposed installer](MEDIA_AUTOMATION_PROPOSAL.md).** The five
+**Draft for the [planned installer](MEDIA_AUTOMATION_PROPOSAL.md).** The six
 companion modules are not shipped yet. Ports, paths and screen labels below
 are proposed defaults. Use the addresses on your installation's **Next steps**
 screen when available. The complete workflow still needs a disposable VM test.
@@ -14,6 +14,7 @@ screen when available. The complete workflow still needs a disposable VM test.
 | Receive files via BitTorrent | Set up the [download client](#2-set-up-the-download-client). It can run alone. |
 | Import completed files automatically | Connect the client to one or both managers, then [verify an import](#6-verify-one-import). |
 | Manage your own search sources | Add the [indexer manager](#4-connect-the-indexer-manager). |
+| Add subtitles | Connect [Bazarr](#7-set-up-bazarr-for-subtitles) to Radarr, Sonarr or both. |
 | Take household requests | Add [Seerr](#5-set-up-seerr-with-approval). Give people request access, not admin access. |
 
 Use only media you have permission to obtain and share. The ordinary download
@@ -183,6 +184,20 @@ Keep a separate original. Allow enough room for both source and library copy.
 | Permission denied or disk full | Check the intended drive is mounted, source readable and library writable by the mapped user. Check free space for a copy. Do not recursively change permissions. |
 | Request approved, no job | Check the default manager, required profile, search policy and integration tests. Do not enable automatic approval as a workaround. |
 | Import succeeded, title missing | Check the Jellyfin library path and file naming, then scan the affected library. |
+
+## 7. Set up Bazarr for subtitles
+
+1. Select only the movie or TV folders you want Bazarr to manage. It needs
+   write access there to save subtitles alongside videos. It does not need downloads.
+2. Open port `6767` through the tunnel described above. Secure first login.
+   Connect at least one manager. For local companions use `radarr:7878`
+   or `sonarr:8989` and test each connection. Enter API keys only in the private UI.
+3. Confirm `/media/movies` and `/media/tv` match the selected managers' paths.
+   Choose a subtitle provider and language profile. Leave bulk searches and
+   replacement of existing subtitles off.
+4. Try one title missing subtitles. Check free space, verify the new file
+   beside the video and select the language during Jellyfin playback.
+   Removing Bazarr should leave these files in place.
 
 ## Walkthrough and sources
 

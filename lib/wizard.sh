@@ -44,7 +44,7 @@ wiz_status() {
     printf '\n'
     case "$st" in running|installed|stopped|partial)
       if [ "$id" = homepage ]; then printf '      http://%s/\n' "$addr"; fi
-      for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && printf '      %shttp://%s:%s%s\n' "$(tui_c accent)" "$addr" "$p" "$(tui_c reset)"; done ;; esac
+      for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && printf '      %shttp://%s:%s%s\n' "$(tui_c accent)" "$(hs_web_address "$k" "$addr")" "$p" "$(tui_c reset)"; done ;; esac
   done
   echo
   tui_say "Add something:   $(hs_brand_cmd) add        Take something off:   $(hs_brand_cmd) remove        Fix what is broken:   $(hs_brand_cmd) repair"
@@ -81,6 +81,8 @@ wiz_items() {
   local mode="$1" id st on label
   WIZ_ITEMS=()
   for id in $(hs_mod_ids); do
+    # Keep new companions out of the install checklist until the integration gate.
+    if [ "$mode" != remove ] && hs_media_companion "$id"; then continue; fi
     hs_mod_read "$id" >/dev/null || continue
     st="$(hs_mod_state "$WIZ_QDIR" "$WIZ_UDIR" "$id")"
     case "$mode" in
@@ -101,7 +103,7 @@ wiz_remote_explain() {
     "$(tui_sym warn) You need an account with Google, Microsoft, GitHub or Apple. Tailscale (a company) then knows which devices you have and when they connect; it cannot read what they send." \
     "$(tui_sym warn) Every phone or laptop that should connect needs the Tailscale app, signed in to the same account." \
     "$(tui_sym warn) If someone takes over that account they can reach your server: use a strong password and two-step sign-in on it." \
-    "$(tui_sym warn) By default every device on your account can open every service here, including ones with no login of their own (Prometheus, node-exporter)." "" \
+    "$(tui_sym warn) Devices on your account can reach services published to all networks. Localhost-only services stay private." "" \
     "$(tui_sym err) It is not a public link: you cannot send a friend an address. I will never turn on public sharing (Funnel), exit nodes or subnet routing."
   tui_say "You will sign in on your PHONE: I show a link and a QR code. No key or password is typed here or stored."
   tui_yesno "Set up Tailscale?" n
@@ -262,7 +264,7 @@ wiz_review() {
       local newp="" pk2; for pk2 in $MOD_SYS_PACKAGES; do _hs_pkg_installed "$pk2" || newp="$newp $pk2"; done
       if [ -n "$newp" ]; then set -- $newp; if [ "$#" = 1 ]; then lines+=("      adds the package:${newp} (and what it needs)"); else lines+=("      adds the packages:${newp} (and what they need)"); fi; fi
     fi
-    for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && lines+=("      will be at http://$addr:$p"); done
+    for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && lines+=("      will be at http://$(hs_web_address "$k" "$addr"):$p"); done
   done
   for id in $WIZ_HW_ACCEPT; do lines+=("" "Also, because of this computer: $(wiz_hw_text "$id")"); done
   wiz_prereq "$ids"
