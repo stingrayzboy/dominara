@@ -159,7 +159,44 @@ Mac: Finder, Go, Connect to Server, `smb://<server-ip>`. Windows: `\\<server-ip>
 
 ## 🛠️ Managing your server
 
-Run `<command> exec` to discover [module management commands](docs/MODULE_COMMANDS.md).
+### Service commands
+
+Run `<command> exec` to list supported modules. Use the command on your PATH
+in place of `<command>`. Help works before installation. For example, if
+photos are missing, check the server before requesting a library scan:
+
+```text
+<command> exec photos check
+<command> exec photos libraries
+<command> exec photos scan --help
+<command> exec photos scan LIBRARY_UUID --dry-run
+```
+
+Replace `LIBRARY_UUID` with the ID from `libraries`. The last command previews
+one external library scan. Remove `--dry-run` and confirm to queue it.
+See the [service manuals on the wiki][manuals] or the
+[local guide](docs/MODULE_COMMANDS.md) for API key setup and examples.
+
+| Service | Try after `exec` | Manual |
+| --- | --- | --- |
+| Ollama | `ai-server list --offline` | [Models and inference](docs/MODULE_COMMANDS.md#ai-server) |
+| Open WebUI | `ai-client check` | [Chat and backend](docs/MODULE_COMMANDS.md#chat-client) |
+| Jellyfin | `media sessions` | [Playback and libraries](docs/MODULE_COMMANDS.md#media) |
+| Immich | `photos jobs` | [Photos and queues](docs/MODULE_COMMANDS.md#photos) |
+| Samba | `nas shares` | [Shares and disks](docs/MODULE_COMMANDS.md#network-shares) |
+| Nextcloud | `files cron status` | [Indexing and maintenance](docs/MODULE_COMMANDS.md#files) |
+| Prometheus, Grafana, Loki and Alloy | `monitoring check` | [Health and metrics](docs/MODULE_COMMANDS.md#monitoring) |
+| Restic | `backup status` | [Verification and recovery](docs/MODULE_COMMANDS.md#backup) |
+| Tailscale | `remote check` | [Remote access](docs/MODULE_COMMANDS.md#remote-access) |
+| Cockpit | `console url` | [Administration](docs/MODULE_COMMANDS.md#administration-console) |
+| Kodi | `settop display` | [TV and audio](docs/MODULE_COMMANDS.md#tv-appliance) |
+
+[manuals]: https://github.com/stingrayzboy/dominara/wiki/Features
+
+For developers: [next steps for a local MCP server](docs/MCP_NEXT_STEPS.md)
+describes how an assistant could use these checks. This is a proposal.
+
+### Server commands
 
 After the first run the command is on your PATH. **Everything you do later is one of these:**
 
@@ -173,7 +210,7 @@ After the first run the command is on your PATH. **Everything you do later is on
 | `dominara repair` | start what is installed but not running |
 | `dominara hardware` | set up what this computer's hardware can do for what you installed: the NVIDIA card for Jellyfin (driver, container toolkit, hardware video) and disk health in Grafana. The wizard offers it by itself; it asks first and says when a restart is needed |
 | `dominara apply` | apply your settings and module choice to the server (folders, units, configs, passwords, then start). Options: `--no-start`, `--no-secrets`, `--address IP` |
-| `dominara exec <module> <command>` | a module's own commands. Today the AI server's: `list`, `install [model]`, `check`, `gpu enable\|disable\|status` |
+| `dominara exec <module> <command>` | manage an installed service; use `--help` after the module or command to see supported options |
 | `dominara db immich\|nextcloud shell\|dump\|reset-password` | the way into the databases (their passwords are generated; **you never type them**) |
 | `dominara probe [--ai]` | what this computer is, and with `--ai` whether it suits AI, with upgrade advice when it does not (read-only advice, never a block) |
 | `dominara module ...` | the engine underneath, with every option (`--dry-run`, `--yes`, `--all` ...) |
@@ -266,7 +303,7 @@ Put a changed value in `~/.config/homeserver/<file>.conf`, then run `dominara ap
 - **On the server (`ai-server`):** `dominara exec ai-server list` shows the reviewed catalog in `modules/ai-server/models.conf` and marks each entry downloaded, installed and `[active]`. The catalog holds four pinned Apache-2.0 GGUF models: `qwen3-4b-q4km` (the small default), `qwen3.5-9b-q4km` (newer 9B model, measured on the 8 GiB RTX 3060 Ti at 100% GPU with the full 32k context), `qwen3-8b-q4km` and `qwen2.5-coder-7b-instruct-q4km`. Below it, `list` also queries two public sources live at that moment: the Ollama library (`ollama.com`, with tags/capabilities) and Hugging Face GGUF models sorted by downloads. Pass a word to search (`list qwen3.5`), or `list --offline` to show only the reviewed catalog without contacting anything.
   `dominara exec ai-server install <model>` installs and activates one of three kinds of reference: a catalog ID such as `qwen3.5-9b-q4km` (pinned source, SHA-256 verified), a live Ollama library tag such as `qwen3.5:9b` (pulled into the local store by a temporary host-side Ollama container, because the runtime itself has no outbound network), or a Hugging Face GGUF such as `owner/repo` or `owner/repo/FILE.gguf` (`Q4_K_M` is chosen automatically when the repo has one; the current commit and LFS SHA-256 are pinned at install time and the download is checksum-checked). Every install shows what it will fetch and asks for confirmation at the terminal; only the chosen model is downloaded, then imported and made active. `dominara exec ai-server use <model-id>` switches the active model to one already installed. The scripts under `scripts/` (`ai-model.sh`, `ai-live.py`, `ai-check.sh`, `ai-gpu.sh`) are the engine underneath; the `exec` command runs them for you. The chat page lists every installed model, while the OpenCode config endpoint advertises the active one.
 - **Measured on gamingrig (2026-12-15):** `qwen3.5-9b-q4km` is a 5.7 GB file; with 32,768 context and one slot Ollama reported 6.0 GB, 100% GPU and nvidia-smi showed about 5.9 GiB in use. A warm 127-token reply took 1.89 s including prompt evaluation. The 9B model's hybrid attention keeps the KV cache small enough for the 8 GiB card.
-- **What is installed:** `podman exec ai-runtime ollama list`. Remove one with `podman exec ai-runtime ollama rm <model>` (the downloaded file in `~/homeserver/appdata/ai/models` stays until you delete it).
+- **Before removing a model:** inspect `exec ai-server show MODEL`, then preview `exec ai-server remove MODEL --dry-run`. Use `--keep-download` to retain the GGUF. See [model removal](docs/MODULE_COMMANDS.md#ai-server) before confirming.
 - **A model outside the catalog (manual):** the `list` live views and `install owner/repo` cover most cases with verification. To import a file by hand anyway, download its `.gguf` into `~/homeserver/appdata/ai/models/`, write a `Modelfile` there whose only line is `FROM /root/.ollama/<file>.gguf`, then run `podman exec ai-runtime ollama create <name> -f /root/.ollama/Modelfile`. The catalog is the reviewed path; live sources are not pre-reviewed, so check the licence and size before confirming.
 - **Upgrading from an earlier test install:** if the runtime still lists a model under an old product-prefixed name such as `dominara-qwen3-4b-q4km`, run `dominara exec ai-server install <model-id>` once; an existing verified GGUF file is reused and the neutral ID is registered as the active model.
 - A bigger model or longer context needs more memory. If it does not fit, lower the context in `quadlet/ai-runtime.container` or use a smaller model; extra parallel slots each need their own KV cache.
