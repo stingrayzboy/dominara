@@ -1,5 +1,27 @@
 # Tests
 
+## Optional media apps
+
+`media-network`, `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr`
+and `jellyseerr` exercise opt-in selection, storage, exposure, setup and
+removal using the sandbox runner. `wizard` and `homepage` cover discovery.
+
+For a separate integration run, use a disposable Linux VM as a regular
+rootless Podman user. Cache the exact `Image=` references from the six
+companion Quadlets and Jellyfin first. Run:
+
+```bash
+python3 tests/media-integration.py --disposable-vm
+```
+
+The harness uses a temporary directory, a randomly named internal network
+and no published ports. It runs the app health commands, authenticates the
+managers against the client using their connection-test endpoints, and checks
+a synthetic clip across read-only input and writable library mounts. Its
+copy is a filesystem test, not an application import. Complete the [remaining
+acceptance checks](../docs/MEDIA_AUTOMATION_PROPOSAL.md#delivery-and-acceptance)
+on a booted disposable Ubuntu Server before enabling general discovery.
+
 Use a throwaway Linux VM for the commands below. When one isn't available,
 use [local Podman CI](#local-ci-on-macos-podman) for all unit tests.
 
