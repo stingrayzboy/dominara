@@ -33,7 +33,7 @@
 | Movies, TV, music | Jellyfin | 8096 |
 | Phone photo backup | Immich (server, machine learning, PostgreSQL with vector search, Valkey cache) | 2283 |
 | Your own "Google Drive" | Nextcloud (with PostgreSQL and Valkey) | 8081 |
-| Metrics and charts | Prometheus, Grafana, node-exporter | 9090, 3000 |
+| Metrics and charts | Prometheus, Grafana, node-exporter | 3000 (Grafana) |
 | Logs | Loki, Alloy (reads the systemd journal) | 3100, 12345 (both local only) |
 | Shared folders on the network | Samba (not a container) | 445 |
 | Web console | Cockpit (not a container) | 9091 |
@@ -169,7 +169,7 @@ A switch is only made when the image is **the same bytes**: the linux/amd64 mani
 
 ### 4.4 Networks and exposure
 
-- Containers sit on small private Podman networks (`10.89.0.0/24`, `10.89.1.0/24`; change them if they clash with your LAN). Some containers use the host network on purpose where a private network breaks them (Prometheus is the documented example; the network audit in the wiki says which and why).
+- Grafana and Prometheus share the private monitoring network (`10.89.2.0/24`). Only node-exporter needs host networking to see host interfaces; it binds to loopback.
 - Loki and Alloy have **no login**: they listen on localhost only.
 - Each web port is a setting, and `EXPOSE_<SERVICE>=lan|localhost|tailscale` decides who may reach it. **No router port is ever opened:** remote access is Tailscale only.
 - A stock Ubuntu Server has no firewall; Cockpit listens on every interface. Never forward 9091.

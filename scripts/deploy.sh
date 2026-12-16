@@ -32,6 +32,15 @@ rsync -ain --checksum systemd-user/podman-auto-update.timer.d/ "$HOST:$DEST_T/" 
 
 [ "${1:-}" = "--apply" ] || { echo; echo "Dry run only. Re-run with --apply."; exit 0; }
 
+# A Quadlet-only upgrade would strand the old scrape targets and data source.
+if grep -q ' prometheus\.container$' <<< "$changes"; then
+  ssh "$HOST" 'test -f ~/homelab/monitoring/exporters.py &&
+    test -f ~/.config/systemd/user/monitoring-exporters.service &&
+    grep -q "prometheus:9090" ~/homelab/monitoring/grafana-provisioning/datasources/datasources.yml &&
+    grep -q "loki:3100" ~/homelab/monitoring/prometheus/prometheus.yml' ||
+    { echo "Upgrade monitoring on the server first (see docs/MODULE_COMMANDS.md)." >&2; exit 1; }
+fi
+
 # Every env file the units reference must exist on the server before they restart.
 need=$(grep -h '^EnvironmentFile=' "$stage"/*.container | sed 's/^EnvironmentFile=%h\///' | sort -u)
 missing=$(ssh "$HOST" 'cd ~; for f in '"$(echo $need)"'; do [ -s "$f" ] || echo "$f"; done')

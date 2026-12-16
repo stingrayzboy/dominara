@@ -150,8 +150,8 @@ elif [ ! -e ~/.config/homeserver/declined-cpu-cap ] && [ "$(grep -c . /sys/class
   echo "SKIP|no CPU cap: this CPU may burst to $(( $(cat /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw)/1000000 )) W, more than a small case can cool (optional: host/system/homeserver-cpu-cap.service)"
 fi
 if systemctl list-unit-files cockpit.socket --no-pager 2>/dev/null | grep -q cockpit.socket; then
-  if grep -q '^ListenStream=9091' /etc/systemd/system/cockpit.socket.d/listen.conf 2>/dev/null && systemctl is-active --quiet cockpit.socket && ss -ltn | grep -q ':9091 '; then echo "OK|Cockpit (web console) listens on 9091, not on Prometheus's 9090"
-  else echo "BAD|Cockpit is installed but not on port 9091 (it must not take 9090 from Prometheus): see README, a web console"; fi
+  if grep -q '^ListenStream=9091' /etc/systemd/system/cockpit.socket.d/listen.conf 2>/dev/null && systemctl is-active --quiet cockpit.socket && ss -ltn | grep -q ':9091 '; then echo "OK|Cockpit (web console) listens on 9091"
+  else echo "BAD|Cockpit is installed but not on port 9091: see README, a web console"; fi
 fi
 echo "HEAD|6. Grafana"
 case "$wanted" in *" grafana "*) have_grafana=1 ;; *) have_grafana=0 ;; esac
@@ -178,7 +178,7 @@ for uid,f in (("hs-performance","performance"),("hs-logs","logs")):
         print("BAD|%s dashboard differs from the repo (edited in Grafana? regenerate with make_performance_dashboard.py and re-import)"%f)
         print(" DIFF|only in Grafana: %s"%[eval(x)[0] for x in a-b][:6]); print(" DIFF|only in the repo: %s"%[eval(x)[0] for x in b-a][:6])
 ds={d["type"]:d["url"] for d in g("/api/datasources")}
-for t,want in (("prometheus","host.containers.internal:9090"),("loki","loki:3100")):
+for t,want in (("prometheus","prometheus:9090"),("loki","loki:3100")):
     if t not in ds: print("BAD|no %s data source in Grafana"%t)
     elif want not in ds[t]: print("BAD|%s data source points at %s, expected ...%s"%(t,ds[t],want))
     else: print("OK|%s data source points at %s"%(t,ds[t]))

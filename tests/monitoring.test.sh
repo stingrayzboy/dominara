@@ -8,6 +8,8 @@ test_optional_target_and_required_target_failures() {
   printf '  - job_name: custom\n' > "$config/prometheus.yml"
   stub curl 'case "$*" in
     */api/health) echo "{\"database\":\"ok\"}" ;;
+  esac'
+  stub podman 'case "$*" in
     *targets*) printf "{\"data\":{\"activeTargets\":[%s]}}" "$TARGETS" ;;
   esac'
   local node='{"labels":{"job":"node"},"health":"up"}'
@@ -34,15 +36,16 @@ test_optional_target_and_required_target_failures() {
   monitor check; assert_rc 0
 }
 test_a_scrapable_service_may_not_be_ready() {
+  stub podman 'exit 0'
   stub curl 'case "$*" in *:3100/ready) exit 22 ;; esac'
   monitor check; assert_rc 1; assert_err 'Loki is not ready'
   stub curl 'case "$*" in *:12345/-/ready) exit 22 ;; esac'
   monitor check; assert_rc 1; assert_err 'Alloy is not ready'
 }
 test_unknown_reading_is_not_zero() {
-  stub curl 'echo "{\"data\":{\"result\":[]}}"'
+  stub podman 'echo "{\"data\":{\"result\":[]}}"'
   monitor gpu; assert_rc 1; assert_err 'No readings'
-  stub curl 'echo "{\"data\":{\"result\":[{\"metric\":{\"__name__\":\"homeserver_gpu_frequency_mhz\",\"card\":\"card0\"},\"value\":[1,\"0\"]}]}}"'
+  stub podman 'echo "{\"data\":{\"result\":[{\"metric\":{\"__name__\":\"homeserver_gpu_frequency_mhz\",\"card\":\"card0\"},\"value\":[1,\"0\"]}]}}"'
   local dir="$HOME/homelab/monitoring/textfile"
   mkdir -p "$dir"
   monitor gpu; assert_rc 1; assert_err "missing collector"

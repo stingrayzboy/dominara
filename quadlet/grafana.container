@@ -8,9 +8,7 @@ Requires=prometheus.service
 Image=docker.io/grafana/grafana:12.3.0
 ContainerName=grafana
 
-# Publishes one port instead of sharing the host's network. To reach Prometheus, which runs on the host
-# network, use the address http://host.containers.internal:9090 when you add the data source.
-# Shares a network with Loki, so the data source is simply http://loki:3100.
+# Both data sources use private Podman DNS names.
 Network=monitoring.network
 PublishPort=3000:3000
 
