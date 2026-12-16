@@ -103,6 +103,16 @@ Review the [category paths](MEDIA_AUTOMATION_SETUP.md#2-set-up-the-download-clie
 before adding a transfer. Removal keeps incomplete and completed downloads,
 even when deleting private application settings.
 
+### Radarr
+
+`add radarr` gives Radarr write access to `/media/movies` only, plus its
+private settings. Start on localhost:7878, configure authentication for all
+addresses, then use `EXPOSE_RADARR` if needed. Test a manager connection at
+`http://radarr:7878` from the bridge. The optional `RADARR_IMPORT=yes` in
+`services.conf` adds **read-only** access to `/downloads/complete/movies`.
+Prepare the input first, then apply settings and restart Radarr. Configure
+copy imports, not moves or hardlinks. Verify one movie before enabling automation.
+
 ## Monitoring
 
 Open Grafana (port 3000 by default). Grafana queries `http://prometheus:9090`

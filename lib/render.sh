@@ -93,6 +93,9 @@ hs_render_dropin() {
     local cur_url; cur_url="$(sed -n 's/^Environment=OLLAMA_BASE_URL=//p' "$f" | head -1)"
     [ "$cur_url" = "$AI_SERVER_URL" ] || body="${body}Environment=OLLAMA_BASE_URL=$AI_SERVER_URL${_HS_NL}"
   fi
+  if [ "$u" = radarr ] && [ "${RADARR_IMPORT:-no}" = yes ]; then
+    body="${body}Volume=%h/homeserver/downloads/complete/movies:/downloads/complete/movies:ro${_HS_NL}"
+  fi
   [ -n "$body" ] || return 0
   printf '%s\n[Container]\n%s' "$HS_RENDER_MARK" "$body"
 }
