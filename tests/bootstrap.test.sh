@@ -28,6 +28,27 @@ test_installs_every_unit_file() {
   done
   assert_no_file "$(U)/ai-client.container"; assert_no_file "$(U)/ai-runtime.container"; assert_no_file "$(U)/ai-config.container"
 }
+test_monitoring_upgrade_replaces_host_network_and_keeps_grafana_connected() {
+  require_linux || return 0; live
+  stub podman 'case "$1" in inspect) echo host ;; ps) yes "(healthy)" | head -11 ;; esac'
+  run bash "$B"; assert_rc 0
+  assert_called 'systemctl --user restart node-exporter.service prometheus.service'
+  local p="$(U)/prometheus.container" lab="$HOME/homelab/monitoring"
+  assert_eq "Network=monitoring.network" "$(grep '^Network=' "$p")"
+  assert_file_lacks "$p" "PublishPort="
+  assert_file_has "$(U)/grafana.container" "Network=monitoring.network"
+  assert_file_has "$lab/grafana-provisioning/datasources/datasources.yml" 'http://prometheus:9090'
+  assert_file_has "$lab/prometheus/prometheus.yml" "loki:3100"
+  assert_file_has "$lab/prometheus/prometheus.yml" "alloy:12345"
+  assert_file_has "$(U)/node-exporter.container" "--web.listen-address=127.0.0.1:9100"
+  assert_file "$lab/exporters.py"
+  assert_file "$HOME/.config/systemd/user/monitoring-exporters.service"
+}
+test_no_exporter_relay_without_monitoring() {
+  require_linux || return 0; setup; choose jellyfin; boot; assert_rc 0
+  assert_no_file "$HOME/homelab/monitoring/exporters.py"
+  assert_no_file "$HOME/.config/systemd/user/monitoring-exporters.service"
+}
 test_installs_monitoring_configs_and_dashboards() {
   require_linux || return 0; setup; boot; assert_rc 0
   local L="$HOME/homelab/monitoring"
