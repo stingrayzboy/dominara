@@ -113,6 +113,14 @@ addresses, then use `EXPOSE_RADARR` if needed. Test a manager connection at
 Prepare the input first, then apply settings and restart Radarr. Configure
 copy imports, not moves or hardlinks. Verify one movie before enabling automation.
 
+### Sonarr
+
+`add sonarr` grants access to `/media/tv`. Require login for all addresses
+on localhost:8989 before changing `EXPOSE_SONARR`. `SONARR_IMPORT=yes` in
+`services.conf` adds only the existing `/downloads/complete/tv` directory
+read-only. Apply, restart Sonarr and test a copy of one episode. Use
+`http://sonarr:8989` from the bridge.
+
 ## Monitoring
 
 Open Grafana (port 3000 by default). Grafana queries `http://prometheus:9090`

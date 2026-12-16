@@ -96,6 +96,9 @@ hs_render_dropin() {
   if [ "$u" = radarr ] && [ "${RADARR_IMPORT:-no}" = yes ]; then
     body="${body}Volume=%h/homeserver/downloads/complete/movies:/downloads/complete/movies:ro${_HS_NL}"
   fi
+  if [ "$u" = sonarr ] && [ "${SONARR_IMPORT:-no}" = yes ]; then
+    body="${body}Volume=%h/homeserver/downloads/complete/tv:/downloads/complete/tv:ro${_HS_NL}"
+  fi
   [ -n "$body" ] || return 0
   printf '%s\n[Container]\n%s' "$HS_RENDER_MARK" "$body"
 }

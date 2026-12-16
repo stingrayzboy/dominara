@@ -344,7 +344,7 @@ test_every_module_manifest_is_wired_to_real_things() {
     for k in $(sed -n 's/^SECRETS="\(.*\)".*/\1/p' "modules/$id/module.conf"); do [ -f "env/$k-server.env.example" ] || [ -f "env/$k.env.example" ] || bad="$bad $id:$k(no env template)"; done
   done
   assert_eq "" "$bad" "module manifests that point at something that is not there"
-  assert_eq 14 "$(ls modules | wc -l | tr -d ' ')" "the number of modules: add the new one's tests"
+  assert_eq 15 "$(ls modules | wc -l | tr -d ' ')" "the number of modules: add the new one's tests"
 }
 test_the_install_scripts_that_run_on_the_mac_still_use_nothing_newer_than_bash_3_2_now_including_the_module_library() {
   local f bad=""
