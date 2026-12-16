@@ -78,20 +78,28 @@ wiz_write_settings() {
 
 # wiz_items MODE: the checklist items for a mode (wizard: every module that can be installed; add: not installed yet; remove: installed)
 wiz_items() {
-  local mode="$1" id st on label
+  local mode="$1" id st on label heading group=0 installed=""
   WIZ_ITEMS=()
   for id in $(hs_mod_ids); do
     # Keep new companions out of the install checklist until the integration gate.
-    if [ "$mode" != remove ] && hs_media_companion "$id"; then continue; fi
+    if [ "$mode" != remove ] && [ "${WIZ_MEDIA_PREVIEW:-0}" != 1 ] && hs_media_companion "$id"; then continue; fi
     hs_mod_read "$id" >/dev/null || continue
     st="$(hs_mod_state "$WIZ_QDIR" "$WIZ_UDIR" "$id")"
+    if [ "$id" = media ] && [ "$st" != absent ]; then installed="Jellyfin installed — "; fi
     case "$mode" in
       add)    case "$st" in absent|found) ;; *) continue ;; esac ;;
       remove) case "$st" in absent|found) continue ;; esac ;;
     esac
     on=0; case "$mode:$id" in wizard:media|wizard:photos|wizard:nas) on=1 ;; esac
     label="$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE"
-    WIZ_ITEMS+=("$id|$label|$MOD_SUMMARY (about $MOD_RAM_MB MB of memory; $MOD_DISK_NOTE)|$on")
+    heading=""
+    if hs_media_companion "$id"; then
+      [ "$group" = 1 ] || heading="${installed}Optional media apps"
+      group=1
+    elif [ "$group" = 1 ]; then
+      heading="Other services"; group=0
+    fi
+    WIZ_ITEMS+=("$id|$label|$MOD_SUMMARY (about $MOD_RAM_MB MB of memory; $MOD_DISK_NOTE)|$on|$heading")
   done
 }
 
@@ -259,6 +267,32 @@ wiz_review() {
   for id in $ids; do
     hs_mod_read "$id" >/dev/null; ram=$((ram + MOD_RAM_MB))
     lines+=("$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE")
+    if hs_media_companion "$id"; then
+      local unit="$WIZ_QDIR/$id.container" mount peer peers="" exposure
+      exposure="$(_hs_expose_for "$id")"
+      lines+=("      $id.service on media-apps (rootless bridge); ${!exposure} access"
+              "      $(sed -n 's/^Image=//p' "$unit")"
+              "      linux/amd64 or arm64; this machine: $(uname -m)"
+              "      $MOD_DISK_NOTE")
+      while IFS= read -r mount; do
+        [ -n "$mount" ] || continue
+        lines+=("      $mount")
+      done < <({ cat "$unit"; hs_render_dropin "$WIZ_QDIR" "$id"; } | sed -n 's/^Volume=//p' | sed 's/:Z$/:rw (private)/')
+      case "$id" in
+        qbittorrent) lines+=("      Ordinary connection — no VPN. Choose an admin password at the terminal. No inbound peer ports."
+                             "      Nightly backup excludes incomplete and completed staging while installed.") ;;
+        radarr|sonarr) peers="qbittorrent prowlarr"; lines+=("      Configure login on localhost, then choose a library and test connections.") ;;
+        prowlarr) peers="radarr sonarr"; lines+=("      Configure login on localhost, then choose indexers and sync targets.") ;;
+        bazarr) peers="radarr sonarr"; lines+=("      Choose an admin password. Libraries: $BAZARR_LIBRARIES. Directory write access includes videos."
+                                              "      Connect a manager and select languages and providers.") ;;
+        jellyseerr) peers="media radarr sonarr"; lines+=("      Finish setup on localhost with Jellyfin. Choose requesters and approvers.") ;;
+      esac
+      for peer in $peers; do
+        case " $ids " in *" $peer "*) continue ;; esac
+        [ "$(hs_mod_state "$WIZ_QDIR" "$WIZ_UDIR" "$peer")" != absent ] ||
+          lines+=("      $peer not selected locally. Use an existing server or configure later.")
+      done
+    fi
     if [ "$id" = homepage ]; then lines+=("      http://$addr/ (port 80, private IPv4, no login for the links)"); fi
     if [ "$MOD_KIND" = system ] && [ -n "$MOD_SYS_PACKAGES" ]; then
       local newp="" pk2; for pk2 in $MOD_SYS_PACKAGES; do _hs_pkg_installed "$pk2" || newp="$newp $pk2"; done
@@ -438,6 +472,11 @@ wiz_flow_remove() {
     ids="$WIZ_PICKED"
   fi
   [ -n "$ids" ] || { tui_say "Nothing chosen, nothing changed."; return 0; }
+  for a in $ids; do
+    if hs_media_companion "$a" || [ "$a" = media ]; then
+      tui_warn "Removing $a breaks connections to it. Other media apps stay installed."
+    fi
+  done
   # the question about the data is asked unless the person already answered it with a flag, or said --yes (then the safe answer, keep, is taken)
   for a in ${flags[@]+"${flags[@]}"}; do case "$a" in --delete-data|--keep-data) asked=1 ;; esac; done
   if [ "$asked" = 0 ] && [ "$WIZ_YES" = 0 ]; then
