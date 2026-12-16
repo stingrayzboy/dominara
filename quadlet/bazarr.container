@@ -1,0 +1,31 @@
+[Unit]
+Description=Bazarr subtitle manager
+ConditionFileNotEmpty=%h/homeserver/appdata/bazarr/config/config.yaml
+
+[Container]
+Image=ghcr.io/linuxserver/bazarr:v1.6.3-ls377@sha256:eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb
+ContainerName=bazarr
+Network=media-apps.network
+PublishPort=127.0.0.1:6767:6767
+UserNS=keep-id:uid=1000,gid=1000
+User=1000:1000
+DropCapability=all
+NoNewPrivileges=true
+LogDriver=none
+Volume=%h/homeserver/appdata/bazarr:/config:Z
+Entrypoint=python3
+WorkingDir=/app/bazarr/bin
+Exec=bazarr.py --no-update --config /config
+HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:6767/api/swagger.json
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=90s
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target

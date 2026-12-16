@@ -5,6 +5,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import socket
 import sys
@@ -22,6 +23,9 @@ def password():
 
 
 def initial_config(app):
+    if app == "bazarr":
+        helper = runpy.run_path(str(Path(__file__).with_name("subtitle-setup.py")))
+        return helper["config"](password())
     # The hash format is Qt's ByteArray containing two base64 strings.
     salt = secrets.token_bytes(16)
     key = hashlib.pbkdf2_hmac("sha512", password(), salt, 100000, 64)
@@ -55,7 +59,7 @@ def prepare(app, address, port, installed):
     if not installed:
         with socket.socket() as probe:
             probe.bind((address, int(port)))
-    if app in ("qbittorrent", "radarr", "sonarr") and Path("/sys/fs/selinux/enforce").exists() and Path("/sys/fs/selinux/enforce").read_text().strip() == "1":
+    if app in ("qbittorrent", "radarr", "bazarr", "sonarr") and Path("/sys/fs/selinux/enforce").exists() and Path("/sys/fs/selinux/enforce").read_text().strip() == "1":
         sys.exit("Shared media labels need review on SELinux enforcing hosts.")
     if app in ("radarr", "sonarr", "prowlarr"):
         config = state / "config.xml"
@@ -74,11 +78,17 @@ def prepare(app, address, port, installed):
                 sys.exit(message)
         state.mkdir(parents=True, exist_ok=True)
         return
-    config = state / "qBittorrent/qBittorrent.conf"
+    config = state / ("config/config.yaml" if app == "bazarr" else "qBittorrent/qBittorrent.conf")
     if config.parent.is_symlink() or config.is_symlink():
         sys.exit("Refusing linked configuration.")
     if config.exists():
         saved = config.read_text()
+        if app == "bazarr":
+            auth = re.search(r"^auth:\s*\n((?:[ \t]+[^\n]*\n?)+)", saved, re.M)
+            if (not auth or not re.search(r"^  type: (basic|form)$", auth[1], re.M)
+                    or not re.search(r"^  password: (pbkdf2:|scrypt:)", auth[1], re.M)):
+                sys.exit("Restore the private subtitle login before starting.")
+            return
         if not re.search(r'^(?:WebUI\\)?Password_PBKDF2="?@ByteArray\([A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+\)"?$', saved, re.M):
             sys.exit("No saved Web UI password. Restore the private configuration before starting.")
         if re.search(r'^(?:WebUI\\)?(LocalHostAuth=false|AuthSubnetWhitelistEnabled=true)$', saved, re.M):

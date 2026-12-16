@@ -70,6 +70,15 @@ hs_mod_read() {
   if [ "$id" = sonarr ] && [ "${SONARR_IMPORT:-no}" = yes ]; then
     MOD_SHARED_PATHS="$MOD_SHARED_PATHS homeserver/downloads/complete/tv"
   fi
+  if [ "$id" = bazarr ]; then
+    case "${BAZARR_LIBRARIES:-none}" in
+      movies|tv) MOD_SHARED_PATHS="homeserver/media/$BAZARR_LIBRARIES" ;;
+      both) MOD_SHARED_PATHS="homeserver/media/movies homeserver/media/tv" ;;
+    esac
+    MOD_FOLDERS="appdata/bazarr"
+    local library
+    for library in $MOD_SHARED_PATHS; do MOD_FOLDERS="$MOD_FOLDERS ${library#homeserver/}"; done
+  fi
   if [ -n "$MOD_SHARED_PATHS" ]; then
     local path
     local -a borrowed owned

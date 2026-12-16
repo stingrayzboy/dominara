@@ -1,0 +1,6 @@
+TITLE: Set up Bazarr for subtitles
+URL: http://{ADDRESS}:{PORT_BAZARR}/
+WHY: Bazarr needs a manager and matching library paths. It does not play or organize videos.
+STEP: Use admin and the password you chose. Select movies, tv or both with BAZARR_LIBRARIES in services.conf. Apply and restart Bazarr.
+STEP: Test Radarr at http://radarr:7878 or Sonarr at http://sonarr:8989 on the private network. Use the same /media/movies or /media/tv path.
+STEP: Choose providers and a language profile. Leave bulk searches and subtitle replacement off. Try one missing subtitle and check it in Jellyfin.

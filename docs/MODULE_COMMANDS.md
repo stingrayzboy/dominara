@@ -128,6 +128,15 @@ on localhost:9696 before changing `EXPOSE_PROWLARR`. Test each indexer and
 each manager separately before enabling sync. The internal address is
 `http://prowlarr:9696`.
 
+### Bazarr
+
+`add bazarr` prompts for the admin password. Use localhost:6767 over SSH;
+Basic authentication needs a trusted encrypted connection. Set
+`BAZARR_LIBRARIES=movies`, `tv` or `both` in `services.conf` and apply
+then restart to grant library access. The default `none` mounts no media.
+Write access includes the videos themselves. Test the manager, set a language
+profile and try one missing subtitle before scheduling searches.
+
 ## Monitoring
 
 Open Grafana (port 3000 by default). Grafana queries `http://prometheus:9090`
