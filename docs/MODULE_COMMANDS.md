@@ -116,6 +116,37 @@ with a matching local logind session. SSH, browser terminals and unverified
 sessions are refused. Disconnecting keeps the account but makes services
 bound to Tailscale unavailable.
 
+## Service homepage
+
+Choose `add homepage` and bookmark `http://<server-ip>/` using the address
+from `next`. The installer checks for a conflict on TCP 80 before writing
+files. If another web server is using it, keep using your individual app
+links. No other app needs to change ports.
+
+The page is a launcher, not a proxy. Anyone on the private network who can
+reach port 80 can see the links. App logins still apply. Do not forward
+port 80 on your router. The page supports private IPv4 addresses, including
+Tailscale IPv4 and loopback. It uses the server address of the connection,
+not a hostname supplied in a request.
+
+The page checks installed app units and their web endpoints. It supports
+Jellyfin, Immich, Nextcloud, Open WebUI, Grafana and the Cockpit HTTPS socket.
+Monitoring links to Grafana only. AI chat links to Open WebUI only.
+Prometheus, the model API and the AI configuration endpoint never appear,
+even when running. A Tailscale-only app appears on the Tailscale address, not on
+the LAN page. Localhost-only apps stay local. Database ports, API-only
+services and file shares are not browser shortcuts. The page needs no
+external assets. It refreshes every 15 seconds while visible; with JavaScript
+off use Refresh. Discovery results can be cached for five seconds.
+
+Use `exec homepage check` to test the page itself. If an app is missing,
+check its own `exec MODULE status` and `check`, then confirm its port and
+exposure. Apply and restart the app after changing settings. For homepage
+diagnostics use `exec homepage logs --lines 30`. `exec homepage restart
+--dry-run` previews the socket and service. To refresh the installed page
+after an upgrade run `module install homepage`. `remove homepage` takes
+down just the launcher; other services keep running.
+
 ## Administration console
 
 `exec console url` lists candidate IPv4 URLs; choose the address on your home

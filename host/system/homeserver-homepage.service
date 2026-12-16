@@ -1,0 +1,19 @@
+[Unit]
+Description=Private service homepage
+Requires=homeserver-homepage.socket
+After=homeserver-homepage.socket
+
+[Service]
+User=@UID@
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/homeserver-homepage/server.py
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=read-only
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET
+TasksMax=48
+MemoryMax=96M
+Restart=on-failure

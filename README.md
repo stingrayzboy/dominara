@@ -47,6 +47,7 @@ Pick any combination. Each is a module you can add or remove on its own:
 | Your TV to play it all | `settop` | Kodi | Plug the computer into a TV and use it as a media box |
 | Folders on your network | `nas` | Samba | Windows and Mac see the server as a drive |
 | A web page to manage it | `console` | Cockpit | Updates, disks and a terminal, in your browser |
+| One address for my apps | `homepage` | [Service homepage](docs/MODULE_COMMANDS.md#service-homepage) | Open `http://<server-ip>/` and choose a running app by its logo |
 | To reach it away from home | `remote` | Tailscale | A private link to your own devices, with nothing opened on your router |
 | Safety copies | `backup` | restic | Nightly, encrypted, restore-tested backups to a USB drive |
 | Your own private AI | `ai-server` | Ollama | Runs local AI models on your server; your other devices use them over your network |
@@ -159,6 +160,16 @@ Mac: Finder, Go, Connect to Server, `smb://<server-ip>`. Windows: `\\<server-ip>
 
 ## 🛠️ Managing your server
 
+### One bookmark for your apps
+
+Choose **One homepage for my apps** in setup, or run `<command> add homepage`
+later. Open `http://<server-ip>/` on your home network. The page shows only
+available web apps for that address. For example, if you installed Immich
+but not the AI client, you get a Photos shortcut and no chat shortcut.
+Each service keeps its own login. [Setup and visibility rules](docs/MODULE_COMMANDS.md#service-homepage).
+
+![Example homepage with six available apps](docs/images/homepage.webp)
+
 ### Service commands
 
 Run `<command> exec` to list supported modules. Use the command on your PATH
@@ -189,6 +200,7 @@ See the [service manuals on the wiki][manuals] or the
 | Restic | `backup status` | [Verification and recovery](docs/MODULE_COMMANDS.md#backup) |
 | Tailscale | `remote check` | [Remote access](docs/MODULE_COMMANDS.md#remote-access) |
 | Cockpit | `console url` | [Administration](docs/MODULE_COMMANDS.md#administration-console) |
+| Service homepage | `homepage check` | [App links](docs/MODULE_COMMANDS.md#service-homepage) |
 | Kodi | `settop display` | [TV and audio](docs/MODULE_COMMANDS.md#tv-appliance) |
 
 [manuals]: https://github.com/stingrayzboy/dominara/wiki/Features
@@ -216,7 +228,7 @@ After the first run the command is on your PATH. **Everything you do later is on
 | `dominara module ...` | the engine underneath, with every option (`--dry-run`, `--yes`, `--all` ...) |
 | `dominara help` | the same list, on the server |
 
-Every screen takes `--plain` (no colour or boxes: for screen readers and slow connections), `--dry-run` (show the plan and change nothing) and `--yes` (do not ask to confirm). The modules are `media` (Jellyfin), `photos` (Immich), `files` (Nextcloud), `monitoring`, `settop` (the Kodi TV box), `nas` (shared folders), `console` (Cockpit), `remote` (Tailscale), `backup`, `ai-server` (local AI models) and `ai-client` (Open WebUI).
+Every screen takes `--plain` (no colour or boxes: for screen readers and slow connections), `--dry-run` (show the plan and change nothing) and `--yes` (do not ask to confirm). The modules are `media` (Jellyfin), `photos` (Immich), `files` (Nextcloud), `monitoring`, `settop` (the Kodi TV box), `nas` (shared folders), `console` (Cockpit), `homepage` (app links), `remote` (Tailscale), `backup`, `ai-server` (local AI models) and `ai-client` (Open WebUI).
 
 **What removal promises:** it shows every step first (`--dry-run` stops there); stops and removes the containers, their unit files, images and old image layers (an image another module uses is kept) and networks; **keeps your data unless you ask for it to go**; **never follows a link or crosses a mounted drive**; refuses to remove something another installed module needs; removes **only packages this project installed** (a server built before receipts asks for `--remove-packages`); and **never touches the backup drive, its repository or the encryption password file**. If it is interrupted, run it again and it finishes.
 

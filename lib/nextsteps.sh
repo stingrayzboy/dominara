@@ -11,6 +11,8 @@ ns_http() { curl -s -k -m 4 "$1" 2>/dev/null; }
 ns_check() {
   local body code host want
   case "$1" in
+    homepage)   body="$(ns_http http://127.0.0.1/)"
+                case "$body" in *data-homepage*) echo done ;; *) echo unknown ;; esac ;;
     media)      body="$(ns_http "http://127.0.0.1:$PORT_JELLYFIN/System/Info/Public")"; [ -n "$body" ] || { echo unknown; return 0; }
                 case "$body" in *'"StartupWizardCompleted":true'*) echo done ;; *) echo todo ;; esac ;;
     photos)     body="$(ns_http "http://127.0.0.1:$PORT_IMMICH/api/server/config")"; [ -n "$body" ] || { echo unknown; return 0; }
