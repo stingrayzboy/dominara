@@ -74,7 +74,8 @@ Optional manifest keys, read and validated by `lib/modules.sh`: `DISK_MB` (whole
 
 ### 10. MCP is an interface
 MCP exposes approved capabilities to agents; it does not host models, own the lifecycle or grant permission. The existing lifecycle engine stays the only way anything is installed, changed or removed.
-There is no MCP code in this repository yet (#58 to #63 are open).
+There is no MCP code in this repository yet. See [MCP next steps](MCP_NEXT_STEPS.md)
+for implementation choices, a first read-only milestone and the conditions for assisted repairs.
 
 ## Runtime spike
 
