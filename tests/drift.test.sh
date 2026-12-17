@@ -4,7 +4,7 @@
 manifest() { (cd "$REPO" && sed -n "/^manifest='/,/'\$/p" scripts/drift.sh | sed "s/^manifest='//; s/'\$//"); }
 
 setup() {
-  mkrepo; mkdir -p "$SB/remote_quadlet"; cp -R "$REPO/quadlet/." "$SB/remote_quadlet/"
+  mkrepo; mkdir -p "$SB/remote_quadlet"; cp "$REPO"/quadlet/*.container "$REPO"/quadlet/*.network "$SB/remote_quadlet/"
   : > "$SB/remote.sums"; : > "$SB/remote.out"
   stub ssh 'cat > /dev/null 2>&1 || true   # drain the tar stream drift sends
   case "$*" in
@@ -26,7 +26,7 @@ drift() { cd "$FAKE" || return 1; run bash scripts/drift.sh; cd "$SB"; }
 test_needs_the_server_address() { require_linux || return 0; setup; unset HOMESERVER; drift; assert_rc 1; assert_err "set HOMESERVER"; }
 test_a_server_that_matches_git_reports_no_drift() {
   require_linux || return 0; setup; clean_sums; clean_remote; drift; assert_rc 0
-  assert_out "No drift"; assert_out "all $(ls "$REPO/quadlet" | wc -l | tr -d " ") unit files match"; assert_not_out "✘"
+  assert_out "No drift"; assert_out "all $(find "$SB/remote_quadlet" -type f | wc -l | tr -d " ") unit files match"; assert_not_out "✘"
 }
 test_a_changed_unit_file_is_drift_and_secret_values_are_masked() {
   require_linux || return 0; setup; clean_sums; clean_remote
@@ -137,7 +137,7 @@ test_the_units_the_servers_own_settings_do_not_ask_for_are_drift_when_they_are_t
   require_linux || return 0; setup; export SRV_ENABLED=jellyfin; clean_sums; clean_remote; drift; assert_rc 1; assert_out "differ from git"; assert_out "Only in"
 }
 test_when_the_servers_settings_cannot_be_read_every_unit_is_expected_and_it_says_so() {
-  require_linux || return 0; setup; unset SRV_ENABLED; clean_sums; clean_remote; drift; assert_out "could not read the server's settings, so every unit in git is expected"; assert_out "all $(ls "$REPO/quadlet" | wc -l | tr -d " ") unit files match"
+  require_linux || return 0; setup; unset SRV_ENABLED; clean_sums; clean_remote; drift; assert_out "could not read the server's settings, so every unit in git is expected"; assert_out "all $(find "$SB/remote_quadlet" -type f | wc -l | tr -d " ") unit files match"
 }
 test_the_remote_check_is_told_which_units_are_wanted_and_skips_grafana_without_it() {
   require_linux || return 0; setup; only_jellyfin_on_the_server; clean_sums; clean_remote; drift; assert_file_has "$SB/remote.sh.sent" 'wanted="$2"'; assert_file_has "$SB/remote.sh.sent" "Grafana is not one of the services on this server"

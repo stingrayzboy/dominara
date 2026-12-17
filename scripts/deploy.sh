@@ -26,10 +26,11 @@ DEST_Q='.config/containers/systemd'
 DEST_T='.config/systemd/user/podman-auto-update.timer.d'
 RSYNC_Q=(--checksum --delete --exclude='*.d/' --exclude='*.d')
 
-# The units to deploy: everything in quadlet/ plus the optional ones you switched on in optional/enabled (a local file, not committed:
+# The units to deploy: Quadlet files plus the optional ones you switched on in optional/enabled (a local file, not committed:
 # one name per line, each with an optional/<name>.container). Nothing optional is ever deployed unless you list it.
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 cp -a quadlet/. "$stage/"
+rm -f "$stage/README.md" "$stage/AGENTS.md"
 # Companions require local storage and first-login setup. Only bootstrap on
 # the server can perform that review. Protect installed copies from --delete.
 RSYNC_Q+=(--exclude=media-apps.network)

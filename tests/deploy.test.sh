@@ -63,6 +63,7 @@ test_ships_every_unit_in_quadlet() {
     else assert_called "rsync-source: .*$(basename "$f")"; fi
   done
   assert_not_called 'rsync-source: .*media-apps.network'
+  assert_not_called 'rsync-source: .*(README|AGENTS)\.md'
 }
 test_optional_units_are_deployed_only_when_listed() {
   require_linux || return 0; setup

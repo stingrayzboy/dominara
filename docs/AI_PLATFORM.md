@@ -92,29 +92,15 @@ Both runtimes used the same Qwen3-4B Q4_K_M GGUF model (2.32 GiB, Apache-2.0, SH
 
 ## Using the AI modules
 
-The AI modules are opt-in and are not part of the default service list.
+Both AI modules are opt-in. Use the [AI server guide](../modules/ai-server/README.md) to install models and connect OpenCode, or the [AI client guide](../modules/ai-client/README.md) to set up Open WebUI.
 
-```bash
-dominara add ai-server                   # Ollama + its internal network, API on port 11434
-dominara exec ai-server list                      # reviewed catalog + live Ollama and Hugging Face models
-dominara exec ai-server list qwen3.5              # search the live listings
-dominara exec ai-server list --offline            # reviewed catalog only (contacts nothing)
-dominara exec ai-server install qwen3.5-9b-q4km   # review, download, checksum-check, import and activate
-dominara exec ai-server install qwen3.5:9b        # or a live Ollama library tag
-dominara exec ai-server install owner/repo        # or a live Hugging Face GGUF (Q4_K_M chosen)
-dominara exec ai-server use qwen3-4b-q4km         # switch the active model to one already installed
-dominara exec ai-server check                     # one real completion, without printing the prompt
-
-dominara add ai-client                   # Open WebUI on port 8080, pointed at this machine's server
-```
-
-`dominara exec MODULE COMMAND` is the front end for a module's own scripts: `scripts/exec.sh` dispatches to `scripts/MODULE.sh` (today `ai-server.sh`, which runs `ai-model.sh`, `ai-check.sh` or `ai-gpu.sh`).
+`scripts/exec.sh` dispatches to the module handler. For Ollama, `scripts/ai-server.sh` calls `ai-model.sh`, `ai-check.sh` or `ai-gpu.sh`.
 
 - **Model catalog and live listings:** `modules/ai-server/models.conf` is the reviewed list: each line pins the Hugging Face repository, commit revision, filename, SHA-256, licence, download size and planning memory for one model. It currently offers `qwen3-4b-q4km` (small default), `qwen3.5-9b-q4km`, `qwen3-8b-q4km` and `qwen2.5-coder-7b-instruct-q4km`. `list` reads this file, then (unless `--offline` is given) fetches live listings at that moment: the Ollama library page/search (with capabilities and available tags) and the Hugging Face API for GGUF models sorted by downloads, with `--offline` or `list <query>` controlling it. Live listings are informational and not pre-reviewed; network or response failures are reported and skipped so the catalog and installed list still print. `scripts/ai-live.py` parses the saved responses offline; only `curl` contacts the two public sites.
 - **Installing catalog and live models:** `install` accepts a reviewed catalog ID, an Ollama library reference (`name` or `name:tag`), or a Hugging Face GGUF (`owner/repo`, `owner/repo/FILE.gguf`, optionally a subfolder path). Every path prints source, revision/digest, licence where known, size and checksum or manifest metadata, then asks for confirmation at the terminal. Catalog models download the pinned file to `~/homeserver/appdata/ai/models`, verify its SHA-256 on the host, import it into Ollama and record the ID in `~/homeserver/appdata/ai-config/code/active-model`. Hugging Face models resolve the current `main` commit once, pin that 40-character revision and the selected single-file GGUF's LFS SHA-256 (refusing split files, vision projectors and files without an LFS digest), download host-side, verify, import under a neutral `hf-<owner>-<file>` ID and activate. Ollama library models resolve the registry manifest for size and digest, then pull into the shared model store using a temporary host-side container running the pinned Ollama image (the runtime's own network stays internal), and activate the reference. A failed pull leaves the previous active model unchanged. `use <model-id>` changes the active model to one already installed. `dominara exec ai-server check` tests the active model unless an ID is given.
-- **From Open WebUI:** open `http://<server>:8080`, create the first account (it is the administrator) and pick any installed model (for example `qwen3.5-9b-q4km`).
-- **From OpenCode on another device:** provider base URL `http://<server>:11434/v1`, any API key string, model the active ID (`dominara exec ai-server list` shows it). The repository and tools stay on that device. The `ai-config` unit also serves that config: `curl -fsSL http://<server>:11435/opencode.json -o opencode.json`; it reads the active model file on each request, declares that model (named as the catalog names it) with the 32k context limit, selects it as OpenCode's default, and sets `reasoning_effort: none`, because Ollama's OpenAI endpoint otherwise leaves Qwen3 thinking on and short replies spend their output budget on hidden reasoning.
+- **Generated provider config:** `ai-config` reads the active model file on each request, declares the model and its 32k context limit, and selects it as OpenCode's default. It sends `reasoning_effort: none` because Qwen3 can otherwise spend a short output budget on hidden reasoning.
 - **Upgrading from an earlier test install:** if the runtime still lists a model under an old product-prefixed name such as `dominara-qwen3-4b-q4km`, run `dominara exec ai-server install <model-id>` once; an existing verified GGUF file is reused and the neutral model ID is registered as active. `dominara exec ai-server check` should then pass.
+- **Importing a local GGUF manually:** prefer `install MODEL` for its verification and activation steps. To import a GGUF you already have, place it in `~/homeserver/appdata/ai/models/` next to a `Modelfile` containing `FROM /root/.ollama/<file>.gguf`. Run `podman exec ai-runtime ollama create <name> -f /root/.ollama/Modelfile` with your model name. This imports into Ollama without selecting the active model for the config endpoint.
 - **A server on another machine:** set `AI_SERVER_URL=http://<server-address>:11434` in the settings, then run `dominara apply`. `EXPOSE_AI_SERVER=lan` (the default) is what makes it reachable.
 - **`EXPOSE_AI_SERVER=localhost`:** this binds the API to `127.0.0.1` for host-side clients only. The containerized Open WebUI reaches the API through `host.containers.internal`, which cannot reach a port published only on loopback, so keep `lan` or `tailscale` when Open WebUI is used.
 - **No authentication:** the API is open to anything that can reach port 11434. Keep it on the home LAN or Tailscale, never on the public internet. Open WebUI has its own login; the model API does not.

@@ -1,0 +1,12 @@
+# Documentation index
+
+| Start here | When you need |
+| --- | --- |
+| [Install on Ubuntu Server](INSTALL.md) | Requirements, installation choices and first setup. |
+| [Manage your server](MANAGE.md) and [module commands](MODULE_COMMANDS.md) | Everyday operations, service checks and troubleshooting. |
+| [Runbook](RUNBOOK.md) | Deployment, upgrading, rollback and recovery. |
+| [Hardware profiles](HARDWARE_PROFILES.md) and [hardware acceleration](HARDWARE_ACCELERATION.md) | Compatibility evidence and GPU setup. |
+| [Design decisions](decisions/0001-progressive-context.md) and [project context](PROJECT_CONTEXT.md) | Why the project is arranged this way and how it evolved. |
+| [Host operations](contracts/host.md) and [safety invariants](contracts/safety.md) | Operational boundaries and the tests that enforce them. |
+
+Feature guides live [beside their modules](../modules/README.md), and settings are explained [beside their examples](../config/README.md).

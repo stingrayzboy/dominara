@@ -18,9 +18,10 @@ list of IDs. Preserve validation and error handling when consolidating code.
 1. Start with a failing test for the selected behavior and a negative case
    when unselected. Trace the command from `scripts/` through `lib/wizard.sh`
    (display only) to `scripts/module.sh` and `scripts/bootstrap.sh`.
-2. For a new capability create `modules/<id>/module.conf` and
-   its `next-steps.txt` and `AGENTS.md`. Link the guide from the root by
-   task or service name. Use `# <id>: <purpose>` and three sections:
+2. For a new capability create `modules/<id>/module.conf` with its
+   `next-steps.txt`, `README.md` and `AGENTS.md`. Link the owner guide in the
+   [module index](../../modules/README.md) and the agent instructions from
+   [root AGENTS.md](../../AGENTS.md). In `AGENTS.md`, use `# <id>: <purpose>` and three sections:
    `## Scope` (source paths and dependencies), `## Safety` (ownership and
    pitfalls), `## Verification` (a targeted `bash tests/local-ci.sh <area>`
    command and an observable outcome). Run `bash tests/local-ci.sh safety`.
