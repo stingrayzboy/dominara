@@ -79,7 +79,11 @@ git config --local core.hooksPath .githooks
 Every `git commit` on branches containing the hook runs the full suite,
 including documentation-only commits. It tests the index Git is committing,
 including partially staged files. Unstaged edits stay out of the test checkout.
-To reproduce the run without committing, use `bash tests/local-ci.sh --staged`.
+Before starting Podman, the hook checks that the staged Docker build in
+`.github/workflows/tests.yml` explicitly selects `tests/ci/Containerfile`
+with context `tests/ci` and that the build inputs are tracked. Docker defaults
+to `Dockerfile`, even when the same build works locally with Podman.
+Run `bash .githooks/pre-commit` to reproduce both checks without committing.
 
 Failed tests or an unavailable runner block the commit. If the machine is
 stopped, run `podman machine start local-ci`, then retry the commit.

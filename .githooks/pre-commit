@@ -1,6 +1,30 @@
 #!/usr/bin/env bash
 set -eu
 
+# Podman discovers Containerfile automatically; Docker defaults to Dockerfile.
+# Check the staged one-line build step before spending time on the full suite.
+workflow=.github/workflows/tests.yml
+for input in "$workflow" tests/ci/Containerfile tests/ci/run.sh; do
+  if ! git cat-file -e ":$input" 2>/dev/null; then
+    echo "Commit blocked: missing CI input in the index: $input" >&2
+    exit 1
+  fi
+done
+if ! git show ":$workflow" | awk '
+  $1 == "run:" && $2 == "docker" && $3 == "build" {
+    builds++
+    for (i = 4; i < NF; i++) {
+      if ($i == "-f" || $i == "--file") file = $(i+1)
+      if ($i ~ /^--file=/) file = substr($i, 8)
+    }
+    context = $NF
+  }
+  END { exit !(builds == 1 && file == "tests/ci/Containerfile" && context == "tests/ci") }
+'; then
+  echo "Commit blocked: staged $workflow must use docker build -f tests/ci/Containerfile with build context tests/ci." >&2
+  exit 1
+fi
+
 echo "Running the full unit suite against staged changes..."
 if ! bash tests/local-ci.sh --staged; then
   echo "Commit blocked: local CI did not pass. Check the output above." >&2

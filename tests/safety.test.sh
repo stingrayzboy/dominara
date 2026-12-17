@@ -55,6 +55,26 @@ test_ci_rejects_inherited_target() {
   assert_rc 1; assert_err 'Unsafe test environment'
 }
 
+test_hook_checks_staged_docker_build_before_running_podman() {
+  git init -q || return 1
+  local workflow=.github/workflows/tests.yml hook="$REPO/.githooks/pre-commit"
+  mkdir -p .github/workflows tests/ci
+  cp "$REPO/$workflow" "$workflow"
+  cp "$TESTS_DIR/ci/"{Containerfile,run.sh} tests/ci/
+  printf 'echo "suite $*"\n' > tests/local-ci.sh
+  git add .github tests || return 1
+  # A broken unstaged edit must not block the good index.
+  echo '  run: docker build -t local-ci:26.04 tests/ci' > "$workflow"
+  run bash "$hook"; assert_rc 0; assert_out 'suite --staged'
+  # Reproduce the original failure, with the fix only in the working tree.
+  git add "$workflow" || return 1
+  cp "$REPO/$workflow" "$workflow"
+  run bash "$hook"; assert_rc 1; assert_err 'docker build -f'; assert_not_out 'suite --staged'
+  git add "$workflow" || return 1
+  git rm -q --cached tests/ci/Containerfile || return 1
+  run bash "$hook"; assert_rc 1; assert_err 'missing CI input'; assert_not_out 'suite --staged'
+}
+
 test_missing_safety_evidence_blocks_a_green_run() {
   mkdir reports
   run python3 -I "$TESTS_DIR/check-evidence.py" "$REPO/docs/contracts/safety.md" reports
