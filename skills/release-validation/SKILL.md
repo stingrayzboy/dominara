@@ -5,8 +5,15 @@ description: Use for image pins, Quadlet validation, release packaging, deployme
 
 # Validate a release
 
+Identify the candidate commit and what is being validated. An image edit
+needs the unit checks below; a packaging change needs an archive check.
+Use the full sequence for a release candidate. Validation alone does not
+authorize publishing or connecting to a server.
+
 ## Image or unit change
 
+Run `bash tests/local-ci.sh safety static render`. A passing pin check
+validates syntax; it cannot confirm availability or image identity.
 Prefer `quay.io`, then the project's `ghcr.io`, then `docker.io` if needed.
 Confirm tag availability and supported architectures. When switching
 registries compare `linux/amd64` digests, not just tag names. Check release
@@ -35,14 +42,22 @@ loopback. Restart dependent units together: `Requires=` propagates restarts.
    `podman inspect <name> --format '{{.State.Health.Status}}'` and a real
    feature operation. `podman exec` alone misses health-command quoting.
    systemd owns restarts, even when Podman reports no restart policy.
-3. For an approved target, check `scripts/drift.sh`. A changed unit with
+3. Run `bash tests/local-ci.sh deploy drift` for remote workflow changes.
+   For an approved target, check `scripts/drift.sh`. Even the preview in
+   `scripts/deploy.sh` contacts the host. Stop on a failed preview or a
+   target mismatch. For an authorized apply, type `--confirm-host user@address`
+   independently of the configured destination. A changed unit with
    an older running process is drift. Protect credentials in diagnostic
    output. Copy a script to the host or use `ssh host 'bash -s' < script.sh`
    with stdin-consuming commands redirected. Do not rely on zsh word
    splitting or use `path` as a variable in zsh.
 4. Verify rollback using the [runbook](../../docs/RUNBOOK.md). A migrated
    database may need a matching restore; reverting the image alone can fail.
-5. Build with `scripts/make-release.sh --out DIR` in a clean checkout.
-   Verify `SHA256SUMS` from that directory. Report the exact commit, image
-   versions, tests and remaining gaps. Publishing and deployment require
-   separate owner approval.
+5. Run `bash tests/local-ci.sh install` for packaging changes. Build with
+   `scripts/make-release.sh --out DIR` in a clean Linux checkout. From the
+   output directory run `sha256sum -c SHA256SUMS` and check that the archive
+   includes the changed files. A valid checksum cannot detect an omission.
+
+Report the commit, image versions, environment and result for each relevant
+check. Mark failed or unverified checks explicitly. A sandbox pass cannot
+establish readiness for an untested migration or rollback.

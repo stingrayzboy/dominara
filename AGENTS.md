@@ -44,6 +44,7 @@ Follow links only when the task crosses that boundary.
 | `backup/`, restore, snapshots, backup timers or USB setup | [Backup](modules/backup/AGENTS.md) |
 | `monitoring/`, exporters, provisioning or dashboards | [Monitoring](modules/monitoring/AGENTS.md) |
 | Add a module, edit a manifest, setting, wizard or Quadlet | [Module development](skills/module-development/SKILL.md) |
+| Review a diff or PR, audit a subsystem, or assess technical debt | [Change review](skills/change-review/SKILL.md) |
 | Installation, removal, receipts, secrets, remote access or permissions | [Safety review](skills/safety-review/SKILL.md) |
 | Images, deployment, verification, rollback or packaging | [Release validation](skills/release-validation/SKILL.md) |
 | Open or update a pull request, capture screenshots or show validation | [PR evidence](skills/pr-evidence/SKILL.md) |
