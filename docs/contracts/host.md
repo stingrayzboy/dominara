@@ -20,7 +20,10 @@ for the operation at hand.
   without approval.
 - **Access:** protect SSH, Samba, firewall and Tailscale sessions. Cockpit
   is root-capable: install its private port 9091 override before the package.
-  Check bridge subnet conflicts, including `10.89.0.0/24` and `10.89.1.0/24`.
+  Inspect active subnets with `podman network inspect NAME`. Pinning a
+  bridge inside Podman's automatic allocation pool makes the first install
+  order significant: a media-first install once took Immich's pinned
+  subnet. Use bridge DNS and automatic allocation for new networks.
   Never broadcast discovery requests to identify a specific machine.
 - **Verification:** confirm user lingering, then `scripts/check.sh` for the
   chosen services. Test each optional feature independently. Do not infer

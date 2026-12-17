@@ -169,7 +169,7 @@ A switch is only made when the image is **the same bytes**: the linux/amd64 mani
 
 ### 4.4 Networks and exposure
 
-- Grafana and Prometheus share the private monitoring network (`10.89.2.0/24`). Only node-exporter needs host networking to see host interfaces; it binds to loopback.
+- Grafana and Prometheus share the private `monitoring` network and use bridge DNS. Podman allocates its subnet when it creates the network. Only node-exporter needs host networking to see host interfaces; it binds to loopback.
 - Loki and Alloy have **no login**: they listen on localhost only.
 - Each web port is a setting, and `EXPOSE_<SERVICE>=lan|localhost|tailscale` decides who may reach it. **No router port is ever opened:** remote access is Tailscale only.
 - A stock Ubuntu Server has no firewall; Cockpit listens on every interface. Never forward 9091.
