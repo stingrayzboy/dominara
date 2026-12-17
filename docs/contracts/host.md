@@ -1,7 +1,7 @@
 # Host operations
 
 Use only on an identified, approved target. Start with the
-[installation guide](../../README.md) or [recovery runbook](../RUNBOOK.md)
+[installation guide](../INSTALL.md) or [recovery runbook](../RUNBOOK.md)
 for the operation at hand.
 
 - **Storage:** check `lsb_release -d`, SSH and `sudo vgs`. Guided LVM can

@@ -54,7 +54,8 @@ Follow links only when the task crosses that boundary.
 For a module, read its `modules/<id>/AGENTS.md` and `module.conf`. Paths and
 commands in guides start at the repo root unless marked otherwise. Read
 `next-steps.txt` for owner tasks. The [contributor guide](CONTRIBUTING.md) covers
-human workflow. The [README](README.md) covers installation.
+human workflow. The [README](README.md) routes owners to the setup and
+service guides.
 
 ## Verification
 

@@ -24,7 +24,7 @@ Pick the row that feels comfortable. Each is a real contribution, and the first 
 | You want to... | Effort | What to do |
 | --- | --- | --- |
 | **Tell us it worked (or did not) on your hardware** | 5 minutes, no code | [Open an issue](https://github.com/stingrayzboy/dominara/issues): your machine, what you ran, what happened. An AMD or NVIDIA machine, a Raspberry Pi, an old PC or a Wi-Fi-only laptop is especially valuable. Never paste a password. |
-| **Fix a confusing sentence** | 10 minutes | The words people read live in `README.md`, `modules/<name>/next-steps.txt` (the "Your turn" lists) and the screens in `lib/wizard.sh`. Write for someone who has never used a terminal: short sentences, what happened, what is safe, what to do next. |
+| **Fix a confusing sentence** | 10 minutes | Start with the [README's guide index](README.md#find-the-right-guide), `modules/<name>/next-steps.txt` (the "Your turn" lists), or the screens in `lib/wizard.sh`. Write for someone who has never used a terminal: short sentences, what happened, what is safe, what to do next. |
 | **Add a machine to the hardware tests** | 30 minutes | Copy the files from your machine into a new folder in `tests/fixtures/machines/` (see [the table below](#where-a-change-goes)). It teaches the hardware step about a kind of computer nobody has tried. |
 | **Fix a bug** | an hour or two | Write a test that fails, then the fix. |
 | **Add a module** (a service the server can run) | a day | The two worked examples below show exactly what that involves. |
@@ -37,7 +37,7 @@ You do not need to read all of it. These are the places you will actually touch:
 
 | Where | What lives there |
 | --- | --- |
-| `modules/<name>/module.conf` | **What a module is**: its title, which services it owns, which folders hold your data, which port it uses. See the adjacent `AGENTS.md` for local constraints and checks. |
+| `modules/<name>/module.conf` | **What a module is**: its title, which services it owns, which folders hold your data, which port it uses. See the adjacent `AGENTS.md` for local constraints and checks, and the module or shared guide linked from the [README](README.md#what-can-it-run) for owner instructions. |
 | `modules/<name>/next-steps.txt` | What only a person can do afterwards, in plain words (the "Your turn" list). |
 | `quadlet/*.container` | One file per container service (the way Podman and systemd run it). |
 | `env/*.env.example` | The *names* of the secrets a service needs, with `CHANGE_ME` placeholders. **Real secrets never go in the repo.** |

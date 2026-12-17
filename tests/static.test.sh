@@ -221,7 +221,7 @@ test_kodi_settings_keep_exposure_services_off() {
 # ---- documentation ------------------------------------------------------------------------------------------------------------
 test_markdown_links_between_files_resolve() {
   local f link target bad=""
-  for f in README.md AGENTS.md CLAUDE.md $(tracked 'docs/*.md' 'modules/*/AGENTS.md' 'skills/*/SKILL.md'); do
+  for f in README.md AGENTS.md CLAUDE.md $(tracked 'config/README.md' 'docs/*.md' 'modules/*/AGENTS.md' 'modules/*/README.md' 'skills/*/SKILL.md'); do
     [ -f "$f" ] || continue
     while read -r link; do
       case "$link" in http*|mailto:*|'#'*|'') continue ;; esac
@@ -285,8 +285,8 @@ test_the_example_files_hold_no_secret_looking_names() {
   for k in $(config_keys); do case "$k" in *PASSWORD*|*SECRET*|*TOKEN*|*KEY*|*CREDENTIAL*) case "$k" in *_FILE|*_PATH|*_DIR) ;; *) bad="$bad $k" ;; esac ;; esac; done
   assert_eq "" "$bad" "secret-looking names in committed configuration"
 }
-test_only_the_example_files_are_committed_and_local_ones_are_ignored() {
-  assert_eq "" "$(git ls-files config | grep -v '^config/[a-z]*\.example\.conf$')" "tracked files in config/ other than the examples"
+test_only_example_settings_and_the_config_guide_are_tracked() {
+  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|README\.md)$')" "unexpected tracked files in config/"
   grep -qxF 'config/local/' .gitignore || _fail "config/local/ is not in .gitignore"
   [ -n "$(git ls-files 'config/*.example.conf')" ] || _fail "no example files are tracked"
 }

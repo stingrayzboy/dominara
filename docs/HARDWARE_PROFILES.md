@@ -33,9 +33,19 @@ and SATA, by permanent name) and installs the exporter. Without SMART the drive'
 
 **Network.** The 2.5 GbE port linked at 1000 Mb/s (a 1 GbE switch or cable): worth a warning in the wizard (not built yet).
 
-## Not yet learned (needs the hardware)
-An AMD graphics card (VAAPI through `mesa-va-drivers`), AMD integrated graphics, ARM boards, a machine with two different GPUs working together,
-HDR and 4K playback on a TV, a real client transcode on any GPU.
+## Hardware compatibility
+
+| Hardware | What was verified |
+| --- | --- |
+| HP EliteDesk 800 G4 Mini (Core i5-8500T, Intel UHD 630) | Core services, Intel VA-API, Grafana dashboards and [Kodi at 1080p](KODI_HARDWARE_CHECKS.md). |
+| Hyper-V VM (no GPU) | Guided setup and module checks across multiple installs. See the [test setup](../tests/README.md). |
+| Ryzen 7 5800X with RTX 3060 Ti (8 GiB), 16 GB RAM, NVMe and SATA | Media, photos, files, monitoring, Samba, Cockpit and Kodi install; NVENC test encodes, Kodi NVIDIA rendering and decoder initialization, NVMe and SATA SMART, and the NVIDIA dashboard profile. [Local inference measurements](AI_PLATFORM.md#qwen35-9b-check-on-gamingrig-2026-12-15) were recorded separately. |
+| AMD graphics (discrete or integrated) | Unverified. The VA-API path uses `mesa-va-drivers`. |
+| Intel Arc, ARM boards and very old PCs | Unverified on real hardware; some have probe fixtures. |
+
+Still open: hardware transcoding to a real phone or TV app, two different GPUs working together, 4K/HEVC/HDR playback through Kodi on a TV, a physical USB remote and HDMI-CEC. A reboot check of an entire wizard-built server and a first-time-user walkthrough also remain open.
+
+If you try different hardware, run `probe` with the installed command and [share the result](https://github.com/stingrayzboy/dominara/issues) without private host details.
 
 ## Adding a profile
 1. Get the machine, install the same way a user would, and run `dominara probe`.
