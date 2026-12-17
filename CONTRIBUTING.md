@@ -146,11 +146,16 @@ A static test then checks that **every folder a container mounts is listed in th
 
 ## What a good pull request looks like
 
-You can copy this:
+Show the change in the description itself. See [PR evidence](skills/pr-evidence/SKILL.md)
+for capture and redaction tips. You can copy this:
 
 ```markdown
 ## What and why
 One or two sentences: what changes, and what problem it solves.
+
+## Evidence
+Show screenshots, a short terminal capture or an observable before/after result.
+Caption it with what you did and what the reviewer should notice.
 
 ## What I ran
 - tests/run.sh: 805 passed, 0 failed, 2 skipped (on an Ubuntu 26.04 VM)
