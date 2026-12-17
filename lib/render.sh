@@ -68,7 +68,7 @@ hs_render_dropin() {
       # The download client checks the Host header against its own listener.
       if [ "$u" = qbittorrent ] && [ "$cont" = "$cport" ] && [ "$host" != "$cont" ]; then
         cont="$host"
-        body="${body}Environment=WEBUI_PORT=$host${_HS_NL}"
+        body="${body}Environment=QBT_WEBUI_PORT=$host${_HS_NL}HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:$host/${_HS_NL}"
       fi
       out="${out}PublishPort=${ip:+$ip:}${host}:${cont}${proto}${_HS_NL}"
     done < "$f"

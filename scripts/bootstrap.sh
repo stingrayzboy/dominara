@@ -66,6 +66,15 @@ for m in $active_mods; do
   [ -n "$MOD_SHARED_PATHS" ] || continue
   python3 lib/check-shared.py "$PREFLIGHT_FSTAB" $MOD_SHARED_PATHS || exit 1
 done
+for m in $active_mods; do
+  hs_media_companion "$m" || continue
+  hs_mod_read "$m" || exit 1
+  port_key="$MOD_PORTS"
+  bind="$(hs_bind_ip "$(_hs_expose_for "$m")")" || exit 1
+  state=new
+  [ ! -f "$HOME/.config/containers/systemd/$m.container" ] || state=installed
+  python3 -I lib/media-setup.py "$m" "$bind" "${!port_key}" "$state" || exit 1
+done
 mkdir -p "$H/shared"
 for m in $active_mods; do hs_mod_read "$m"; for f in $MOD_FOLDERS; do mkdir -p "$H/$f"; done; for f in $MOD_HOMELAB; do mkdir -p "$HOME/homelab/$f"; done; done
 hasmod monitoring && mkdir -p "$L"/{prometheus,grafana-provisioning/{datasources,dashboards,plugins,alerting}}
