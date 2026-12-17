@@ -22,6 +22,10 @@ bash install.sh
 
 The installer selects the latest [release](https://github.com/stingrayzboy/dominara/releases), prints the archive checksum, and verifies it against the release's `SHA256SUMS` when available. To pin a release, pass `--version TAG` after `bash install.sh`. To set up the command without opening the wizard, pass `--no-wizard`.
 
+Rerun the one-line command to update. New releases go in `~/.local/share/homeserver-release`. An older copy installed by the release installer in `~/homeserver-config` is still upgraded in place. If `~/homeserver-config` is a Git checkout, it stays where it is and the `dominara` command points to the release. If you installed with `--dest DIR`, pass the same option when updating.
+
+Service data and machine settings under `~/.config/homeserver/` are stored separately from the release. Overrides in a checkout's `config/local/` stay with that checkout. See [settings](../config/README.md) if you want those overrides to apply to the release too.
+
 ### Install from a checkout
 
 On the Ubuntu server as your normal user:

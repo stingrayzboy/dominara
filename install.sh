@@ -3,7 +3,7 @@
 #   1. checks this is a supported system and that you are not root
 #   2. asks GitHub which release is the latest (the one published on the project's Releases page) and downloads that one release, never the moving main branch
 #   3. checks the download: against the release's SHA256SUMS file when it has one, and against a checksum you give it; and always prints the checksum
-#   4. unpacks it into ~/homeserver-config (an earlier release there is moved aside, never your settings or data: those live elsewhere)
+#   4. unpacks it into ~/.local/share/homeserver-release (or upgrades an older installer-managed copy in ~/homeserver-config)
 #   5. puts the management command on your PATH (no root) and starts the guided setup
 # To read it before running it (safer):  wget -O install.sh <this file's address>; less install.sh; bash install.sh
 # Publishing a release on the project's Releases page is all it takes for this installer to pick it up: nothing else has to be uploaded.
@@ -13,7 +13,7 @@
 # It needs only what a fresh Ubuntu Server has (bash, tar, and wget or curl). It asks for sudo only when a step needs it, and says why first.
 set -euo pipefail
 REPO="stingrayzboy/dominara"
-REL="${HS_VERSION:-}"; DEST="${HS_DEST:-$HOME/homeserver-config}"; WIZARD=1; EXPECT="${HS_SHA256:-}"
+REL="${HS_VERSION:-}"; DEST="${HS_DEST:-}"; WIZARD=1; EXPECT="${HS_SHA256:-}"
 API="${HS_API_URL:-https://api.github.com/repos/$REPO/releases/latest}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -25,6 +25,15 @@ done
 say() { printf '%s\n' "$*"; }; die() { printf '\nStopped: %s\nNothing else was changed.\n' "$*" >&2; exit 1; }
 fetch() { # fetch URL FILE
   if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$2" "$1"; elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"; else return 127; fi
+}
+managed_release() {
+  [ -d "$1" ] && [ ! -L "$1" ] && [ ! -e "$1/.git" ] && [ ! -L "$1/.git" ] &&
+    [ -f "$1/.release-version" ] && [ ! -L "$1/.release-version" ]
+}
+check_destination() {
+  if [ -e "$DEST" ] || [ -L "$DEST" ]; then
+    managed_release "$DEST" || die "$DEST already exists and was not made by this installer (a git checkout, or your own folder). It was left alone. Choose another place with --dest."
+  fi
 }
 
 # ---- 1. is this a place it can work? ----
@@ -41,10 +50,14 @@ if [ -r /etc/os-release ]; then
 fi
 command -v tar >/dev/null 2>&1 || die "tar is missing (sudo apt install tar)."
 command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || die "neither wget nor curl is installed (sudo apt install wget)."
-# ---- never touch a development checkout or something that is not ours ----
-if [ -e "$DEST" ]; then
-  [ -f "$DEST/.release-version" ] || die "$DEST already exists and was not made by this installer (a git checkout, or your own folder). It was left alone. Choose another place with --dest."
+# A checkout and a release can coexist. Upgrade an older managed copy in
+# place unless the user named a destination or the new default is managed.
+if [ -z "$DEST" ]; then
+  DEST="$HOME/.local/share/homeserver-release"
+  legacy="$HOME/homeserver-config"
+  if ! managed_release "$DEST" && managed_release "$legacy"; then DEST="$legacy"; fi
 fi
+check_destination
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 
 # ---- 2. which release? the latest one on the project's Releases page, unless you named one ----
@@ -85,8 +98,9 @@ else say "Checksum of what was downloaded: $got"; say "(This release has no chec
 mkdir -p "$tmp/new"; tar -xzf "$tmp/$file" -C "$tmp/new" --strip-components=1 || die "the download could not be unpacked."
 [ -x "$tmp/new/scripts/dominara" ] || die "the download does not look like this project (no scripts/dominara)."
 printf '%s\n' "$TAG" > "$tmp/new/.release-version"
+check_destination
 if [ -e "$DEST" ]; then old="$DEST.before-$TAG-$(date +%Y%m%d%H%M%S)"; mv "$DEST" "$old"; say "The earlier release was moved to $old (your settings and data are not in it)."; fi
-mkdir -p "$(dirname "$DEST")"; mv "$tmp/new" "$DEST"
+mkdir -p "$(dirname "$DEST")"; mv -T -- "$tmp/new" "$DEST"
 if [ -t 1 ]; then "$DEST/scripts/dominara" logo 2>/dev/null || true; fi   # the logo, once, on the first run (on a terminal only)
 say "Unpacked into $DEST"
 # ---- 5. the command, and the wizard ----

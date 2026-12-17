@@ -12,7 +12,7 @@ On a fresh **Ubuntu Server 26.04 LTS** machine (x86, 8 GB RAM or more, SSD and w
 wget -O- https://raw.githubusercontent.com/stingrayzboy/dominara/main/install.sh | bash
 ```
 
-This installs the `dominara` command from the latest [release](https://github.com/stingrayzboy/dominara/releases) and opens guided setup. The installer writes the command and release files first; the wizard asks before installing modules. See the [installation guide](docs/INSTALL.md) to prepare Ubuntu, inspect the installer first, pin a release or install from a checkout.
+This installs the `dominara` command from the latest [release](https://github.com/stingrayzboy/dominara/releases) and opens guided setup, which asks before installing modules. Releases have a separate default directory, so an existing Git checkout stays in place. Rerun the same command to update. See the [installation guide](docs/INSTALL.md) to prepare Ubuntu, inspect the installer first, pin a release or install from a checkout.
 
 <p align="center"><img src="docs/images/wizard-screen.png" alt="Guided setup showing hardware checks and a list of modules to select" width="100%"></p>
 

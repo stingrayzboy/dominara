@@ -46,6 +46,46 @@ test_it_will_not_run_as_root() {
 test_a_folder_it_did_not_make_is_never_touched() {
   rel; mkdir -p "$SB/dest/.git"; echo mine > "$SB/dest/notes.txt"; I --no-wizard; assert_rc 1; assert_err "was not made by this installer"; assert_eq "mine" "$(cat "$SB/dest/notes.txt")"
 }
+test_the_piped_installer_updates_a_release_alongside_an_existing_checkout() {
+  local checkout="$HOME/homeserver-config" release="$HOME/.local/share/homeserver-release" tag
+  mkdir -p "$checkout/.git"
+  printf '%s\n' 'local work' > "$checkout/notes.txt"
+
+  for tag in v9.9 v10.0; do
+    api "$tag"; archive "$tag"
+    run env -u HS_DEST HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/empty" HS_ARCHIVE_URL="file://$SB/arch-$tag.tar.gz" HS_BIN_DIR="$SB/bin" \
+      setsid -w bash -o pipefail -c 'cat "$1" | bash' _ "$REPO/install.sh"
+    assert_rc 0
+    assert_out "Unpacked into $release"
+    assert_eq "$tag" "$(cat "$release/.release-version")"
+    assert_eq "$release/scripts/dominara" "$(readlink "$SB/bin/dominara")"
+  done
+  assert_eq 'local work' "$(cat "$checkout/notes.txt")"
+  [ -d "$checkout/.git" ] && [ ! -e "$checkout/.release-version" ] || _fail "the checkout was changed"
+}
+test_the_default_installer_still_upgrades_an_older_managed_copy_in_place() {
+  local legacy="$HOME/homeserver-config"
+  rel; I --dest "$legacy" --no-wizard; assert_rc 0
+  run env -u HS_DEST HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/rel" HS_BIN_DIR="$SB/bin" bash "$REPO/install.sh" --no-wizard
+  assert_rc 0
+  assert_out "moved to $legacy.before-"
+  assert_eq "v$V" "$(cat "$legacy/.release-version")"
+  [ ! -e "$HOME/.local/share/homeserver-release" ] || _fail "the older release was not upgraded in place"
+}
+test_the_default_installer_refuses_a_checkout_or_link_at_the_release_destination() {
+  local release="$HOME/.local/share/homeserver-release"
+  mkdir -p "$release/.git"
+  printf '%s\n' 'v2.0' > "$release/.release-version"
+  run env -u HS_DEST HS_API_URL="file://$SB/unused" bash "$REPO/install.sh" --no-wizard
+  assert_rc 1; assert_err "was not made by this installer"
+  [ -d "$release/.git" ] || _fail "the checkout was moved"
+
+  mv "$release" "$SB/original"
+  ln -s "$SB/missing" "$release"
+  run env -u HS_DEST HS_API_URL="file://$SB/unused" bash "$REPO/install.sh" --no-wizard
+  assert_rc 1; assert_err "was not made by this installer"
+  assert_eq "$SB/missing" "$(readlink "$release")"
+}
 test_an_earlier_release_is_moved_aside_and_settings_and_data_are_never_in_it() {
   rel; I --no-wizard; assert_rc 0; mkdir -p "$HOME/.config/homeserver" "$HOME/homeserver/media"; echo 'X=1' > "$HOME/.config/homeserver/host.conf"; echo film > "$HOME/homeserver/media/a.mkv"
   I --no-wizard; assert_rc 0; assert_out "moved to $SB/dest.before-v$V-"; assert_eq "1" "$(ls -d "$SB"/dest.before-* | wc -l | tr -d ' ')"; assert_eq "X=1" "$(cat "$HOME/.config/homeserver/host.conf")"; assert_eq film "$(cat "$HOME/homeserver/media/a.mkv")"
