@@ -45,7 +45,7 @@ and SATA, by permanent name) and installs the exporter. Without SMART the drive'
 
 Still open: hardware transcoding to a real phone or TV app, two different GPUs working together, 4K/HEVC/HDR playback through Kodi on a TV, a physical USB remote and HDMI-CEC. A reboot check of an entire wizard-built server and a first-time-user walkthrough also remain open.
 
-If you try different hardware, run `probe` with the installed command and [share the result](https://github.com/stingrayzboy/dominara/issues) without private host details.
+If you try different hardware, run `dominara probe` and [share the result](https://github.com/stingrayzboy/dominara/issues) without private host details.
 
 ## Adding a profile
 1. Get the machine, install the same way a user would, and run `dominara probe`.

@@ -219,9 +219,22 @@ test_kodi_settings_keep_exposure_services_off() {
 }
 
 # ---- documentation ------------------------------------------------------------------------------------------------------------
+test_directory_roots_and_modules_have_both_guides() {
+  local dir name file bad=""
+  while IFS= read -r dir; do
+    for name in README.md AGENTS.md; do
+      file="$dir/$name"
+      if [ ! -s "$file" ] || [ -L "$file" ] || [ -z "$(tracked "$file")" ]; then
+        bad="$bad $file"
+      fi
+    done
+  done < <(tracked | awk -F/ 'NF > 1 {print $1} $1 == "modules" && NF == 3 && $3 == "module.conf" {print $1 "/" $2}' | sort -u)
+  assert_eq "" "$bad" "missing, empty, untracked or linked directory guides"
+}
+
 test_markdown_links_between_files_resolve() {
   local f link target bad=""
-  for f in README.md AGENTS.md CLAUDE.md $(tracked 'config/README.md' 'docs/*.md' 'modules/*/AGENTS.md' 'modules/*/README.md' 'skills/*/SKILL.md'); do
+  for f in README.md AGENTS.md CLAUDE.md $(tracked '*/README.md' '*/AGENTS.md' 'docs/*.md' 'skills/*/SKILL.md'); do
     [ -f "$f" ] || continue
     while read -r link; do
       case "$link" in http*|mailto:*|'#'*|'') continue ;; esac
@@ -286,7 +299,7 @@ test_the_example_files_hold_no_secret_looking_names() {
   assert_eq "" "$bad" "secret-looking names in committed configuration"
 }
 test_only_example_settings_and_the_config_guide_are_tracked() {
-  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|README\.md)$')" "unexpected tracked files in config/"
+  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|README\.md|AGENTS\.md)$')" "unexpected tracked files in config/"
   grep -qxF 'config/local/' .gitignore || _fail "config/local/ is not in .gitignore"
   [ -n "$(git ls-files 'config/*.example.conf')" ] || _fail "no example files are tracked"
 }
@@ -333,7 +346,7 @@ test_every_module_manifest_is_wired_to_real_things() {
     for k in $(sed -n 's/^SECRETS="\(.*\)".*/\1/p' "modules/$id/module.conf"); do [ -f "env/$k-server.env.example" ] || [ -f "env/$k.env.example" ] || bad="$bad $id:$k(no env template)"; done
   done
   assert_eq "" "$bad" "module manifests that point at something that is not there"
-  assert_eq 18 "$(ls modules | wc -l | tr -d ' ')" "the number of modules: add the new one's tests"
+  assert_eq 18 "$(tracked 'modules/*/module.conf' | wc -l | tr -d ' ')" "the number of modules: add the new one's tests"
 }
 test_the_install_scripts_that_run_on_the_mac_still_use_nothing_newer_than_bash_3_2_now_including_the_module_library() {
   local f bad=""

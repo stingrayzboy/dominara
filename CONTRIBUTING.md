@@ -171,7 +171,7 @@ The last section is the one reviewers value most. "I did not check X" is a gift:
 
 | You want to... | Do this |
 | --- | --- |
-| **Add or change a module** | A folder `modules/<name>/` with `module.conf`, `AGENTS.md` and `next-steps.txt`. A container needs `quadlet/<name>.container` and an `env/*.env.example` if it has secrets; a system module needs an installer in `scripts/setup-<name>.sh`. See the two examples above. |
+| **Add or change a module** | A folder `modules/<name>/` with `module.conf`, `README.md`, `AGENTS.md` and `next-steps.txt`. A container needs `quadlet/<name>.container` and an `env/*.env.example` if it has secrets; a system module needs an installer in `scripts/setup-<name>.sh`. See the two examples above. |
 | **Teach the hardware step about a machine** | A folder in `tests/fixtures/machines/<name>/` holding a `root/` folder with copies of `proc/cpuinfo`, `proc/meminfo`, an empty `dev/dri/renderD128` (if the machine has one) and `sys/class/thermal/thermal_zone0/temp`, plus the output of `lspci -nn`, `ss -ltnH`, `ip -o link`, `df -Pk /`, `uname -m` and `systemd-detect-virt` as `lspci.txt`, `ss.txt`, `ip-link.txt`, `df.txt`, `uname-m.txt`, `virt.txt`; then a test in `tests/probe.test.sh`. **A new rule always needs a new fixture.** |
 | **Change what a screen says** | `lib/wizard.sh` or the module's `next-steps.txt`. |
 | **Change how removal works** | `lib/lifecycle.sh`, with great care: this is the code that deletes things. Read the rules below first. |

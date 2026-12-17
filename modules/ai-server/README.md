@@ -1,21 +1,19 @@
 # Run local AI models with Ollama
 
-Choose **Local AI server** during setup or use `add ai-server`. The module runs Ollama and a small client config endpoint. You can use it from an [Open WebUI chat page](../ai-client/README.md) or from another device on your private network.
+Choose **Local AI server** during setup or run `dominara add ai-server`. The module runs Ollama and a small client config endpoint. You can use it from an [Open WebUI chat page](../ai-client/README.md) or from another device on your private network.
 
 ## Install and check a model
 
-Prefix these commands with the installed command from [brand.conf](../../brand.conf):
-
-```text
-add ai-server
-exec ai-server list --offline
-exec ai-server install qwen3.5-9b-q4km
-exec ai-server check
+```bash
+dominara add ai-server
+dominara exec ai-server list --offline
+dominara exec ai-server install qwen3.5-9b-q4km
+dominara exec ai-server check
 ```
 
-`list --offline` displays the reviewed catalog without making network requests. `list` also looks up Ollama and Hugging Face models; add a query such as `list qwen3.5` to narrow the results. `install MODEL` accepts a reviewed catalog ID, an Ollama tag such as `qwen3.5:9b`, or a Hugging Face GGUF reference such as `owner/repo`. Review the source, licence and size before confirming a download. `check` runs a real completion without printing the prompt.
+`dominara exec ai-server list --offline` displays the reviewed catalog without making network requests. Leave off `--offline` to also look up Ollama and Hugging Face models, or run `dominara exec ai-server list qwen3.5` to narrow the results. `dominara exec ai-server install MODEL` accepts a reviewed catalog ID, an Ollama tag such as `qwen3.5:9b`, or a Hugging Face GGUF reference such as `owner/repo`. Review the source, licence and size before confirming a download. The `check` command runs a real completion without printing the prompt.
 
-Use `exec ai-server use MODEL` to select a model already installed. If you have a supported NVIDIA GPU, `exec ai-server gpu enable` reviews and requests access; run `check` again afterwards. The [model command reference](../../docs/MODULE_COMMANDS.md#ai-server) covers inspecting, loading, benchmarking and previewing removal.
+Use `dominara exec ai-server use MODEL` to select a model already installed. If you have a supported NVIDIA GPU, `dominara exec ai-server gpu enable` reviews and requests access; run `dominara exec ai-server check` again afterwards. The [model command reference](../../docs/MODULE_COMMANDS.md#ai-server) covers inspecting, loading, benchmarking and previewing removal.
 
 ## Connect OpenCode from another device
 
@@ -26,7 +24,7 @@ curl -fsSL http://<server-address>:11435/opencode.json -o opencode.json
 opencode
 ```
 
-The API base URL is `http://<server-address>:11434/v1`. For manual setup, use any non-empty API key value, the model marked `[active]` by `exec ai-server list`, and `"body": {"reasoning_effort": "none"}` in the model settings for Qwen3 with reasoning marked unsupported. The generated config already sets the model, context limit and reasoning option. The key field doesn't authenticate the request.
+The API base URL is `http://<server-address>:11434/v1`. For manual setup, use any non-empty API key value, the model marked `[active]` by `dominara exec ai-server list`, and `"body": {"reasoning_effort": "none"}` in the model settings for Qwen3 with reasoning marked unsupported. The generated config already sets the model, context limit and reasoning option. The key field doesn't authenticate the request.
 
 ## Network and resource settings
 

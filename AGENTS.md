@@ -51,6 +51,16 @@ Follow links only when the task crosses that boundary.
 | Drive layout, hardware detection, heat or machine-specific operations | [Host operations](docs/contracts/host.md) |
 | Why context is split and where new lessons belong | [Decision record](docs/decisions/0001-progressive-context.md) |
 
+For work organized by path, use the applicable directory instructions:
+
+| Area | Directory instructions |
+| --- | --- |
+| Modules, containers and helper services | [modules](modules/AGENTS.md), [quadlet](quadlet/AGENTS.md), [services](services/AGENTS.md), [optional](optional/AGENTS.md) |
+| Commands and shared code | [scripts](scripts/AGENTS.md), [lib](lib/AGENTS.md) |
+| Host, settings, secrets and user units | [host](host/AGENTS.md), [config](config/AGENTS.md), [env](env/AGENTS.md), [systemd-user](systemd-user/AGENTS.md) |
+| Health and recovery | [monitoring](monitoring/AGENTS.md), [backup](backup/AGENTS.md) |
+| Documentation and contributor workflows | [docs](docs/AGENTS.md), [skills](skills/AGENTS.md), [tests](tests/AGENTS.md), [GitHub Actions](.github/AGENTS.md), [Git hooks](.githooks/AGENTS.md) |
+
 For a module, read its `modules/<id>/AGENTS.md` and `module.conf`. Paths and
 commands in guides start at the repo root unless marked otherwise. Read
 `next-steps.txt` for owner tasks. The [contributor guide](CONTRIBUTING.md) covers

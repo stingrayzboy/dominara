@@ -1,8 +1,8 @@
 # Managing installed modules
 
-Run `<command> exec` for the available handlers, then `exec MODULE --help`
-for the syntax. `exec MODULE VERB --help` gives an example without contacting
-the server. The examples below omit the installed command prefix. Exit codes:
+Run `dominara exec` for the available handlers, then `dominara exec MODULE --help`
+for the syntax. `dominara exec MODULE VERB --help` gives an example without
+contacting the server. The shorthand examples below omit the `dominara` prefix. Exit codes:
 0 success, 1 operational failure, 2 usage error.
 `status` and `logs` use the module's systemd units. Logs accept `--follow`,
 `--since TIME`, `--errors` and `--lines N`. Where offered, `start`, `stop`

@@ -34,15 +34,19 @@ cd ~/homeserver-config
 scripts/install-command.sh
 ```
 
-Run the command named in [brand.conf](../brand.conf) from your PATH (or from `~/.local/bin/` if that folder isn't on your PATH yet).
+Run `dominara` (or `~/.local/bin/dominara` if that folder isn't on your PATH yet).
 
 ## Finish guided setup
 
 The wizard checks memory, disk, graphics, network and ports, then asks what you want to run. Review the selected modules, storage, memory and steps that require administrator access before confirming. A typical install took about 15 minutes after Ubuntu was ready, with up to roughly 7 GB of initial image downloads in the original setup; the selection and connection speed affect both.
 
+![Guided setup reports memory, disk space, graphics and network on an existing server](images/installer-hardware-check.webp)
+
+*Hardware check on an existing server. Local install paths are redacted.*
+
 For a checkout, you can also run `scripts/preflight.sh` on the server before installation. It reports unallocated disk space, an undersized filesystem, missing mounts, a read-only filesystem and insufficient free space. Follow the reported fixes and rerun the check before installing.
 
-After installation, **Your turn** lists the app URLs and remaining steps, such as creating an administrator in the browser or setting up a phone app. Run the installed command with `next` to see the current list again. For everyday use, see [Manage your server](MANAGE.md).
+After installation, **Your turn** lists the app URLs and remaining steps, such as creating an administrator in the browser or setting up a phone app. Run `dominara next` to see the current list again. For everyday use, see [Manage your server](MANAGE.md).
 
 ## Manual setup and recovery
 

@@ -22,20 +22,20 @@ Each row is a module you can choose in setup or add later.
 
 | I want to… | Module | Start here |
 | --- | --- | --- |
-| Stream my movies, TV and music | `media` | [Jellyfin setup](docs/MEDIA_AUTOMATION_SETUP.md#1-check-playback-in-jellyfin) |
-| Upload and browse my phone photos | `photos` | [Immich](docs/MODULE_COMMANDS.md#photos) |
-| Sync my files, calendar and contacts | `files` | [Nextcloud](docs/MODULE_COMMANDS.md#files) |
-| Open shared folders on a Mac or PC | `nas` | [Samba](docs/MODULE_COMMANDS.md#network-shares) |
+| Stream my movies, TV and music | `media` | [Jellyfin](modules/media/README.md) |
+| Upload and browse my phone photos | `photos` | [Immich](modules/photos/README.md) |
+| Sync my files, calendar and contacts | `files` | [Nextcloud](modules/files/README.md) |
+| Open shared folders on a Mac or PC | `nas` | [Samba](modules/nas/README.md) |
 | Plug the server into my TV | `settop` | [Kodi TV box and travel mode](modules/settop/README.md) |
 | Find all my web apps from one bookmark | `homepage` | [Service homepage](modules/homepage/README.md) |
-| Manage the server in a browser | `console` | [Cockpit](docs/MODULE_COMMANDS.md#administration-console) |
-| See charts for disk, heat and service health | `monitoring` | [Grafana and Prometheus](docs/MODULE_COMMANDS.md#monitoring) |
+| Manage the server in a browser | `console` | [Cockpit](modules/console/README.md) |
+| See charts for disk, heat and service health | `monitoring` | [Grafana and Prometheus](modules/monitoring/README.md) |
 | Connect while away from home | `remote` | [Tailscale](modules/remote/README.md) |
 | Back up to an encrypted USB drive | `backup` | [Backups and restore tests](modules/backup/README.md) |
 | Run AI models locally | `ai-server` | [Ollama](modules/ai-server/README.md) |
 | Chat with models in a browser | `ai-client` | [Open WebUI](modules/ai-client/README.md) |
 
-**Optional media apps (Preview):** qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr and Seerr start unchecked. See the [media setup guide](docs/MEDIA_AUTOMATION_SETUP.md) for what to install, how to connect the apps and what has been verified.
+**[Optional media apps (Preview)](modules/README.md#optional-media-apps-preview):** qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr and Seerr start unchecked. Each has its own guide; the [shared walkthrough](docs/MEDIA_AUTOMATION_SETUP.md) shows how to connect them.
 
 ## Find the right guide
 
@@ -50,6 +50,18 @@ Each row is a module you can choose in setup or add later.
 | Set up hardware video transcoding | [Hardware acceleration](docs/HARDWARE_ACCELERATION.md) |
 | Find the code, run tests or submit a change | [Contributing](CONTRIBUTING.md) |
 | Work on the project with a coding agent | [Agent instructions](AGENTS.md) |
+
+## Explore the repository
+
+Each top-level directory and each module has a `README.md` for people and an `AGENTS.md` for local maintenance instructions.
+
+| Area | Directory guides |
+| --- | --- |
+| Service definitions and module catalog | [modules](modules/README.md), [quadlet](quadlet/README.md), [services](services/README.md), [optional](optional/README.md) |
+| Server commands and shared implementation | [scripts](scripts/README.md), [lib](lib/README.md) |
+| Host configuration, credentials and user units | [host](host/README.md), [config](config/README.md), [env](env/README.md), [systemd-user](systemd-user/README.md) |
+| Server health and recovery | [monitoring](monitoring/README.md), [backup](backup/README.md) |
+| Documentation and contributor workflows | [docs](docs/README.md), [skills](skills/README.md), [tests](tests/README.md), [GitHub Actions](.github/README.md), [Git hooks](.githooks/README.md) |
 
 ## ⚠️ Honest limits
 
