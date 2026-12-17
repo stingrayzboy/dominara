@@ -9,6 +9,7 @@ import secrets
 import socket
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 
 def password():
@@ -54,8 +55,25 @@ def prepare(app, address, port, installed):
     if not installed:
         with socket.socket() as probe:
             probe.bind((address, int(port)))
-    if Path("/sys/fs/selinux/enforce").exists() and Path("/sys/fs/selinux/enforce").read_text().strip() == "1":
+    if app in ("qbittorrent", "radarr") and Path("/sys/fs/selinux/enforce").exists() and Path("/sys/fs/selinux/enforce").read_text().strip() == "1":
         sys.exit("Shared media labels need review on SELinux enforcing hosts.")
+    if app == "radarr":
+        config = state / "config.xml"
+        if config.is_symlink():
+            sys.exit("Refusing linked configuration.")
+        if address != "127.0.0.1":
+            message = "Finish setup on localhost first. Require login from every address."
+            if not config.is_file():
+                sys.exit(message)
+            try:
+                settings = ET.parse(config)
+            except ET.ParseError:
+                sys.exit(message)
+            if (settings.findtext("AuthenticationMethod") not in ("Forms", "Basic")
+                    or settings.findtext("AuthenticationRequired") != "Enabled"):
+                sys.exit(message)
+        state.mkdir(parents=True, exist_ok=True)
+        return
     config = state / "qBittorrent/qBittorrent.conf"
     if config.parent.is_symlink() or config.is_symlink():
         sys.exit("Refusing linked configuration.")

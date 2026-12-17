@@ -1,0 +1,6 @@
+TITLE: Set up Radarr for movies
+URL: http://{ADDRESS}:{PORT_RADARR}/
+WHY: Radarr organizes movies. Connecting a client or indexer is your choice.
+STEP: Set a login and require authentication for all addresses before enabling network access.
+STEP: Add /media/movies as the root folder. Review naming and monitoring before importing anything.
+STEP: For copy imports, enable the read-only movies input and use the movies category. Test one authorized title and confirm playback in Jellyfin.

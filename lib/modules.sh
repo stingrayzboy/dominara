@@ -63,6 +63,10 @@ hs_mod_read() {
   for k in RAM_MB DISK_MB VRAM_MB; do key="MOD_$k"; [[ -z "${!key}" || "${!key}" =~ ^[0-9]+$ ]] || { echo "modules: $f: $k must be a whole number (MB)" >&2; bad=1; }; done
   case "$MOD_GPU" in ''|none|optional|required) ;; *) echo "modules: $f: GPU must be none, optional or required" >&2; bad=1 ;; esac
   [ -n "$MOD_TITLE" ] && [ -n "$MOD_SUMMARY" ] || { echo "modules: $f: TITLE and SUMMARY are required (they are what the person reads)" >&2; bad=1; }
+  # A category is borrowed only when the owner opted into copy imports.
+  if [ "$id" = radarr ] && [ "${RADARR_IMPORT:-no}" = yes ]; then
+    MOD_SHARED_PATHS="$MOD_SHARED_PATHS homeserver/downloads/complete/movies"
+  fi
   if [ -n "$MOD_SHARED_PATHS" ]; then
     local path
     local -a borrowed owned
