@@ -2,6 +2,16 @@
 . "$(dirname "$0")/lib.sh"
 . "$TESTS_DIR/lib_lifecycle.sh"
 
+test_bridges_do_not_reserve_subnets_podman_can_allocate_to_earlier_modules() {
+  local bridge unit
+  for bridge in media-apps immich nextcloud monitoring; do
+    unit="$REPO/quadlet/$bridge.network"
+    assert_file "$unit"
+    assert_eq "" "$(grep -nE '^[[:space:]]*Subnet[[:space:]]*=' "$unit")" \
+      "$bridge must let Podman allocate an unused subnet regardless of install order"
+  done
+}
+
 test_media_bridge_stays_until_the_last_reference() {
   lc_world
   for unit in jellyfin nextcloud; do
