@@ -22,7 +22,7 @@ module; optional managers and the request portal do not.
 ### Only when changing optional apps
 
 Use the companion's own manifest and matching test. Jellyfin remains
-independent. `--preview-media` keeps the six choices unchecked. Seerr's
+independent. Setup and Add list all six as unchecked Preview choices. Seerr's
 stable ID is `jellyseerr`. UIs default to loopback; use bridge DNS for
 peers. Require private authentication before wider exposure. qBittorrent
 uses an ordinary connection, no VPN; never enable automatic forwarding.
@@ -41,4 +41,4 @@ client. For shared paths run `bash tests/local-ci.sh media-network lifecycle`
 plus the changed app. Confirm removal retains the libraries used by Samba.
 Use the [storage and acceptance contract](../../docs/MEDIA_AUTOMATION_PROPOSAL.md)
 for integration work and the [setup guide](../../docs/MEDIA_AUTOMATION_SETUP.md)
-for owner steps. Do not enable general discovery until the gates pass.
+for owner steps. Keep the Preview notice until the gates pass.

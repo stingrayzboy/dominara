@@ -46,6 +46,7 @@ Follow links only when the task crosses that boundary.
 | Add a module, edit a manifest, setting, wizard or Quadlet | [Module development](skills/module-development/SKILL.md) |
 | Installation, removal, receipts, secrets, remote access or permissions | [Safety review](skills/safety-review/SKILL.md) |
 | Images, deployment, verification, rollback or packaging | [Release validation](skills/release-validation/SKILL.md) |
+| Open or update a pull request, capture screenshots or show validation | [PR evidence](skills/pr-evidence/SKILL.md) |
 | Drive layout, hardware detection, heat or machine-specific operations | [Host operations](docs/contracts/host.md) |
 | Why context is split and where new lessons belong | [Decision record](docs/decisions/0001-progressive-context.md) |
 

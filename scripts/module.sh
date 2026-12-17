@@ -94,7 +94,7 @@ case "$cmd" in
 list)
   for id in $all_ids; do
     hs_mod_read "$id"
-    printf '%-11s %s\n' "$id" "$MOD_TITLE"; printf '%-11s %s\n' "" "$MOD_SUMMARY"
+    printf '%-11s %s\n' "$id" "$(hs_mod_display_title "$id")"; printf '%-11s %s\n' "" "$MOD_SUMMARY"
     printf '%-11s about %s MB of memory; %s%s\n\n' "" "$MOD_RAM_MB" "$MOD_DISK_NOTE" "${MOD_REQUIRES:+; needs: $MOD_REQUIRES}"
   done ;;
 
@@ -104,7 +104,7 @@ status)
   printf '  %-11s %-10s %-10s %s\n' "module" "state" "receipt" "what it is"
   for id in $all_ids; do
     hs_mod_read "$id"; st="$(hs_mod_state "$qdir" "$udir" "$id")"; rc="$(hs_receipt_get "$id" SOURCE)"; [ -n "$rc" ] || rc="-"
-    printf '  %-11s %-10s %-10s %s\n' "$id" "$st" "$rc" "$MOD_TITLE"
+    printf '  %-11s %-10s %-10s %s\n' "$id" "$st" "$rc" "$(hs_mod_display_title "$id")"
     if [ "$MOD_KIND" = container ]; then
       for u in $MOD_UNITS; do
         if [ ! -f "$udir/$u.container" ]; then [ "$st" = absent ] || echo "              $u: not installed"
@@ -178,6 +178,15 @@ install|repair)
     [ "${#cont[@]}" -gt 0 ] || exit 0
     ids=("${cont[@]}")
   fi
+  if [ "$cmd" = repair ]; then
+    for id in "${ids[@]}"; do
+      hs_media_companion "$id" || continue
+      case "$(hs_mod_state "$qdir" "$udir" "$id")" in
+        absent|found) echo "$id is not installed. Choose it in Add under Optional media apps (Preview)." >&2; exit 1 ;;
+      esac
+      hs_mod_read "$id"; echo "Repair: $(hs_mod_display_title "$id")"
+    done
+  fi
   # "add" means: what is installed now, plus these. (The default choice is every module, which is not what "install media" on a clean machine means.)
   # shellcheck disable=SC2046
   choose $(installed_container_ids) "${ids[@]}"
@@ -228,7 +237,7 @@ remove)
   LC_COPY_TO="$copy_to"
   if [ -n "$copy_to" ]; then hs_lc_check_copy_destination "$copy_to" $targets || exit 1; fi
   echo "THE PLAN ($mode data)"
-  for id in $targets; do hs_mod_read "$id"; echo; echo "$id: $MOD_TITLE"; hs_lc_remove "$qdir" "$id" "$mode" 1 || true; done
+  for id in $targets; do hs_mod_read "$id"; echo; echo "$id: $(hs_mod_display_title "$id")"; hs_lc_remove "$qdir" "$id" "$mode" 1 || true; done
   echo
   if [ "$dry" = 1 ]; then echo "(dry run: nothing was changed)"; exit 0; fi
   # confirmation

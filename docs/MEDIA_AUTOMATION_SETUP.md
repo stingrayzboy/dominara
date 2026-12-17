@@ -1,6 +1,6 @@
 # Set up Jellyfin and its optional media apps
 
-**Preview on the media branch.** The six optional apps are under review.
+**Preview.** The six optional apps are available in setup and Add.
 Use the addresses on your installation's **Next steps** screen. The
 [release checks](MEDIA_AUTOMATION_PROPOSAL.md#delivery-and-acceptance)
 include a disposable Ubuntu Server walkthrough that is still outstanding.
@@ -24,7 +24,10 @@ If you require a protected connection, skip the download steps until
 
 ### Open the right address
 
-Use `add --preview-media` for the grouped list or `add ID` for one app.
+Use `add` and look for **Optional media apps (Preview)**, or use `add ID`
+for one app. All six start unchecked. Choose **Continue** to review the
+plan or **Go back** to edit your selections. Installation still requires
+confirmation unless you pass `--yes`.
 The IDs are `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr` and
 `jellyseerr` (Seerr). Both qBittorrent and Bazarr ask for a new admin
 password at the terminal. Use a different password for each. Review the

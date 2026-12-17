@@ -16,19 +16,56 @@ test_homepage_is_a_separate_port_80_choice() {
   assert_rc 0; assert_not_out "port 80, private IPv4"
 }
 
-# ---- brand ----
 test_media_preview_is_grouped_and_unchecked() {
   world
-  DI 'q' add --plain
-  assert_not_out 'Optional media apps'
+  local mode app
+  for mode in add wizard; do
+    DI 'q' "$mode" --plain
+    assert_out 'Optional media apps (Preview)'
+    for app in qBittorrent Radarr Sonarr Prowlarr Bazarr Seerr; do assert_out "[ ] $app"; done
+    assert_not_out 'Continue with preview apps?'
+  done
   DI 'q' add --plain --preview-media
-  assert_out 'Optional media apps'; assert_out '[ ] qBittorrent'; assert_out '[ ] Seerr'
-  assert_out 'Other services'; assert_no_file "$SB/installer.log"
+  assert_out 'Optional media apps (Preview)'; assert_no_file "$SB/installer.log"
   D add qbittorrent radarr --dry-run
+  assert_out 'Some installation and recovery scenarios'; assert_not_out 'Continue with preview apps?'
   assert_rc 0; assert_out 'Ordinary connection'; assert_out 'localhost access'
   assert_out 'media-apps'; assert_out '/media/movies:rw'; assert_not_out '/media/tv:rw'
 }
+test_media_preview_notice_is_once_per_selection_and_precedes_install_consent() {
+  world
+  DI $'1\nn\n' add radarr sonarr --plain
+  assert_rc 0; assert_eq 1 "$(grep -c 'Continue with preview apps?' <<< "$O")"
+  assert_out 'Go ahead and install?'; assert_out 'Nothing was changed.'
+  assert_no_file "$HOME/.config/homeserver/wizard/services.conf"
+  DI $'q\n' add radarr --plain
+  assert_not_out 'Go ahead and install?'; assert_out 'Nothing was changed.'
+  D add media --dry-run; assert_not_out 'Some installation and recovery scenarios'
+}
+test_media_preview_back_keeps_draft_and_allows_deselecting_everything() {
+  world
+  local before; before="$(lc_snapshot)" || return 1
+  DI $'1 13 14\n\n2\n1 13 14\n\n' add --plain
+  assert_rc 0; assert_out 'Continue with preview apps?'
+  assert_eq 2 "$(grep -cF '[x] Radarr' <<< "$O")"
+  assert_out 'Nothing chosen, nothing changed.'; assert_not_out 'Go ahead and install?'
+  assert_eq "$before" "$(lc_snapshot)"
+}
+test_preview_labels_follow_installed_apps_through_status_remove_and_repair() {
+  world; lc_install radarr
+  D status --plain; assert_rc 0; assert_out 'Radarr — organize movies (Preview)'
+  assert_eq 6 "$(grep -cF '(Preview)' <<< "$O")"
+  DI 'q' add --plain; assert_not_out '[ ] Radarr'
+  DI 'q' remove --plain; assert_out 'Optional media apps (Preview)'; assert_out '[ ] Radarr'; assert_not_out '[ ] Sonarr'
+  D repair --dry-run; assert_not_out 'Repair: Radarr'
+  D repair sonarr --dry-run; assert_rc 1; assert_err 'sonarr is not installed'
+  : > "$SB/active"
+  local before; before="$(lc_snapshot)" || return 1
+  D repair --dry-run; assert_rc 0; assert_out 'Repair: Radarr — organize movies (Preview)'
+  assert_not_out 'Repair: Sonarr'; assert_eq "$before" "$(lc_snapshot)"
+}
 
+# ---- brand ----
 test_the_brand_is_read_from_one_file_and_the_product_is_called_dominara() {
   run bash -c ". '$REPO/lib/brand.sh'; hs_brand_load; echo \"\$HS_BRAND_NAME|\$HS_BRAND_COMMAND\""; assert_out "Dominara|dominara"
 }

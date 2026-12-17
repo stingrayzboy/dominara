@@ -33,7 +33,7 @@ managers against the client using their connection-test endpoints, and checks
 a synthetic clip across read-only input and writable library mounts. Its
 copy is a filesystem test, not an application import. Complete the [remaining
 acceptance checks](../docs/MEDIA_AUTOMATION_PROPOSAL.md#delivery-and-acceptance)
-on a booted disposable Ubuntu Server before enabling general discovery.
+on a booted disposable Ubuntu Server before removing the Preview label.
 
 Use a throwaway Linux VM for the commands below. When one isn't available,
 use [local Podman CI](#local-ci-on-macos-podman) for all unit tests.
