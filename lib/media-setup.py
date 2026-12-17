@@ -1,6 +1,7 @@
 """Check private state before mounting it. Never replace an existing database."""
 import base64
 import getpass
+import json
 import hashlib
 import os
 from pathlib import Path
@@ -61,6 +62,25 @@ def prepare(app, address, port, installed):
             probe.bind((address, int(port)))
     if app in ("qbittorrent", "radarr", "bazarr", "sonarr") and Path("/sys/fs/selinux/enforce").exists() and Path("/sys/fs/selinux/enforce").read_text().strip() == "1":
         sys.exit("Shared media labels need review on SELinux enforcing hosts.")
+    if app == "jellyseerr":
+        marker = state / ".seerr-state"
+        config = state / "settings.json"
+        if marker.is_symlink() or config.is_symlink():
+            sys.exit("Refusing linked configuration.")
+        if state.exists() and any(state.iterdir()) and not marker.is_file():
+            sys.exit("Review migration and back up existing portal data first.")
+        if address != "127.0.0.1":
+            message = "Finish Seerr setup on localhost first."
+            try:
+                settings = json.loads(config.read_text())
+                if settings["public"]["initialized"] is not True:
+                    sys.exit(message)
+            except (OSError, ValueError, KeyError, TypeError):
+                sys.exit(message)
+        state.mkdir(parents=True, exist_ok=True)
+        if not marker.exists():
+            marker.touch(exist_ok=False)
+        return
     if app in ("radarr", "sonarr", "prowlarr"):
         config = state / "config.xml"
         if config.is_symlink():
