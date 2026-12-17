@@ -67,6 +67,9 @@ hs_mod_read() {
   if [ "$id" = radarr ] && [ "${RADARR_IMPORT:-no}" = yes ]; then
     MOD_SHARED_PATHS="$MOD_SHARED_PATHS homeserver/downloads/complete/movies"
   fi
+  if [ "$id" = sonarr ] && [ "${SONARR_IMPORT:-no}" = yes ]; then
+    MOD_SHARED_PATHS="$MOD_SHARED_PATHS homeserver/downloads/complete/tv"
+  fi
   if [ -n "$MOD_SHARED_PATHS" ]; then
     local path
     local -a borrowed owned

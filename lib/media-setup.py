@@ -55,9 +55,9 @@ def prepare(app, address, port, installed):
     if not installed:
         with socket.socket() as probe:
             probe.bind((address, int(port)))
-    if app in ("qbittorrent", "radarr") and Path("/sys/fs/selinux/enforce").exists() and Path("/sys/fs/selinux/enforce").read_text().strip() == "1":
+    if app in ("qbittorrent", "radarr", "sonarr") and Path("/sys/fs/selinux/enforce").exists() and Path("/sys/fs/selinux/enforce").read_text().strip() == "1":
         sys.exit("Shared media labels need review on SELinux enforcing hosts.")
-    if app == "radarr":
+    if app in ("radarr", "sonarr"):
         config = state / "config.xml"
         if config.is_symlink():
             sys.exit("Refusing linked configuration.")
