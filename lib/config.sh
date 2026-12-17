@@ -59,7 +59,7 @@ _hs_cfg_type_ok() {
     port) [[ $v =~ ^[0-9]+$ ]] && [ "$((10#$v))" -ge 1 ] && [ "$((10#$v))" -le 65535 ] && return 0; _HS_CFG_WHY="must be a port number from 1 to 65535" ;;
     promdur) [[ $v =~ ^[0-9]+(s|m|h|d|w|y)$ ]] && [ "$((10#${v%[smhdwy]}))" -ge 1 ] && return 0; _HS_CFG_WHY="must be a duration Prometheus and Loki understand: a number and s, m, h, d, w or y, such as 15s, 30d or 720h" ;;
     hostname) [[ $v =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] && return 0; _HS_CFG_WHY="must be a host name (letters, digits, dots, hyphens)" ;;
-    target) [[ $v =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$ ]] && return 0; _HS_CFG_WHY="must look like user@address" ;;
+    target) [[ $v =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && return 0; _HS_CFG_WHY="must look like user@address" ;;
     addr)
       if [[ $v =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
         a=${BASH_REMATCH[1]}; b=${BASH_REMATCH[2]}; c=${BASH_REMATCH[3]}; d=${BASH_REMATCH[4]}

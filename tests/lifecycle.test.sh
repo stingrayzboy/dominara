@@ -53,10 +53,65 @@ test_borrowed_paths_must_be_canonical_and_disjoint_from_deletion_roots() {
 }
 
 test_the_plan_comes_first_and_a_dry_run_changes_nothing() {
-  lc_world; lc_all; lc_data; local before; before="$(find "$SB" "$HOME" -type f -not -name calls.log -not -name out.txt -not -name err.txt | sort | xargs cat | wc -c)"
+  lc_world; lc_all; lc_data; local before; before="$(lc_snapshot)" || return 1
   mod remove media --dry-run; assert_rc 0; assert_out "THE PLAN (keep data)"; assert_out "would: stop jellyfin"; assert_out "would: remove the container jellyfin"; assert_out "would: remove the image ghcr.io/jellyfin/jellyfin:12.4"
   assert_out "kept your data: $HOME/homeserver/media/movies"; assert_out "(dry run: nothing was changed)"
-  assert_eq "$before" "$(find "$SB" "$HOME" -type f -not -name calls.log -not -name out.txt -not -name err.txt | sort | xargs cat | wc -c)" "files changed"; assert_not_called 'podman rm'; assert_not_called 'systemctl.* stop'
+  assert_eq "$before" "$(lc_snapshot)" "filesystem or service state changed"; assert_not_called 'podman rm'; assert_not_called 'systemctl.* stop'
+}
+test_no_mutation_before_whole_batch_authorization() {
+  lc_world; lc_all; lc_data
+  local before; before="$(lc_snapshot)" || return 1
+  mod remove photos files --delete-data --copy-to "$HOME/new-copy" --dry-run
+  assert_rc 0; assert_out "would: copy your data"; assert_eq "$before" "$(lc_snapshot)"
+  mod remove photos files --delete-data --yes --confirm-delete photos --copy-to "$HOME/new-copy"
+  assert_rc 1; assert_err "needs --confirm-delete files"; assert_eq "$before" "$(lc_snapshot)"
+  mod remove media; assert_rc 1; assert_eq "$before" "$(lc_snapshot)"
+  assert_not_called 'systemctl.* stop|podman rm|^sudo '
+}
+test_removal_preserves_unowned_empty_directories_and_retained_roots() {
+  lc_world; lc_install jellyfin
+  mkdir -p "$HOME/homeserver/"{media,data,appdata/immich,extra} "$SB/unrelated/prometheus" "$HOME/homelab"
+  ln -s "$SB/unrelated" "$HOME/homelab/monitoring"
+  echo 'FOLDERS="extra"' >> "$FAKE/modules/media/module.conf"
+  echo 'DATA_PATHS="homeserver/appdata/immich"' >> "$FAKE/modules/media/module.conf"
+  mod remove media --yes --delete-data --confirm-delete media
+  assert_rc 0
+  local d; for d in media data appdata/immich extra; do assert_dir "$HOME/homeserver/$d"; done
+  assert_dir "$SB/unrelated/prometheus"
+}
+test_configuration_cannot_claim_retained_data() {
+  lc_world; lc_install jellyfin; lc_data
+  local before; before="$(lc_snapshot)" || return 1
+  echo 'CONFIG_PATHS="homeserver/media"' >> "$FAKE/modules/media/module.conf"
+  mod remove media --yes
+  assert_rc 1; assert_err 'CONFIG_PATHS overlaps retained DATA_PATHS'
+  assert_eq "$before" "$(lc_snapshot)"; assert_not_called 'systemctl.* stop|podman rm'
+}
+test_verified_removal_requires_absent_data_and_a_readable_inventory() {
+  lc_world; lc_install jellyfin; lc_data
+  local record="$HOME/.config/homeserver"
+  stub podman 'case "$1" in ps) exit 1 ;; unshare) shift; exec "$@" ;; esac'
+  mod remove media --yes --delete-data --confirm-delete media
+  assert_rc 1; assert_out 'cannot verify container removal'
+  assert_file "$HOME/homeserver/jellyfin/keep.txt"; assert_file "$record/receipts/media.receipt"
+  stub podman 'exit 0'
+  mod remove media --yes --delete-data --confirm-delete media
+  assert_rc 1; assert_out 'LEFT: could not verify removal'; assert_not_out 'deleted your data'
+  assert_file "$record/removing/media.state"; assert_no_file "$record/removals.log"
+}
+test_same_size_copy_corruption_prevents_deletion() {
+  lc_world; lc_install jellyfin; lc_data
+  stub cp '/usr/bin/cp "$@" || exit 1; printf X | dd of="${@: -1}/keep.txt" conv=notrunc status=none'
+  mod remove media --yes --delete-data --confirm-delete media --copy-to "$HOME/copy"
+  assert_rc 1; assert_err "not complete"; assert_file "$HOME/homeserver/media/movies/keep.txt"
+}
+test_copy_cannot_land_inside_a_later_deletion_target() {
+  lc_world; lc_all; lc_data
+  ln -s "$HOME/homeserver/data/nextcloud" "$HOME/destination"
+  local before; before="$(lc_snapshot)" || return 1
+  mod remove media files --delete-data --confirm-delete 'media files' --yes --copy-to "$HOME/destination/sub"
+  assert_rc 1; assert_err 'would be deleted'; assert_eq "$before" "$(lc_snapshot)"
+  assert_not_called 'systemctl.* stop|podman rm'
 }
 test_removing_a_module_stops_and_removes_it_and_keeps_the_data_by_default() {
   lc_world; lc_all; lc_data; RM media; assert_rc 0; assert_out "Removing media (keep data)"; assert_out "removed the container jellyfin"; assert_out "removed the image ghcr.io/jellyfin/jellyfin:12.4"; assert_out "checked: nothing of media is installed or running any more"

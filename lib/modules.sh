@@ -79,6 +79,20 @@ hs_mod_read() {
     local library
     for library in $MOD_SHARED_PATHS; do MOD_FOLDERS="$MOD_FOLDERS ${library#homeserver/}"; done
   fi
+  # Disposable copies cannot contain (or live inside) retained data. Reject
+  # the manifest before planning removal, including a default keep-data run.
+  if [ -n "$MOD_CONFIG_PATHS" ] && [ -n "$MOD_DATA_PATHS" ]; then
+    local copy
+    local -a copies retained
+    read -r -a copies <<< "$MOD_CONFIG_PATHS"
+    read -r -a retained <<< "$MOD_DATA_PATHS"
+    for copy in "${copies[@]}"; do
+      if hs_path_overlaps "$copy" "${retained[@]}"; then
+        echo "modules: $f: CONFIG_PATHS overlaps retained DATA_PATHS: $copy" >&2
+        bad=1
+      fi
+    done
+  fi
   if [ -n "$MOD_SHARED_PATHS" ]; then
     local path
     local -a borrowed owned

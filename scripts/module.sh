@@ -225,8 +225,8 @@ remove)
       case "$(hs_mod_state "$qdir" "$udir" "$other")" in absent|found) ;; *) echo "Cannot remove $id: $other needs it and is installed. Remove $other first (or in the same command)." >&2; exit 1 ;; esac
     done
   done
-  # record what is there first, so the plan and the check afterwards have something to hold on to
-  if [ "$dry" = 0 ]; then for id in $targets; do [ -f "$(hs_receipt_dir)/$id.receipt" ] || { echo "  (recording what is installed of $id first)"; hs_receipt_write "$qdir" "$udir" "$id" inferred >/dev/null; }; done; fi
+  LC_COPY_TO="$copy_to"
+  if [ -n "$copy_to" ]; then hs_lc_check_copy_destination "$copy_to" $targets || exit 1; fi
   echo "THE PLAN ($mode data)"
   for id in $targets; do hs_mod_read "$id"; echo; echo "$id: $MOD_TITLE"; hs_lc_remove "$qdir" "$id" "$mode" 1 || true; done
   echo
@@ -248,7 +248,14 @@ remove)
     echo "Some steps need administrator rights (marked in the plan)."
     sudo -n true 2>/dev/null || sudo -v || { echo "No administrator rights: nothing was changed." >&2; exit 1; }
   fi
-  rc=0; LC_COPY_TO="$copy_to"
+  # Even inferred receipts are writes. Authorize the entire batch first.
+  for id in $targets; do
+    if [ ! -f "$(hs_receipt_dir)/$id.receipt" ]; then
+      echo "  (recording what is installed of $id first)"
+      hs_receipt_write "$qdir" "$udir" "$id" inferred >/dev/null || exit 1
+    fi
+  done
+  rc=0
   for id in $targets; do echo; echo "Removing $id ($mode data)"; hs_mod_read "$id"; hs_lc_remove "$qdir" "$id" "$mode" 0 || rc=1; done
   if [ "$forget" = 1 ] && [ "$rc" = 0 ]; then
     left=""; for id in $all_ids; do hs_mod_read "$id"; case "$(hs_mod_state "$qdir" "$udir" "$id")" in absent|found) ;; *) left="$left $id" ;; esac; done

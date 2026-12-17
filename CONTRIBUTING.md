@@ -114,7 +114,7 @@ Everything the *removal* needs is in those lines. You do not write removal code:
 
 **5. Run it for real.** On a VM: `dominara add nas`, then `smbclient -L localhost -N` to see the shares, then `dominara remove nas` and check the packages and files are gone. Doing exactly this found two bugs that the tests had not: a stray `smb.conf` left behind after the package was purged, and a plan that said different words from the real run. Both were fixed, each with a new test.
 
-**6. Document and open the pull request.** A row in `AGENTS.md` (the repo map) and `tests/README.md`, and a pull request that lists what you ran for real and what you could not test.
+**6. Document and open the pull request.** Update `tests/README.md`. Put local lessons in the module's guide and add a route to `AGENTS.md` only when needed for discovery from other directories. List what you ran for real and what you could not test.
 
 ## Worked example 2: how Immich was added
 

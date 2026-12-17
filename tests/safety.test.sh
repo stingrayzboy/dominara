@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/lib.sh"
+
+test_index_passes_secret_and_image_policy() {
+  cd "$REPO" || return 1
+  run python3 -I "$TESTS_DIR/repository-policy.py"; assert_rc 0
+}
+
+test_scanner_rejects_staged_secrets_without_echoing_them() {
+  git init -q || return 1
+  # Construct a synthetic value in the sandbox, never a real token. Change
+  # the working tree afterwards so scanning it instead of the index fails.
+  local canary
+  canary="ghp_$(printf 'Z%.0s' {1..36})"
+  printf '%s\n' "$canary" > suspect.txt
+  printf 'Password_%s=example\n' PBKDF2 > migrated.ini
+  git add suspect.txt migrated.ini || return 1
+  : > suspect.txt; : > migrated.ini
+  run python3 -I "$TESTS_DIR/repository-policy.py"
+  case "$O$E" in *"$canary"*) _fail 'scanner disclosed input'; return 1 ;; esac
+  assert_rc 1; assert_out suspect.txt; assert_out migrated.ini
+  stub git 'exit 2'
+  run python3 -I "$TESTS_DIR/repository-policy.py"; assert_rc 1; assert_err "scan failed"
+}
+
+test_image_policy_rejects_floating_duplicate_and_malformed_pins() {
+  git init -q || return 1
+  mkdir -p host/system app.container.d
+  printf 'Image=example/app:v1.2.3\nImage=example/app:latest\n' > duplicate.container
+  printf 'Image=example/app:vague\n' > host/system/service.container
+  printf 'Image=example/app:1@sha256:abc\n' > app.container.d/override.conf
+  printf 'FROM example/build:stable\n' > Containerfile
+  git add duplicate.container host/system app.container.d Containerfile || return 1
+  run python3 -I "$TESTS_DIR/repository-policy.py"
+  assert_rc 1; assert_out duplicate.container; assert_out service.container
+  assert_out override.conf; assert_out Containerfile
+}
+
+test_context_is_routed_and_skills_have_entry_points() {
+  cd "$REPO" || return 1
+  local guide name
+  [ "$(wc -l < AGENTS.md)" -le 80 ] || _fail "Move task-specific guidance out of the root entry point"
+  for guide in modules/*/AGENTS.md skills/*/SKILL.md; do
+    assert_file_has AGENTS.md "]($guide)"
+    case "$guide" in skills/*)
+      name="$(basename "$(dirname "$guide")")"
+      grep -qxF "name: $name" "$guide" || _fail "skill name mismatch: $guide"
+      grep -q '^description: .' "$guide" || _fail "missing skill trigger: $guide" ;;
+    esac
+  done
+}
+
+test_ci_rejects_inherited_target() {
+  run env HOMESERVER=tester@192.0.2.10 bash "$TESTS_DIR/ci/run.sh"
+  assert_rc 1; assert_err 'Unsafe test environment'
+}
+
+test_missing_safety_evidence_blocks_a_green_run() {
+  mkdir reports
+  run python3 -I "$TESTS_DIR/check-evidence.py" "$REPO/docs/contracts/safety.md" reports
+  assert_rc 1; assert_err 'Missing safety evidence:'; assert_err lifecycle:no_mutation_before_whole_batch_authorization
+}
+
+run_tests "$@"

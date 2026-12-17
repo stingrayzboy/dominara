@@ -2,7 +2,7 @@
 # Push quadlet/ and the auto-update timer drop-in to the server. Dry run by default.
 #   export HOMESERVER=<user>@<server-ip>
 #   scripts/deploy.sh            show what would change
-#   scripts/deploy.sh --apply    back up, copy, pre-pull images, reload, restart the changed units once
+#   scripts/deploy.sh --apply --confirm-host user@address    back up, copy, pre-pull images, reload, restart the changed units once
 # Uses your SSH key (ssh-copy-id first). Never puts a password on a command line.
 # If the secret files (database and admin passwords) are missing on the server, --apply creates them first: you are asked for
 # each one, or press Enter to have a strong password generated and shown once (scripts/setup-secrets.sh).
@@ -11,8 +11,16 @@
 set -euo pipefail
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load host services || exit 1   # the settings: scripts/config.sh show
 . "$(dirname "$0")/../lib/render.sh"
+. "$(dirname "$0")/../lib/remote.sh"
 HOST="$HOMESERVER"
 [ -n "$HOST" ] || { echo "$0: set HOMESERVER=<user>@<server-ip>, for example: export HOMESERVER=me@192.168.1.50 (or HOMESERVER=... in ~/.config/homeserver/host.conf)" >&2; exit 1; }
+apply=0
+if [ "$#" -gt 0 ]; then
+  [ "$1" = --apply ] || { echo "Usage: $0 [--apply --confirm-host user@address]" >&2; exit 2; }
+  shift
+  hs_confirm_host "$HOST" "$@" || exit 2
+  apply=1
+fi
 cd "$(dirname "$0")/.."
 DEST_Q='.config/containers/systemd'
 DEST_T='.config/systemd/user/podman-auto-update.timer.d'
@@ -35,12 +43,13 @@ done
 hs_optional_validate . || exit 1
 for n in $(hs_optional_units .); do cp "optional/$n.container" "$stage/"; echo "(optional service switched on: $n)"; done
 
-echo "== changes (rsync dry run) =="
-changes=$(rsync -ain "${RSYNC_Q[@]}" "$stage/" "$HOST:$DEST_Q/" | grep -v -e '^\.' -e 'created directory' -e '^cd+++' || true)
+echo "== changes on $HOST (rsync dry run) =="
+changes=$(rsync -ain "${RSYNC_Q[@]}" "$stage/" "$HOST:$DEST_Q/" | awk '!/^[.]|created directory|^cd\+\+\+/')
 [ -n "$changes" ] && echo "$changes" || echo "(quadlet: no changes)"
-rsync -ain --checksum systemd-user/podman-auto-update.timer.d/ "$HOST:$DEST_T/" | grep -v '^\.' || echo "(timer: no changes)"
+timer_changes=$(rsync -ain --checksum systemd-user/podman-auto-update.timer.d/ "$HOST:$DEST_T/" | awk '!/^[.]/')
+echo "${timer_changes:-(timer: no changes)}"
 
-[ "${1:-}" = "--apply" ] || { echo; echo "Dry run only. Re-run with --apply."; exit 0; }
+[ "$apply" = 1 ] || { echo; echo "Dry run only. Re-run with --apply --confirm-host $HOST."; exit 0; }
 
 # A Quadlet-only upgrade would strand the old scrape targets and data source.
 if grep -q ' prometheus\.container$' <<< "$changes"; then
@@ -105,3 +114,9 @@ done
 echo "restart:$units"
 start=$(date +%s); ssh "$HOST" "systemctl --user restart$units"; echo "restart took $(( $(date +%s) - start ))s"
 echo "== container health =="; ssh "$HOST" "podman ps --format '{{.Names}}\t{{.Status}}'"
+for unit in $units; do
+  # is-active with multiple names succeeds if ANY one is active.
+  ssh "$HOST" "systemctl --user is-active --quiet $unit" ||
+    { echo "Could not verify $unit is active on $HOST." >&2; exit 1; }
+done
+echo "Verified active services:$units. Check application readiness separately."
