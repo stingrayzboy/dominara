@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# install.sh (the one-line installer) and scripts/make-release.sh: a release is built, checked and unpacked, and the installer refuses anything it cannot trust.
-# Releases are made from a copy of the project in the sandbox and "downloaded" with file:// addresses: nothing touches the network or publishes anything.
+# Test GitHub tag archives and legacy releases with attached checksums.
+# Both are generated in the sandbox and downloaded via file://.
 . "$(dirname "$0")/lib.sh"
 require_cmd curl || exit 0
-# rel: build a release of the pretend project into $SB/rel (the wizard in it only says it started)
+# rel: simulate a legacy release with its own archive and checksum
+V=2.0
 rel() {
-  mkrepo; cp "$REPO/VERSION" "$REPO/install.sh" "$FAKE/"; printf '#!/usr/bin/env bash\necho "wizard started: $*"\n' > "$FAKE/scripts/dominara"; chmod +x "$FAKE/scripts/dominara"
-  run bash "$REPO/scripts/make-release.sh" --source "$FAKE" --out "$SB/rel"; api "v$V"
+  archive "v$V" || return
+  mkdir -p "$SB/rel"
+  local file="homeserver-$V.tar.gz"
+  cp "$SB/arch-v$V.tar.gz" "$SB/rel/$file"
+  ( cd "$SB/rel" && sha256sum "$file" > SHA256SUMS )
+  api "v$V"
 }
-V="$(tr -d ' \n' < "$REPO/VERSION")"
 # I args...: run the installer against that release, keeping the home, the link and the folder inside the sandbox
 I() { run env HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/rel" HS_ARCHIVE_URL="file://$SB/none.tar.gz" HS_DEST="$SB/dest" HS_BIN_DIR="$SB/bin" bash "$REPO/install.sh" "$@"; }
 # api TAG: what GitHub answers when asked for the latest release
@@ -18,15 +22,6 @@ archive() { mkrepo; cp "$REPO/install.sh" "$FAKE/"; printf '#!/usr/bin/env bash\
 # NOFILES: a release with no files attached
 NOFILES() { api "$1"; archive "$1"; run env HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/empty" HS_ARCHIVE_URL="file://$SB/arch-$1.tar.gz" HS_DEST="$SB/dest" HS_BIN_DIR="$SB/bin" bash "$REPO/install.sh" "${@:2}"; }
 
-test_a_release_is_a_tarball_with_a_checksum_file_and_the_installer() {
-  rel; assert_rc 0; assert_out "Made release $V"; [ -f "$SB/rel/homeserver-$V.tar.gz" ] && [ -f "$SB/rel/SHA256SUMS" ] && [ -x "$SB/rel/install.sh" ] || _fail "a release file is missing"
-  ( cd "$SB/rel" && sha256sum -c SHA256SUMS >/dev/null 2>&1 ) || _fail "the checksum file does not match its files"
-  assert_contains "$(tar -tzf "$SB/rel/homeserver-$V.tar.gz")" "homeserver-$V/scripts/dominara"; assert_not_contains "$(tar -tzf "$SB/rel/homeserver-$V.tar.gz")" "/.git/"
-}
-test_a_version_that_is_not_a_version_is_refused_and_nothing_is_published() {
-  mkrepo; cp "$REPO/install.sh" "$FAKE/"; echo "latest" > "$FAKE/VERSION"; run bash "$REPO/scripts/make-release.sh" --source "$FAKE" --out "$SB/rel"; assert_rc 1; assert_err "VERSION must look like"
-  if grep -nE '(^|[ ;(])(gh|git push|curl|wget)( |$)' "$REPO/scripts/make-release.sh" | grep -v '^[0-9]*:#' | grep -q .; then _fail "the release tool talks to the network"; fi
-}
 test_the_installer_checks_the_download_unpacks_it_marks_the_release_and_links_the_command() {
   rel; I --no-wizard; assert_rc 0; assert_out "Checksum verified against the release's SHA256SUMS: "; assert_out "Unpacked into $SB/dest"; assert_eq "v$V" "$(cat "$SB/dest/.release-version")"; [ -x "$SB/dest/scripts/dominara" ] || _fail "not unpacked"
   [ -L "$SB/bin/dominara" ] || _fail "the command was not linked"; assert_out "The command is now:  dominara"; assert_not_out "wizard started"
@@ -62,7 +57,7 @@ test_with_a_keyboard_the_guided_setup_starts_and_a_pipe_gets_the_keyboard_back_w
 test_help_and_unknown_options() { run bash "$REPO/install.sh" --help; assert_rc 0; assert_out "one-line installer"; assert_out "--no-wizard"; run bash "$REPO/install.sh" --nope; assert_rc 2; assert_err "unknown option"; }
 test_the_installer_is_clean() {
   bash -n "$REPO/install.sh" || _fail "syntax"
-  if command -v shellcheck >/dev/null 2>&1; then run shellcheck -s bash "$REPO/install.sh" "$REPO/scripts/make-release.sh"; assert_rc 0; fi
+  if command -v shellcheck >/dev/null 2>&1; then run shellcheck -s bash "$REPO/install.sh"; assert_rc 0; fi
 }
 # ---- a release published on the Releases page alone (no files attached): the installer finds it and uses GitHub's own archive ----
 test_a_release_with_no_files_attached_is_picked_up_by_itself_and_its_checksum_is_printed() {

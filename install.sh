@@ -63,8 +63,8 @@ say "It does not need root; it will ask for your password later only for steps t
 say ""
 
 # ---- 3. download and check ----
-# A release made with scripts/make-release.sh carries its own tarball and SHA256SUMS: use those and check them. Any other release (one made on the
-# Releases page alone) is GitHub's own archive of the tagged files: its checksum is printed, and checked against --sha256 if you give one.
+# Older releases may have a tarball and SHA256SUMS attached. Otherwise use
+# GitHub's archive of the tagged files. --sha256 works with either source.
 file="homeserver-${TAG#v}.tar.gz"; verified=""
 if fetch "$BASE/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null && fetch "$BASE/$file" "$tmp/$file" 2>/dev/null; then
   want="$(awk -v f="$file" '$2==f || $2=="*"f {print $1}' "$tmp/SHA256SUMS" | head -1)"

@@ -10,6 +10,7 @@ Thank you for wanting to help. This is a **community-run, open-source** project 
 2. [A one-minute map of the repo](#a-one-minute-map-of-the-repo)
 3. [How a change travels](#how-a-change-travels-from-idea-to-released)
 4. [Getting a place to test](#getting-a-place-to-test)
+   - [Enable pre-commit hooks](#enable-pre-commit-hooks)
 5. [Worked example 1: how Samba was added (a system module)](#worked-example-1-how-samba-was-added)
 6. [Worked example 2: how Immich was added (a container module)](#worked-example-2-how-immich-was-added)
 7. [What a good pull request looks like](#what-a-good-pull-request-looks-like)
@@ -58,7 +59,7 @@ You do not need to read all of it. These are the places you will actually touch:
 ```
 
 1. **Idea.** For anything bigger than a sentence, open an issue first so nobody works on the same thing twice.
-2. **Branch.** Fork the repository on GitHub (the "Fork" button), `git clone` your fork, and make a branch: `git checkout -b fix/clearer-nas-wording`.
+2. **Branch.** Fork the repository on GitHub (the "Fork" button), `git clone` your fork, [enable the pre-commit hook](#enable-pre-commit-hooks), and make a branch: `git checkout -b fix/clearer-nas-wording`.
 3. **Change it.** Keep it small and about one thing.
 4. **Test it on a throwaway Linux machine** ([how](#getting-a-place-to-test)). Then, if it touches something real, **run it for real** on that machine too (more on this below: it matters more than it sounds).
 5. **Pull request.** Push your branch and open a pull request against `main`. [Say what you did, what you ran, and what you did not check.](#what-a-good-pull-request-looks-like)
@@ -71,8 +72,7 @@ Tests change things on the machine they run on (they *pretend* to, with stand-in
 
 - **Easiest:** a virtual machine running **Ubuntu Server 26.04 LTS** (Multipass, VirtualBox, Hyper-V, UTM, or a small cloud server). 2 CPUs, 4 GB of RAM and 25 GB of disk are enough.
 - **If you don't have a throwaway VM**, use [local Podman CI](tests/README.md#local-ci-on-macos-podman)
-  for all unit tests. Enable the [pre-commit hook](tests/README.md#pre-commit-hook)
-  once per clone to check every commit. `bash tests/local-ci.sh` runs the suite in Ubuntu 26.04;
+  for all unit tests. `bash tests/local-ci.sh` runs the suite in Ubuntu 26.04;
   pass the same arguments as below for individual tests or coverage. Real service
   checks still need a booted throwaway VM.
 - If using the VM, copy your branch there (`git clone` your fork on the VM), then:
@@ -86,6 +86,16 @@ tests/run.sh --coverage-lines   # an approximate coverage report
 
 - `bash -n script.sh` (a syntax check) is safe anywhere.
 - **Why "run it for real" too?** The tests use a pretend machine. Almost every phase of this project had a bug the pretend machine could not see: an image Podman keeps under two names, a service that stays "active" after its network is gone, a database password that the app also keeps in its own config file. Those were found by *running* the thing on a real (virtual) machine. If your change installs or removes something, please run it on your VM and tell us what you saw.
+
+### Enable pre-commit hooks
+
+Set up the [local Podman CI runner](tests/README.md#local-ci-on-macos-podman), then run this once per clone from the repository root:
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+If you already use custom Git hooks, integrate [`.githooks/pre-commit`](.githooks/pre-commit) into them instead of replacing your hooks path. The hook checks CI build inputs and runs the full Ubuntu 26.04 suite against **staged changes**, including documentation-only commits. Git blocks the commit on a failure or an unavailable runner. If the `local-ci` machine is stopped, run `podman machine start local-ci` and retry. You can also run `bash .githooks/pre-commit` to reproduce the checks; [the test guide](tests/README.md#pre-commit-hook) explains what they cover.
 
 ## Worked example 1: how Samba was added
 

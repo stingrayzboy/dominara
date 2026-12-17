@@ -53,10 +53,11 @@ loopback. Restart dependent units together: `Requires=` propagates restarts.
    splitting or use `path` as a variable in zsh.
 4. Verify rollback using the [runbook](../../docs/RUNBOOK.md). A migrated
    database may need a matching restore; reverting the image alone can fail.
-5. Run `bash tests/local-ci.sh install` for packaging changes. Build with
-   `scripts/make-release.sh --out DIR` in a clean Linux checkout. From the
-   output directory run `sha256sum -c SHA256SUMS` and check that the archive
-   includes the changed files. A valid checksum cannot detect an omission.
+5. Run `bash tests/local-ci.sh install` for installer and release changes.
+   GitHub Releases supplies the version tag and the source archive. For an
+   approved release candidate, inspect the archive from the intended tag
+   for the changed files and verify an install on a disposable VM. A valid
+   checksum cannot detect an omission.
 
 Report the commit, image versions, environment and result for each relevant
 check. Mark failed or unverified checks explicitly. A sandbox pass cannot
