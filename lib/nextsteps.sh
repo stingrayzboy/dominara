@@ -48,6 +48,12 @@ ns_subst() {
 ns_block() {
   local id="$1" addr="$2" state="$3" fmt="$4" f line n=0 tick
   f="$HS_MODULES_DIR/$id/next-steps.txt"; [ -f "$f" ] || return 1
+  local port="" exposure="" server="$addr"
+  if hs_media_companion "$id"; then
+    port="$(_hs_port_for "$id")"; port="${port%% *}"
+    exposure="$(_hs_expose_for "$id")"
+    addr="$(hs_web_address "$port" "$server")"
+  fi
   case "$state" in
     done)    if [ "$fmt" = file ]; then tick="[x]"; else tick="$(tui_c green)$(tui_sym ok)$(tui_c reset)"; fi ;;
     todo)    if [ "$fmt" = file ]; then tick="[ ]"; else tick="$(tui_c yellow)$(tui_sym warn)$(tui_c reset)"; fi ;;
@@ -56,7 +62,10 @@ ns_block() {
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       TITLE:\ *) printf '%s %s' "$tick" "${line#TITLE: }"; case "$state" in done) printf '   (done)' ;; unknown) printf '   (I cannot check this one: tick it yourself)' ;; esac; printf '\n' ;;
-      URL:\ *)   printf '    %s\n' "$(ns_subst "${line#URL: }" "$addr")" ;;
+      URL:\ *)   printf '    %s\n' "$(ns_subst "${line#URL: }" "$addr")"
+                 if [ -n "$exposure" ] && [ "${!exposure}" = localhost ]; then
+                   printf '    From your laptop: ssh -N -L 127.0.0.1:%s:127.0.0.1:%s %s@%s\n' "${!port}" "${!port}" "$(id -un)" "$server"
+                 fi ;;
       WHY:\ *)   printf '    %s\n' "$(ns_subst "${line#WHY: }" "$addr")" ;;
       STEP:\ *)  n=$((n+1)); printf '    %d. %s\n' "$n" "$(ns_subst "${line#STEP: }" "$addr")" ;;
     esac

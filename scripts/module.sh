@@ -59,7 +59,7 @@ choose() {
   local id a r changed
   chosen=" "; sysnote=""; words=""
   for id in "$@"; do
-    if [ "$id" = all ]; then for a in $all_ids; do chosen="$chosen$a "; done; continue; fi
+    if [ "$id" = all ]; then for a in $all_ids; do hs_media_companion "$a" || chosen="$chosen$a "; done; continue; fi
     hs_mod_read "$id" >/dev/null || exit 1; chosen="$chosen$id "
   done
   changed=1; while [ "$changed" = 1 ]; do changed=0

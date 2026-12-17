@@ -97,7 +97,14 @@ test_bootstrap_starts_the_enabled_services_and_the_defaults_reach_every_unit() {
   grep -q 'systemctl --user start \$SERVICES_ENABLED' scripts/bootstrap.sh || _fail "bootstrap.sh does not start SERVICES_ENABLED"
   closure=" $(bash -c '. lib/config.sh && hs_config_load services && . lib/render.sh && hs_services_closure quadlet "$SERVICES_ENABLED"' | tr '\n' ' ') "
   # every container is either enabled by default or pulled in (Requires=) by one that is: a unit that nothing reaches would never run
-  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do case "$unit" in ai-runtime|ai-config|ai-client) continue ;; esac; case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac; done
+  for unit in $(cd quadlet && ls *.container | sed 's/\.container$//'); do
+    case "$unit" in ai-runtime|ai-config|ai-client) continue ;; esac
+    if grep -qxF 'Network=media-apps.network' "quadlet/$unit.container"; then
+      case "$closure" in *" $unit "*) bad="$bad $unit(must be opt-in)" ;; esac
+      continue
+    fi
+    case "$closure" in *" $unit "*) ;; *) bad="$bad $unit(never started)" ;; esac
+  done
   assert_eq "" "$bad" "units the default settings would never start"
   for unit in $(sed -n 's/^SERVICES_ENABLED="\([^"]*\)".*/\1/p' config/services.example.conf); do [ -f "quadlet/$unit.container" ] || bad="$bad $unit(no unit)"; done
   assert_eq "" "$bad" "default enabled services without a unit file"

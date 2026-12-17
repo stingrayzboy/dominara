@@ -52,7 +52,7 @@ hs_render_dropin() {
   if [ "$want" != "$base_args" ]; then
     body="${body}PodmanArgs=${_HS_NL}"; [ -z "$want" ] || body="${body}PodmanArgs=$want${_HS_NL}"
   fi
-  # the published ports: the web port (a setting for five units) and who may reach them (EXPOSE_*, for eight units). Every other published port of the
+  # the published ports: the web port and who may reach it. Every other published port of the
   # unit is kept as it is, and the whole PublishPort list is reset and set again, because a drop-in would only add to it.
   local pinfo pvar="" cport="" evar want_p="" spec proto cont rest host ip line out="" pchanged=0 want_ip="" have_expose=0
   pinfo="$(_hs_port_for "$u")"; evar="$(_hs_expose_for "$u")"
@@ -65,6 +65,11 @@ hs_render_dropin() {
       cont="${spec##*:}"; rest="${spec%:*}"; host="${rest##*:}"; ip=""; case "$rest" in *:*) ip="${rest%:*}" ;; esac
       if [ -n "$pvar" ] && [ "$cont" = "$cport" ] && [ -z "$proto" ] && [ -n "$want_p" ] && [ "$host" != "$want_p" ]; then host="$want_p"; pchanged=1; fi
       if [ "$have_expose" = 1 ] && [ "$ip" != "$want_ip" ]; then ip="$want_ip"; pchanged=1; fi
+      # The download client checks the Host header against its own listener.
+      if [ "$u" = qbittorrent ] && [ "$cont" = "$cport" ] && [ "$host" != "$cont" ]; then
+        cont="$host"
+        body="${body}Environment=WEBUI_PORT=$host${_HS_NL}"
+      fi
       out="${out}PublishPort=${ip:+$ip:}${host}:${cont}${proto}${_HS_NL}"
     done < "$f"
     [ "$pchanged" = 0 ] || body="${body}PublishPort=${_HS_NL}${out}"
@@ -94,16 +99,38 @@ hs_render_dropin() {
 _HS_NL="
 "
 
+# Explicit opt-in only. Used by the installer, deployment and review screens.
+hs_media_companion() {
+  case "$1" in qbittorrent|radarr|sonarr|prowlarr|bazarr|jellyseerr) return 0 ;; *) return 1 ;; esac
+}
+
+# hs_web_address PORT_KEY SERVER: never advertise a loopback bind as a LAN URL.
+hs_web_address() {
+  local exposure="EXPOSE_${1#PORT_}"
+  case "${!exposure:-lan}" in
+    localhost) printf '127.0.0.1' ;;
+    tailscale) hs_tailscale_ip || printf 'tailscale-address-unavailable' ;;
+    lan) printf '%s' "$2" ;;
+  esac
+}
+
 # _hs_port_for UNIT: "SETTING CONTAINER_PORT" for the units whose web port is a setting (none for the monitoring plumbing)
 _hs_port_for() {
   case "$1" in
     jellyfin) echo "PORT_JELLYFIN 8096" ;; immich-server) echo "PORT_IMMICH 2283" ;; nextcloud) echo "PORT_NEXTCLOUD 80" ;; grafana) echo "PORT_GRAFANA 3000" ;;
     ai-client) echo "PORT_AI_CLIENT 8080" ;;
+    qbittorrent) echo "PORT_QBITTORRENT 8180" ;;
+    radarr) echo "PORT_RADARR 7878" ;;
+    sonarr) echo "PORT_SONARR 8989" ;;
+    prowlarr) echo "PORT_PROWLARR 9696" ;;
+    bazarr) echo "PORT_BAZARR 6767" ;;
+    jellyseerr) echo "PORT_JELLYSEERR 5055" ;;
   esac
 }
 
 # _hs_expose_for UNIT: the setting that says who may reach this unit's published ports (none for the host-network units)
 _hs_expose_for() {
+  if hs_media_companion "$1"; then _hs_upkey "$1"; echo "EXPOSE_$REPLY"; return; fi
   case "$1" in
     jellyfin) echo EXPOSE_JELLYFIN ;; immich-server) echo EXPOSE_IMMICH ;; nextcloud) echo EXPOSE_NEXTCLOUD ;; grafana) echo EXPOSE_GRAFANA ;;
     loki) echo EXPOSE_LOKI ;; alloy) echo EXPOSE_ALLOY ;; ai-runtime) echo EXPOSE_AI_SERVER ;; ai-config) echo EXPOSE_AI_SERVER ;; ai-client) echo EXPOSE_AI_CLIENT ;;

@@ -22,6 +22,16 @@ RSYNC_Q=(--checksum --delete --exclude='*.d/' --exclude='*.d')
 # one name per line, each with an optional/<name>.container). Nothing optional is ever deployed unless you list it.
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 cp -a quadlet/. "$stage/"
+# Companions require local storage and first-login setup. Only bootstrap on
+# the server can perform that review. Protect installed copies from --delete.
+RSYNC_Q+=(--exclude=media-apps.network)
+rm -f "$stage/media-apps.network"
+for file in "$stage"/*.container; do
+  name="${file##*/}"
+  hs_media_companion "${name%.container}" || continue
+  RSYNC_Q+=("--exclude=$name")
+  rm -f "$file"
+done
 hs_optional_validate . || exit 1
 for n in $(hs_optional_units .); do cp "optional/$n.container" "$stage/"; echo "(optional service switched on: $n)"; done
 

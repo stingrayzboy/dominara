@@ -47,7 +47,11 @@ head1 "1. Container units (quadlet/)"
 mkdir -p "$tmp/want"
 # only what this server was set up with (its SERVICES_ENABLED and what those Require), plus the networks they use
 for u in $wanted; do cp "quadlet/$u.container" "$tmp/want/"; done
-for n in $(hs_unit_networks quadlet $wanted); do cp "quadlet/$n" "$tmp/want/"; done
+if [ -n "${srv_note:-}" ]; then
+  cp quadlet/*.network "$tmp/want/"
+else
+  for n in $(hs_unit_networks quadlet $wanted); do cp "quadlet/$n" "$tmp/want/"; done
+fi
 for n in $(hs_optional_units .); do [ -f "optional/$n.container" ] && cp "optional/$n.container" "$tmp/want/"; done
 rsync -a --exclude='*.d' --exclude='*.d/' "$HOST:.config/containers/systemd/" "$tmp/quadlet/"
 # Capture the diff first, then look at it: piping into `grep -q` plus pipefail got the answer backwards once.

@@ -245,7 +245,12 @@ _lc_remote_before() {
   for k in $(compgen -A variable EXPOSE_); do
     v="${!k:-}"; [ "$v" = tailscale ] || continue
     srcvar="HS_CFG_SRC_$k"; filevar="HS_CFG_FILE_$k"; src="${!srcvar:-}"
-    if [ "$src" = wizard ]; then _lc_act "$dry" "put $k back on the home network (it was set to tailscale)" hs_wizard_set network "$k" lan
+    if [ "$src" = wizard ]; then
+      case "$k" in
+        EXPOSE_QBITTORRENT|EXPOSE_RADARR|EXPOSE_SONARR|EXPOSE_PROWLARR|EXPOSE_BAZARR|EXPOSE_JELLYSEERR)
+          _lc_act "$dry" "return $k to localhost" hs_wizard_set network "$k" localhost ;;
+        *) _lc_act "$dry" "put $k back on the home network (it was set to tailscale)" hs_wizard_set network "$k" lan ;;
+      esac
     else _lc_say "NOTE: your own settings set $k=tailscale (${!filevar:-the environment}). Change it to lan or localhost there (I never edit your files), or the next bootstrap.sh will stop with 'no Tailscale address'."; fi
   done
   return 0

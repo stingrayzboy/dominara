@@ -1,0 +1,4 @@
+[Network]
+# Podman allocates a free subnet. Peers use DNS; outbound metadata requests need routing.
+NetworkName=media-apps
+Driver=bridge
