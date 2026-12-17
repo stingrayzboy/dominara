@@ -124,11 +124,19 @@ test_no_secret_shaped_strings_in_tracked_files() {
   hits=$(git grep -InE '^[A-Za-z_]*(PASSWORD|SECRET|TOKEN)[A-Za-z_]*=[^$"'"'"'[:space:]C][^[:space:]]{7,}' -- ':!*.md' ':!tests/' ':!scripts/' ':!backup/' 2>/dev/null | grep -v 'CHANGE_ME' || true)
   assert_eq "" "$hits" "assignments of a literal password"
 }
-test_download_stack_is_not_in_git() {
-  local hits
-  hits=$(git grep -IliE 'qbittorrent|radarr|sonarr|prowlarr' -- . ':!tests/' 2>/dev/null || true)
-  assert_eq "" "$hits" "the download stack must stay local only: tracked files that mention it"
-  assert_eq "" "$(tracked | grep -iE 'qbittorrent|radarr|sonarr|prowlarr|arr-first-setup' || true)" "tracked file names"
+test_media_runtime_data_stays_local() {
+  local path hits
+  for path in homeserver/appdata/bazarr/config/config.yaml downloads/complete/movie.mkv \
+      BT_backup/state sample.torrent sample.fastresume sample.!qB qBittorrent.conf \
+      radarr/config.xml sonarr.db prowlarr.db-wal jellyseerr/db.sqlite3 \
+      providers/local.json indexers/local.yml arr-first-setup.sh; do
+    git check-ignore -q --no-index "$path" || _fail "not ignored: $path"
+  done
+  # Check the index too: a forced add bypasses .gitignore. Report filenames only.
+  hits=$(tracked | grep -Ei '(^|/)(appdata|downloads|BT_backup|providers|indexers)/|(^|/)(arr-first-setup[^/]*|qBittorrent\.conf|config\.xml)$|\.(torrent|fastresume|!qb|db(-shm|-wal)?|sqlite[^/]*)$' || true)
+  assert_eq "" "$hits" "media settings or transfer data in git"
+  hits=$(git grep -IilE 'magnet:\?xt=urn:|<ApiKey>[[:alnum:]]{16,}</ApiKey>|[?&](apikey|passkey)=[[:alnum:]]{16,}|WebUI\\Password_(PBKDF2|ha1)=' -- . ':!tests/static.test.sh' || true)
+  assert_eq "" "$hits" "media links or credentials in git"
 }
 test_no_ai_attribution_in_history() {
   local n; n=$(git log --format=%B 2>/dev/null | grep -ciE '^co-authored-by:.*(claude|anthropic|copilot|gpt)|generated with.*(claude|ai)|🤖' || true)
