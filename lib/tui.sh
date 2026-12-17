@@ -165,7 +165,7 @@ tui_guard() {
 tui_restore() { [ -t 1 ] && printf '\033[?25h'; [ -t 0 ] && stty sane 2>/dev/null; return 0; }
 
 # _tui_item FIELD LINE: a field of "id|label|help|default"
-_tui_item() { local IFS='|'; local -a f; read -r -a f <<< "$2"; case "$1" in id) printf '%s' "${f[0]:-}" ;; label) printf '%s' "${f[1]:-}" ;; help) printf '%s' "${f[2]:-}" ;; def) printf '%s' "${f[3]:-0}" ;; esac; }
+_tui_item() { local IFS='|'; local -a f; read -r -a f <<< "$2"; case "$1" in id) printf '%s' "${f[0]:-}" ;; label) printf '%s' "${f[1]:-}" ;; help) printf '%s' "${f[2]:-}" ;; def) printf '%s' "${f[3]:-0}" ;; heading) printf '%s' "${f[4]:-}" ;; esac; }
 
 # tui_checklist TITLE ITEM...  where ITEM is "id|label|help|1" (1 = ticked to start). Sets TUI_SELECTED and TUI_NAV.
 tui_checklist() {
@@ -178,18 +178,22 @@ tui_checklist() {
   # would be two rows, and moving the cursor up by the wrong number leaves a copy of the title behind on every key press), and the explanation is
   # always as many rows as the longest one.
   local tw=$((TUI_WIDTH - 1)) hmax=1 hl help_i frame
-  local -a helps=()
+  local -a helps=() headings=()
+  local extra=0
   for ((i=0; i<n; i++)); do
+    headings[i]="$(_tui_item heading "${items[i]}")"
+    [ -z "${headings[i]}" ] || extra=$((extra+1))
     helps[i]="$(tui_wrap "$(_tui_item help "${items[i]}")" "$((tw - 2))")"
     hl="$(printf '%s\n' "${helps[i]}" | grep -c '')"; [ "$hl" -le "$hmax" ] || hmax="$hl"
   done
-  frame=$((1 + n + 1 + hmax))
+  frame=$((1 + n + extra + 1 + hmax))
   printf '\033[?25l'
   while :; do
     [ "$first" = 1 ] || printf '\033[%dA' "$frame"
     first=0
     printf '\033[2K %s%s%s\n' "$(tui_c bold)" "$(_tui_trunc "$title   (up and down move, space ticks, enter is done, ? explains, b back, q quit)" "$((tw - 1))")" "$(tui_c reset)"
     for ((i=0; i<n; i++)); do
+      [ -z "${headings[i]}" ] || printf '\033[2K  %s\n' "$(_tui_trunc "${headings[i]}" "$((tw - 2))")"
       local mark="[ ]"; [ "${ticks:i:1}" = 1 ] && mark="[x]"
       local pointer=" "; [ "$i" = "$cur" ] && pointer="$(tui_c accent)$(tui_sym cursor)$(tui_c reset)"
       printf '\033[2K  %s %s %s\n' "$pointer" "$mark" "$(_tui_trunc "$(_tui_item label "${items[i]}")" "$((tw - 8))")"
@@ -216,7 +220,13 @@ _tui_checklist_numbers() {
   shift 2; local -a items=("$@"); n=${#items[@]}
   while :; do
     printf '\n%s\n' "$title"
-    for ((i=0; i<n; i++)); do local mark="[ ]"; [ "${ticks:i:1}" = 1 ] && mark="[x]"; printf '  %d. %s %s\n' "$((i+1))" "$mark" "$(_tui_item label "${items[i]}")"; done
+    local heading mark
+    for ((i=0; i<n; i++)); do
+      heading="$(_tui_item heading "${items[i]}")"
+      [ -z "$heading" ] || printf '  %s\n' "$heading"
+      mark="[ ]"; [ "${ticks:i:1}" = 1 ] && mark="[x]"
+      printf '  %d. %s %s\n' "$((i+1))" "$mark" "$(_tui_item label "${items[i]}")"
+    done
     printf 'Type the numbers to switch (for example: 1 3), ? and a number to explain it, b to go back, q to quit, Enter when done: '
     IFS= read -r line || { TUI_NAV=quit; return 11; }
     case "$line" in

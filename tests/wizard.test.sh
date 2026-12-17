@@ -17,6 +17,18 @@ test_homepage_is_a_separate_port_80_choice() {
 }
 
 # ---- brand ----
+test_media_preview_is_grouped_and_unchecked() {
+  world
+  DI 'q' add --plain
+  assert_not_out 'Optional media apps'
+  DI 'q' add --plain --preview-media
+  assert_out 'Optional media apps'; assert_out '[ ] qBittorrent'; assert_out '[ ] Seerr'
+  assert_out 'Other services'; assert_no_file "$SB/installer.log"
+  D add qbittorrent radarr --dry-run
+  assert_rc 0; assert_out 'Ordinary connection'; assert_out 'localhost access'
+  assert_out 'media-apps'; assert_out '/media/movies:rw'; assert_not_out '/media/tv:rw'
+}
+
 test_the_brand_is_read_from_one_file_and_the_product_is_called_dominara() {
   run bash -c ". '$REPO/lib/brand.sh'; hs_brand_load; echo \"\$HS_BRAND_NAME|\$HS_BRAND_COMMAND\""; assert_out "Dominara|dominara"
 }
