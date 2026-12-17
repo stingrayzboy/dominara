@@ -160,6 +160,7 @@ EXPOSE_ALLOY=localhost
 EXPOSE_AI_SERVER=lan
 EXPOSE_AI_CLIENT=lan
 EXPOSE_QBITTORRENT=localhost
+EXPOSE_BAZARR=localhost
 EXPOSE_PROWLARR=localhost
 EXPOSE_SONARR=localhost
 EXPOSE_RADARR=localhost
@@ -177,10 +178,12 @@ PORT_NEXTCLOUD=8081
 PORT_GRAFANA=3000
 PORT_AI_CLIENT=8080
 PORT_QBITTORRENT=8180
+PORT_BAZARR=6767
 PORT_PROWLARR=9696
 PORT_SONARR=8989
 PORT_RADARR=7878
 RADARR_IMPORT=no
+BAZARR_LIBRARIES=none
 SONARR_IMPORT=no
 SERVICES_OPTIONAL=
 SERVICES_ENABLED=jellyfin immich-server immich-machine-learning nextcloud prometheus grafana loki alloy
@@ -193,7 +196,7 @@ EOT
   # every other per-container limit is empty (the units have no limit), so the default settings make no drop-in
   local others; others=$(bash "$TOOL" show | awk '$1 ~ /^SVC_/ && $1 != "SVC_LOKI_MEMORY_MAX" && $1 != "SVC_ALLOY_MEMORY_MAX" && $1 != "SVC_AI_CLIENT_MEMORY_MAX" && $2 !~ /^\(/ {print $1}')
   assert_eq "" "$others" "limits that default to something"
-  assert_eq 97 "$(bash "$TOOL" show | wc -l | tr -d ' ')" "the number of settings: add the new one to this table"
+  assert_eq 102 "$(bash "$TOOL" show | wc -l | tr -d ' ')" "the number of settings: add the new one to this table"
 }
 
 # ---- scripts/config.sh ----

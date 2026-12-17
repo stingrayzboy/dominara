@@ -93,6 +93,14 @@ hs_render_dropin() {
     local cur_url; cur_url="$(sed -n 's/^Environment=OLLAMA_BASE_URL=//p' "$f" | head -1)"
     [ "$cur_url" = "$AI_SERVER_URL" ] || body="${body}Environment=OLLAMA_BASE_URL=$AI_SERVER_URL${_HS_NL}"
   fi
+  if [ "$u" = bazarr ]; then
+    local library
+    for library in movies tv; do
+      case "${BAZARR_LIBRARIES:-none}" in
+        "$library"|both) body="${body}Volume=%h/homeserver/media/$library:/media/$library:rw${_HS_NL}" ;;
+      esac
+    done
+  fi
   if [ "$u" = radarr ] && [ "${RADARR_IMPORT:-no}" = yes ]; then
     body="${body}Volume=%h/homeserver/downloads/complete/movies:/downloads/complete/movies:ro${_HS_NL}"
   fi
