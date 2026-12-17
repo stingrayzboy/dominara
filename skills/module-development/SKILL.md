@@ -1,12 +1,19 @@
 ---
 name: module-development
-description: Use when adding or modifying a module, its settings, wizard choices, service units or receipts.
+description: Use to implement or fix module behavior, settings, wizard choices, service units or receipts.
 ---
 
 # Develop a module
 
-Work from the repository root. Read the owning module's guide and the
-relevant steps below. See [examples](../../CONTRIBUTING.md).
+Read the owning module's guide. Pick the relevant steps below; examples
+are in [Contributing](../../CONTRIBUTING.md). For a bug, reproduce it with
+the owner's command first. Find all callers of the failing helper, including
+the CLI, before deciding whether to fix the screen or the shared engine.
+
+Prefer an existing manifest key, renderer or lifecycle helper when it
+already expresses the requirement. For example, a label for the six media
+companions can use `hs_media_companion` in `lib/render.sh` without a second
+list of IDs. Preserve validation and error handling when consolidating code.
 
 1. Start with a failing test for the selected behavior and a negative case
    when unselected. Trace the command from `scripts/` through `lib/wizard.sh`
@@ -38,8 +45,17 @@ relevant steps below. See [examples](../../CONTRIBUTING.md).
    Use `TITLE`, `WHY`, `URL` and `STEP` with `{ADDRESS}` and `{PORT_NAME}`.
    Keep selection, Back and Cancel free of side effects. Pass mutations
    through the engine, never implement a second installer in a screen.
-7. Run `bash tests/local-ci.sh modules module lifecycle` plus the affected
-   tests. For settings include `config render`; for screens `wizard tui
-   nextsteps`. Verify `scripts/config.sh check`, defaults, overrides,
-   reinstall and preservation of unrelated modules. Document evidence in
-   [the test index](../../tests/README.md).
+
+## Verify the changed path
+
+Run `bash tests/local-ci.sh` with the module's test areas and the relevant
+groups below. Check observable results, including the negative case.
+
+| Change | Areas | Evidence |
+| --- | --- | --- |
+| Manifest or lifecycle | `modules module lifecycle` | Reinstall preserves data; removal leaves unrelated modules usable. |
+| Settings or drop-ins | `config render` | `scripts/config.sh check` passes; defaults and overrides render once. |
+| Wizard | `wizard tui nextsteps` | Both keyboard modes work; Back keeps choices and Cancel leaves no writes. |
+
+Update [the test index](../../tests/README.md) for new suites. When preparing
+a PR, capture the changed behavior using [PR evidence](../pr-evidence/SKILL.md).

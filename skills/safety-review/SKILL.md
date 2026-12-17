@@ -5,6 +5,10 @@ description: Use for changes that can delete or expose data, alter privileges, c
 
 # Review a safety boundary
 
+For a review, report findings without changing the checkout. For a fix,
+put the regression test at the boundary that can actually refuse the write.
+Use the matching checks below; a UI prompt alone cannot secure a direct call.
+
 1. Identify the actor, target host, selected modules, resources and last
    reversible step. Trace the CLI down to the actual writer. Check direct
    calls as well as the wizard. Confirm the dry and real plans agree.
@@ -24,6 +28,18 @@ description: Use for changes that can delete or expose data, alter privileges, c
    then force the verifier to fail. Both must prevent a success report.
    Preserve pipeline failures: `grep -q` can close a pipe early under
    `pipefail`; capture the producer's result first.
-6. Run the relevant [safety checks](../../docs/contracts/safety.md).
-   Report location, failing condition, impact and the missing evidence.
-   List unverified host behavior separately from sandbox results.
+6. Run `bash tests/local-ci.sh` with the areas named in the
+   [safety contract](../../docs/contracts/safety.md). The full suite checks
+   the evidence map; a targeted run only checks the named suites.
+
+## What counts as evidence
+
+- **Refusal or preview:** compare state with `lc_snapshot` from
+  `tests/lib_lifecycle.sh` in lifecycle fixtures. Also assert no mutating
+  calls: a stop followed by a restart can leave the same final state.
+- **Interrupted operation:** name the allowed partial changes, verify the
+  recovery marker and retry in the fixture. Check the original data after
+  retry, not just the exit code.
+- **Review result:** rank by owner impact. Give `path:line`, the triggering
+  input, expected and actual state, and a regression check. Separate
+  simulated evidence from unverified host behavior.

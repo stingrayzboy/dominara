@@ -8,6 +8,10 @@ description: Use when creating or updating a pull request to show reviewers the 
 Put **Evidence** directly below the summary. A reviewer should be able to
 see what changed without checking out the branch or opening CI logs.
 
+Check the base, head and existing PR before drafting. Reuse the matching
+open PR. Preparing a description does not authorize a push or publication.
+For a requested review use [change review](../change-review/SKILL.md).
+
 1. Exercise the changed path on the PR branch with synthetic data in a
    disposable environment. For a comparison, repeat the same steps on the
    base revision with the same inputs and screen size.
@@ -27,7 +31,17 @@ see what changed without checking out the branch or opening CI logs.
    is unavailable, explain why and include the strongest verified result.
 4. Include the environment, reproduction steps, test results and untested
    cases using the [PR outline](../../CONTRIBUTING.md#what-a-good-pull-request-looks-like).
-   Test counts alone do not demonstrate the change.
+    Test counts alone do not demonstrate the change.
 5. Check the published description for readable formatting and accessible
    images. Refresh stale evidence after behavior changes, preserving other
-   contributors' edits.
+    contributors' edits.
+
+## Keep comparisons reproducible
+
+Record the tested revision and fixture. For speed or resource claims give
+both measurements, units, workload and run count. Without a comparable
+baseline, report the observed value alone. Distinguish a local run from
+hosted CI and verify the check belongs to the current head.
+
+For a follow-up, state which reported case the new commit fixes and show
+the same case passing. Keep unresolved questions visible.
