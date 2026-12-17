@@ -1,11 +1,12 @@
-# Media: playback, libraries and companions
+# media: Jellyfin playback and shared libraries
 
-For a Jellyfin bug start with `module.conf`, `../../quadlet/jellyfin.container`,
-`../../scripts/media.sh` and `../../tests/media.test.sh`. The module ID is
-`media`; the service is `jellyfin`. Run `bash tests/local-ci.sh media`.
-Paths in commands below are relative to the repository root.
+## Scope
 
-## Playback and hardware
+For a Jellyfin bug start with `quadlet/jellyfin.container`, `scripts/media.sh`
+and `tests/media.test.sh`. The service is `jellyfin`. Kodi depends on this
+module; optional managers and the request portal do not.
+
+## Safety
 
 - `~/homeserver/media` appears as `/media`. Check the matching library,
   then scan and play one synthetic or authorized item. `/health` alone
@@ -16,10 +17,9 @@ Paths in commands below are relative to the repository root.
   Never add a GPU automatically. See [acceleration](../../docs/HARDWARE_ACCELERATION.md).
 - For transcodes check temperature under load, throttling and the relevant
   decoder. See [host limits](../../docs/contracts/host.md). For a TV-only
-  bug go directly to [Kodi](../../docs/KODI_APPLIANCE.md), `host/kodi/`
-  and the `kodi-host`, `setup-kodi` and `settop` tests.
+  bug go directly to the [TV box guide](../settop/AGENTS.md).
 
-## Only when changing optional apps
+### Only when changing optional apps
 
 Use the companion's own manifest and matching test. Jellyfin remains
 independent. `--preview-media` keeps the six choices unchecked. Seerr's
@@ -34,7 +34,11 @@ Never recursively chown or privately relabel a shared library. Separate
 binds can return `EXDEV`; test writes on synthetic fixtures, not `test -w`.
 Prove the native import separately from a shell copy or FFmpeg decode.
 
-Run `bash tests/local-ci.sh media-network lifecycle` plus the changed app.
+## Verification
+
+Run `bash tests/local-ci.sh media`. Verify playback and seek on a test
+client. For shared paths run `bash tests/local-ci.sh media-network lifecycle`
+plus the changed app. Confirm removal retains the libraries used by Samba.
 Use the [storage and acceptance contract](../../docs/MEDIA_AUTOMATION_PROPOSAL.md)
 for integration work and the [setup guide](../../docs/MEDIA_AUTOMATION_SETUP.md)
 for owner steps. Do not enable general discovery until the gates pass.

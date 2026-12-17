@@ -13,7 +13,9 @@ short enough to read on every task. `CLAUDE.md` imports that same entry.
 | A repeatable procedure | `skills/<task>/SKILL.md` with a trigger and verification steps |
 
 Nested instructions are not automatically loaded for sibling directories.
-Add a root routing row for cross-cutting paths. A change to the Jellyfin
+Every manifest has a guide beside it. Link each guide from the root by
+task or service, grouping related links to keep the index short. Read
+only the relevant link in a group. A change to the Jellyfin
 health command needs the media guide and image validation steps, not the
 model catalog or restore procedures. Do not import all guides globally.
 

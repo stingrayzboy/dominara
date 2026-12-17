@@ -1,9 +1,13 @@
-# Backups and recovery
+# backup: encrypted snapshots and recovery
+
+## Scope
 
 Start with `backup/backup.sh` for nightly snapshots, `backup/verify.sh`
 for weekly restore tests, or `backup/restore.sh` for file recovery.
-Paths here are relative to the repository root. Check `module.conf` for
+Check `modules/backup/module.conf` for
 retained credentials and timers before changing removal.
+
+## Safety
 
 - One encrypted USB copy in the same room is not offsite protection.
   Report the last successful restore test, not just the last backup time.
@@ -20,6 +24,8 @@ retained credentials and timers before changing removal.
   use `backup/restore-server.sh` in plan mode first. Distinguish disaster
   recovery from cloning with a new identity. Never restore over live data.
   The owner supplies the password privately from their password manager.
+
+## Verification
 
 Run `bash tests/local-ci.sh backup verify restore restore-server` and add
 `snapshot`, `setup-backup` or `backup-ops` when relevant. Check failure

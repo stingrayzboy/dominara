@@ -1,9 +1,13 @@
-# AI server and client
+# ai-server: local inference and model configuration
+
+## Scope
 
 `ai-server` owns `ai-runtime` (Ollama) and `ai-config`; `ai-client` owns
 Open WebUI. Both are opt-in. Preserve these IDs to avoid orphaning state.
-For a model bug start with `models.conf`, `scripts/ai-server.sh` and
+For a model bug start with `modules/ai-server/models.conf`, `scripts/ai-server.sh` and
 `tests/model-ops.test.sh` from the repository root.
+
+## Safety
 
 - The runtime network is internal. Port 11434 has no login and uses HTTP:
   the trusted LAN or Tailscale is the boundary. Never forward it publicly.
@@ -20,7 +24,9 @@ For a model bug start with `models.conf`, `scripts/ai-server.sh` and
   or memory limit. `gpu enable` needs owner confirmation and a functioning
   NVIDIA CDI device. Never infer hardware from another server.
 
-Run `bash tests/local-ci.sh ai-platform model-ops` for model changes or
-`bash tests/local-ci.sh ai-client` for the UI. Verify inference separately
+## Verification
+
+Run `bash tests/local-ci.sh ai-platform model-ops` for model changes.
+For UI issues see the [client guide](../ai-client/AGENTS.md). Verify inference separately
 from loading a config or listing models. See the [platform guide](../../docs/AI_PLATFORM.md)
 only for architecture, hardware or deployment questions.

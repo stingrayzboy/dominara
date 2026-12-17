@@ -3,7 +3,7 @@
 This repo manages Ubuntu Server with Bash, rootless Podman, Quadlet and
 systemd. It contains configuration, never the owner's data. Start with
 `hostname` and `git status -sb`. Respect existing work. Read the matching
-row below, including when a change lives outside its module directory.
+link below, including when a change lives outside its module directory.
 Follow links only when the task crosses that boundary.
 
 ## Universal constraints
@@ -33,8 +33,14 @@ Follow links only when the task crosses that boundary.
 
 | Task or path | Read next |
 | --- | --- |
-| Jellyfin, Kodi, media companions, `quadlet/jellyfin.container`, `lib/media-*` | [Media](modules/media/AGENTS.md) |
-| Model catalog, GPU inference, `scripts/ai-*`, `services/ai-config`, AI client | [AI](modules/ai-server/AGENTS.md) |
+| Jellyfin, `quadlet/jellyfin.container`, shared media paths | [Media](modules/media/AGENTS.md) |
+| Kodi, HDMI, ALSA or `host/kodi/` | [TV box](modules/settop/AGENTS.md) |
+| Downloads and library managers | [qBittorrent](modules/qbittorrent/AGENTS.md), [Radarr](modules/radarr/AGENTS.md), [Sonarr](modules/sonarr/AGENTS.md) |
+| Indexers, subtitles or household requests | [Prowlarr](modules/prowlarr/AGENTS.md), [Bazarr](modules/bazarr/AGENTS.md), [Seerr](modules/jellyseerr/AGENTS.md) |
+| Model catalog, inference GPU, Ollama or `services/ai-config` | [AI server](modules/ai-server/AGENTS.md) |
+| Open WebUI, chat storage or backend selection | [AI client](modules/ai-client/AGENTS.md) |
+| Immich, Nextcloud or Samba | [Photos](modules/photos/AGENTS.md), [Files](modules/files/AGENTS.md), [Network shares](modules/nas/AGENTS.md) |
+| Cockpit, Tailscale or `services/homepage/` | [Console](modules/console/AGENTS.md), [Remote access](modules/remote/AGENTS.md), [Homepage](modules/homepage/AGENTS.md) |
 | `backup/`, restore, snapshots, backup timers or USB setup | [Backup](modules/backup/AGENTS.md) |
 | `monitoring/`, exporters, provisioning or dashboards | [Monitoring](modules/monitoring/AGENTS.md) |
 | Add a module, edit a manifest, setting, wizard or Quadlet | [Module development](skills/module-development/SKILL.md) |
@@ -43,8 +49,9 @@ Follow links only when the task crosses that boundary.
 | Drive layout, hardware detection, heat or machine-specific operations | [Host operations](docs/contracts/host.md) |
 | Why context is split and where new lessons belong | [Decision record](docs/decisions/0001-progressive-context.md) |
 
-For other modules start with `modules/<id>/module.conf`, its `next-steps.txt`
-and `tests/<id>.test.sh`. The [contributor guide](CONTRIBUTING.md) covers
+For a module, read its `modules/<id>/AGENTS.md` and `module.conf`. Paths and
+commands in guides start at the repo root unless marked otherwise. Read
+`next-steps.txt` for owner tasks. The [contributor guide](CONTRIBUTING.md) covers
 human workflow. The [README](README.md) covers installation.
 
 ## Verification

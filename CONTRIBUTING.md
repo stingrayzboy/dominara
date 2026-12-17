@@ -37,7 +37,7 @@ You do not need to read all of it. These are the places you will actually touch:
 
 | Where | What lives there |
 | --- | --- |
-| `modules/<name>/module.conf` | **What a module is**: its title, which services it owns, which folders hold your data, which port it uses. One folder per module (`media`, `photos`, `files`, `monitoring`, `nas`, `console`, `settop`, `remote`, `backup`, `ai-server`, `ai-client`). |
+| `modules/<name>/module.conf` | **What a module is**: its title, which services it owns, which folders hold your data, which port it uses. See the adjacent `AGENTS.md` for local constraints and checks. |
 | `modules/<name>/next-steps.txt` | What only a person can do afterwards, in plain words (the "Your turn" list). |
 | `quadlet/*.container` | One file per container service (the way Podman and systemd run it). |
 | `env/*.env.example` | The *names* of the secrets a service needs, with `CHANGE_ME` placeholders. **Real secrets never go in the repo.** |
@@ -114,7 +114,7 @@ Everything the *removal* needs is in those lines. You do not write removal code:
 
 **5. Run it for real.** On a VM: `dominara add nas`, then `smbclient -L localhost -N` to see the shares, then `dominara remove nas` and check the packages and files are gone. Doing exactly this found two bugs that the tests had not: a stray `smb.conf` left behind after the package was purged, and a plan that said different words from the real run. Both were fixed, each with a new test.
 
-**6. Document and open the pull request.** Update `tests/README.md`. Put local lessons in the module's guide and add a route to `AGENTS.md` only when needed for discovery from other directories. List what you ran for real and what you could not test.
+**6. Document and open the pull request.** Update `tests/README.md`. Follow the [module guide format](skills/module-development/SKILL.md) and link the guide from the root `AGENTS.md`. List what you ran for real and what you could not test.
 
 ## Worked example 2: how Immich was added
 
@@ -166,7 +166,7 @@ The last section is the one reviewers value most. "I did not check X" is a gift:
 
 | You want to... | Do this |
 | --- | --- |
-| **Add or change a module** | A folder `modules/<name>/` with `module.conf` and `next-steps.txt`. A container needs `quadlet/<name>.container` and an `env/*.env.example` if it has secrets; a system module needs an installer in `scripts/setup-<name>.sh`. See the two examples above. |
+| **Add or change a module** | A folder `modules/<name>/` with `module.conf`, `AGENTS.md` and `next-steps.txt`. A container needs `quadlet/<name>.container` and an `env/*.env.example` if it has secrets; a system module needs an installer in `scripts/setup-<name>.sh`. See the two examples above. |
 | **Teach the hardware step about a machine** | A folder in `tests/fixtures/machines/<name>/` holding a `root/` folder with copies of `proc/cpuinfo`, `proc/meminfo`, an empty `dev/dri/renderD128` (if the machine has one) and `sys/class/thermal/thermal_zone0/temp`, plus the output of `lspci -nn`, `ss -ltnH`, `ip -o link`, `df -Pk /`, `uname -m` and `systemd-detect-virt` as `lspci.txt`, `ss.txt`, `ip-link.txt`, `df.txt`, `uname-m.txt`, `virt.txt`; then a test in `tests/probe.test.sh`. **A new rule always needs a new fixture.** |
 | **Change what a screen says** | `lib/wizard.sh` or the module's `next-steps.txt`. |
 | **Change how removal works** | `lib/lifecycle.sh`, with great care: this is the code that deletes things. Read the rules below first. |

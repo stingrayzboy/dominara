@@ -40,14 +40,32 @@ test_context_is_routed_and_skills_have_entry_points() {
   cd "$REPO" || return 1
   local guide name
   [ "$(wc -l < AGENTS.md)" -le 80 ] || _fail "Move task-specific guidance out of the root entry point"
-  for guide in modules/*/AGENTS.md skills/*/SKILL.md; do
+  python3 -I "$TESTS_DIR/check-guides.py" || _fail "invalid module guidance"
+  for guide in skills/*/SKILL.md; do
     assert_file_has AGENTS.md "]($guide)"
-    case "$guide" in skills/*)
-      name="$(basename "$(dirname "$guide")")"
-      grep -qxF "name: $name" "$guide" || _fail "skill name mismatch: $guide"
-      grep -q '^description: .' "$guide" || _fail "missing skill trigger: $guide" ;;
-    esac
+    name="$(basename "$(dirname "$guide")")"
+    grep -qxF "name: $name" "$guide" || _fail "skill name mismatch: $guide"
+    grep -q '^description: .' "$guide" || _fail "missing skill trigger: $guide"
   done
+}
+
+test_new_manifest_requires_a_routed_guide_with_real_tests() {
+  mkdir -p modules/example
+  touch AGENTS.md modules/example/module.conf
+  run python3 -I "$TESTS_DIR/check-guides.py"
+  assert_rc 1; assert_err 'modules/example/AGENTS.md: missing local guide'
+  cat > modules/example/AGENTS.md <<'EOF'
+# example: fixture
+## Scope
+Example service.
+## Safety
+
+## Verification
+Run `bash tests/local-ci.sh missing-suite`.
+EOF
+  run python3 -I "$TESTS_DIR/check-guides.py"
+  assert_rc 1; assert_err 'missing link'; assert_err 'nonempty ## Safety'
+  assert_err 'unknown test area: missing-suite'
 }
 
 test_ci_rejects_inherited_target() {

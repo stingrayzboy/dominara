@@ -5,14 +5,19 @@ description: Use when adding or modifying a module, its settings, wizard choices
 
 # Develop a module
 
-Work from the repository root. Read only the owning module's guide, if
-present, and the relevant steps below. See [examples](../../CONTRIBUTING.md).
+Work from the repository root. Read the owning module's guide and the
+relevant steps below. See [examples](../../CONTRIBUTING.md).
 
 1. Start with a failing test for the selected behavior and a negative case
    when unselected. Trace the command from `scripts/` through `lib/wizard.sh`
    (display only) to `scripts/module.sh` and `scripts/bootstrap.sh`.
 2. For a new capability create `modules/<id>/module.conf` and
-   `next-steps.txt`. Use the parser in `lib/modules.sh`, never `source`.
+   its `next-steps.txt` and `AGENTS.md`. Link the guide from the root by
+   task or service name. Use `# <id>: <purpose>` and three sections:
+   `## Scope` (source paths and dependencies), `## Safety` (ownership and
+   pitfalls), `## Verification` (a targeted `bash tests/local-ci.sh <area>`
+   command and an observable outcome). Run `bash tests/local-ci.sh safety`.
+   Use the parser in `lib/modules.sh`, never `source`.
    Each unit has one owner. Keep `REQUIRES` minimal. Name packages, accounts,
    timers, files and detection markers for system installers. Record existing
    state before changing it. Never take ownership of pre-existing packages.

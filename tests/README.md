@@ -7,6 +7,9 @@ passing tests for each invariant. The full runner compares those names
 with actual results; targeted runs check only the areas requested.
 `bash tests/local-ci.sh safety` exercises the repository policy against
 synthetic staged credentials, malformed image references and missing evidence.
+It also discovers every `modules/*/module.conf` and checks the adjacent
+guide, root link, required sections and named test suites against the
+[module guide format](../skills/module-development/SKILL.md).
 Both GitHub Actions and local CI run the suite inside the same unprivileged
 Ubuntu 26.04 image with the network disabled and no host mounts.
 
