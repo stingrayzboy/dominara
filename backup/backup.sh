@@ -131,9 +131,21 @@ paths=(); for p in "$HS" "$HOME/homelab" "$DUMPS" "$HOST_DIR" "$HOME/.config/con
   [ -e "$p" ] && paths+=("$p") || log "skipping $p (not there)"
 done
 log "backing up: ${paths[*]}"
+# Only exclude designated transfer staging, never an unrelated downloads
+# directory on an existing server. Receipts are data, not shell scripts.
+staging=()
+if [ "$HS" = "$HOME/homeserver" ]; then
+  for stage in incomplete complete; do
+    if grep -qsE "^SHARED_PATHS=\"([^\"]* )?homeserver/downloads/$stage( [^\"]*)?\"$" "$HS_CFG_MACHINE_DIR"/receipts/*.receipt; then
+      staging+=(--exclude "$HS/downloads/$stage")
+      log "excluding download staging: $HS/downloads/$stage"
+    fi
+  done
+fi
 heat_guard & guard=$!
 trap 'kill "$guard" 2>/dev/null; pkill -CONT -x restic 2>/dev/null' EXIT
 podman unshare restic backup --read-concurrency 1 --tag nightly --host homeserver \
+  "${staging[@]}" \
   --exclude "$HS/appdata/*/postgres" --exclude "$HS/appdata/immich/model-cache" \
   --exclude "$HS/jellyfin/cache" --exclude "$HS/jellyfin/**/transcodes" --exclude "$HOME/.config/containers/auth.json" \
   "${paths[@]}"

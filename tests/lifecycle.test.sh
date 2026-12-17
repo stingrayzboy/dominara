@@ -4,6 +4,54 @@
 . "$(dirname "$0")/lib.sh"; . "$(dirname "$0")/lib_lifecycle.sh"
 RM() { mod remove "$@" --yes; }
 
+# Give an existing sandbox module the storage contract of a library companion.
+borrow_movies() {
+  lc_world; lc_install jellyfin nextcloud
+  mkdir -p "$HOME/homeserver/media/"{movies,tv,music}
+  echo caption > "$HOME/homeserver/media/movies/title.srt"
+  echo 'SHARED_PATHS="homeserver/media/movies homeserver/media/tv"' >> "$FAKE/modules/files/module.conf"
+}
+test_partial_borrower_protects_subtitles_and_empty_directories() {
+  borrow_movies
+  mod remove media --yes --delete-data --confirm-delete media
+  assert_rc 0; assert_out "kept borrowed path"
+  assert_file_has "$HOME/homeserver/media/movies/title.srt" caption
+  assert_dir "$HOME/homeserver/media/tv"
+  assert_no_file "$HOME/homeserver/media/music"
+}
+test_borrower_removal_never_deletes_an_empty_library_or_subtitles() {
+  borrow_movies
+  echo 'FOLDERS="media/movies media/tv"' >> "$FAKE/modules/files/module.conf"
+  mod remove files --yes --delete-data --confirm-delete files; assert_rc 0
+  assert_file_has "$HOME/homeserver/media/movies/title.srt" caption
+  assert_dir "$HOME/homeserver/media/tv"
+  RM media; assert_rc 0
+  assert_file_has "$HOME/homeserver/media/movies/title.srt" caption
+}
+test_receipt_retains_previous_borrowed_paths_after_a_manifest_change() {
+  borrow_movies; mod adopt files; assert_rc 0
+  assert_file_has "$HOME/.config/homeserver/receipts/files.receipt" 'SHARED_PATHS="homeserver/media/movies homeserver/media/tv"'
+  sed -i.bak '/^SHARED_PATHS=/d' "$FAKE/modules/files/module.conf"
+  mod remove media --yes --delete-data --confirm-delete media; assert_rc 0
+  assert_dir "$HOME/homeserver/media/tv"
+}
+test_interrupted_borrower_removal_protects_files_after_unit_disappears() {
+  borrow_movies; rm "$UD/nextcloud.container"
+  mkdir -p "$HOME/.config/homeserver/removing"
+  touch "$HOME/.config/homeserver/removing/files.state"
+  mod remove media --yes --delete-data --confirm-delete media; assert_rc 0
+  assert_file_has "$HOME/homeserver/media/movies/title.srt" caption
+}
+test_borrowed_paths_must_be_canonical_and_disjoint_from_deletion_roots() {
+  lc_world
+  local path
+  for path in homeserver/media/movies homeserver/media/movies/subdir homeserver/media/../movies homeserver/appdata/private; do
+    echo "SHARED_PATHS=\"$path\"" >> "$FAKE/modules/media/module.conf"
+    run bash -c '. "$1/lib/modules.sh"; hs_mod_read media' _ "$FAKE"
+    assert_rc 1
+  done
+}
+
 test_the_plan_comes_first_and_a_dry_run_changes_nothing() {
   lc_world; lc_all; lc_data; local before; before="$(find "$SB" "$HOME" -type f -not -name calls.log -not -name out.txt -not -name err.txt | sort | xargs cat | wc -c)"
   mod remove media --dry-run; assert_rc 0; assert_out "THE PLAN (keep data)"; assert_out "would: stop jellyfin"; assert_out "would: remove the container jellyfin"; assert_out "would: remove the image ghcr.io/jellyfin/jellyfin:12.4"

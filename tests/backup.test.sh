@@ -5,6 +5,19 @@ B="$REPO/backup/backup.sh"
 prom() { grep "^$1 " "$SB/prom/backup.prom" | cut -d' ' -f2; }
 bk() { bk_world; run bash "$B"; }
 
+test_only_declared_download_staging_is_excluded() {
+  require_linux || return 0; bk_world
+  local receipts="$HOME/.config/homeserver/receipts"
+  mkdir -p "$receipts"
+  echo 'SHARED_PATHS="homeserver/downloads/complete/movies"' > "$receipts/manager.receipt"
+  run bash "$B"; assert_rc 0; assert_not_called 'exclude .*homeserver/downloads/'
+  echo 'SHARED_PATHS="homeserver/downloads/incomplete homeserver/downloads/complete"' > "$receipts/client.receipt"
+  run bash "$B"; assert_rc 0
+  assert_called "exclude $HOME/homeserver/downloads/complete "
+  assert_called "exclude $HOME/homeserver/downloads/incomplete "
+  assert_not_called "exclude $HOME/homeserver/media"
+}
+
 test_a_good_run_dumps_both_databases_backs_up_and_records_success() {
   require_linux || return 0; bk; assert_rc 0
   assert_out "dumped immich"; assert_out "dumped nextcloud"; assert_out "done, status 0"

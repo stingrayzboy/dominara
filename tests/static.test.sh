@@ -355,6 +355,10 @@ test_every_folder_a_modules_units_mount_is_accounted_for_in_its_manifest() {
       for v in $(sed -n 's/^Volume=%h\/\([^:]*\):.*/\1/p' "quadlet/$u.container"); do
         [ "$v" = "homelab/monitoring/textfile" ] && continue            # the shared metrics folder belongs to no module
         ok=0
+        # A borrowed subdirectory never authorizes a mount of its parent.
+        for w in $(sed -n 's/^SHARED_PATHS="\(.*\)".*/\1/p' "modules/$id/module.conf"); do
+          case "$v" in "$w"|"$w"/*) ok=1 ;; esac
+        done
         for w in $(sed -n 's/^DATA_PATHS="\(.*\)".*/\1/p;s/^CONFIG_PATHS="\(.*\)".*/\1/p' "modules/$id/module.conf"); do
           case "$v" in "$w"|"$w"/*) ok=1 ;; esac; case "$w" in "$v"/*) ok=1 ;; esac
         done
@@ -362,7 +366,7 @@ test_every_folder_a_modules_units_mount_is_accounted_for_in_its_manifest() {
       done
     done
   done
-  assert_eq "" "$bad" "folders a unit mounts that its module's DATA_PATHS or CONFIG_PATHS do not name (removal would leave them behind)"
+  assert_eq "" "$bad" "mounted folders missing from DATA_PATHS, CONFIG_PATHS or SHARED_PATHS"
 }
 test_the_paths_a_manifest_may_delete_are_all_inside_the_projects_folders() {
   local d id rel bad=""

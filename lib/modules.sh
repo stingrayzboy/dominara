@@ -5,7 +5,8 @@
 # A manifest is flat KEY=value, read line by line against a strict pattern and never sourced (like the settings). @HOME@ in a value stands for the home folder.
 # Keys: TITLE SUMMARY KIND(container|system) ORDER UNITS REQUIRES RAM_MB DISK_MB DISK_NOTE GPU VRAM_MB PORTS FOLDERS HOMELAB SECRETS
 #       (DISK_MB and VRAM_MB: whole numbers, MB; GPU: none|optional|required. For modules that need more than a processor: nothing reads them yet except the hardware assessment, lib/ai.sh)
-#       DATA_PATHS CONFIG_PATHS (relative to the home folder: data is kept unless the person asks to delete it, config copies always go) SHARED_WITH
+#       DATA_PATHS CONFIG_PATHS (relative to home: data is kept unless explicitly deleted, config copies always go)
+#       SHARED_PATHS (borrowed directories, never deleted) SHARED_WITH
 #       DETECT_FILES DETECT_MARKER("file|text") DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS
 #       OPTIONAL_UNITS (units of this module the person may leave out: it is not "partial" without them)
 #       SYS_PACKAGES_OLD (packages an earlier release also installed: still removed with the module when the receipt says it added them, never installed again)
@@ -18,7 +19,7 @@ HS_MOD_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${HS_MODULES_DIR:=$HS_MOD_LIB_DIR/../modules}"
 : "${HS_CFG_MACHINE_DIR:=$HOME/.config/homeserver}"
 : "${HS_LC_SYSROOT:=}"   # tests point this at a pretend root for the machine's own files (/etc, /usr/local); on a real machine it is empty
-_HS_MOD_KEYS=" TITLE SUMMARY KIND ORDER UNITS REQUIRES RAM_MB DISK_MB DISK_NOTE GPU VRAM_MB PORTS FOLDERS HOMELAB SECRETS DATA_PATHS CONFIG_PATHS SHARED_WITH DETECT_FILES DETECT_MARKER DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS OPTIONAL_UNITS INSTALLER SYS_PACKAGES SYS_PACKAGES_OLD SYS_FILES SYS_CONFIG SYS_USERS USER_UNIT_FILES KEEP_PATHS KEEP_NOTE "
+_HS_MOD_KEYS=" TITLE SUMMARY KIND ORDER UNITS REQUIRES RAM_MB DISK_MB DISK_NOTE GPU VRAM_MB PORTS FOLDERS HOMELAB SECRETS DATA_PATHS CONFIG_PATHS SHARED_PATHS SHARED_WITH DETECT_FILES DETECT_MARKER DETECT_PACKAGES DETECT_COMMANDS SYSTEM_UNITS USER_TIMERS OPTIONAL_UNITS INSTALLER SYS_PACKAGES SYS_PACKAGES_OLD SYS_FILES SYS_CONFIG SYS_USERS USER_UNIT_FILES KEEP_PATHS KEEP_NOTE "
 _HS_MOD_LINE_RE='^([A-Z][A-Z0-9_]*)="([^"$`\\]*)"[[:space:]]*(#.*)?$|^([A-Z][A-Z0-9_]*)=([A-Za-z0-9._/:@%+,=~-]*)[[:space:]]*(#.*)?$'
 
 # hs_mod_ids: the module ids, in display order (ORDER, then name)
@@ -28,6 +29,18 @@ hs_mod_ids() {
     [ -f "${d}module.conf" ] || continue; id="$(basename "$d")"
     ord="$(sed -n 's/^ORDER="\{0,1\}\([0-9][0-9]*\)"\{0,1\}$/\1/p' "${d}module.conf" | head -1)"; printf '%05d %s\n' "${ord:-99999}" "$id"
   done | sort | awk '{print $2}'
+}
+
+# Compare complete components in both directions: deleting a parent or a child
+# would both modify a borrowed tree. No glob expansion of manifest values.
+hs_path_overlaps() {
+  local path="$1" other
+  shift
+  for other in "$@"; do
+    case "$path/" in "$other/"*) return 0 ;; esac
+    case "$other/" in "$path/"*) return 0 ;; esac
+  done
+  return 1
 }
 
 # hs_mod_read ID: load a manifest into MOD_* variables; returns 1 and says what is wrong if it is not valid
@@ -50,6 +63,19 @@ hs_mod_read() {
   for k in RAM_MB DISK_MB VRAM_MB; do key="MOD_$k"; [[ -z "${!key}" || "${!key}" =~ ^[0-9]+$ ]] || { echo "modules: $f: $k must be a whole number (MB)" >&2; bad=1; }; done
   case "$MOD_GPU" in ''|none|optional|required) ;; *) echo "modules: $f: GPU must be none, optional or required" >&2; bad=1 ;; esac
   [ -n "$MOD_TITLE" ] && [ -n "$MOD_SUMMARY" ] || { echo "modules: $f: TITLE and SUMMARY are required (they are what the person reads)" >&2; bad=1; }
+  if [ -n "$MOD_SHARED_PATHS" ]; then
+    local path
+    local -a borrowed owned
+    read -r -a borrowed <<< "$MOD_SHARED_PATHS"
+    read -r -a owned <<< "$MOD_DATA_PATHS $MOD_CONFIG_PATHS"
+    for path in "${borrowed[@]}"; do
+      if ! [[ "$path" =~ ^homeserver/(media|downloads)/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*$ ]]; then
+        echo "modules: $f: invalid SHARED_PATHS entry: $path" >&2; bad=1
+      elif hs_path_overlaps "$path" "${owned[@]}"; then
+        echo "modules: $f: borrowed path overlaps a deletion root: $path" >&2; bad=1
+      fi
+    done
+  fi
   return $bad
 }
 
@@ -143,6 +169,7 @@ hs_receipt_body() {
   printf 'MODULE=%s\nSOURCE=%s\n' "$id" "$source"
   printf 'UNITS="%s"\nDROPINS="%s"\nIMAGES="%s"\nNETWORKS="%s"\n' "${units# }" "${dropins# }" "$(printf '%s\n' $images | sort -u | tr '\n' ' ' | sed 's/ $//')" "${nets# }"
   printf 'FOLDERS="%s"\nHOMELAB_FOLDERS="%s"\nSECRET_FILES="%s"\n' "${folders# }" "${lab# }" "${secrets# }"
+  [ -z "$MOD_SHARED_PATHS" ] || printf 'SHARED_PATHS="%s"\n' "$MOD_SHARED_PATHS"
   printf 'SYSTEM_FILES="%s"\nUSER_TIMERS="%s"\nPACKAGES_PRESENT="%s"\n' "${sysf# }" "${timers# }" "${pkgs# }"
   # what an inferred receipt cannot prove: whether a package was put there by this project or by the owner (removal asks before touching these)
   # an installer receipt knows which packages were already there before it ran (the .pre file) and so which ones it added; anything else is unproven
