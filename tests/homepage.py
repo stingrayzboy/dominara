@@ -81,6 +81,23 @@ class HomepageTest(unittest.TestCase):
             self.running.write_text("prometheus.service\nai-runtime.service\nai-config.service\n")
             self.assertEqual(server.discover("192.168.1.8"), [])
 
+    def test_private_companions_are_absent_until_reachable_on_this_address(self):
+        apps = [app for app in server.APPS if app.unit in
+                ("qbittorrent", "radarr", "sonarr", "prowlarr", "bazarr", "jellyseerr")]
+        self.assertEqual(len(apps), 6)
+        self.running.write_text("".join(f"{app.unit}.service loaded active running\n" for app in apps))
+        for app in apps:
+            (server.UNITS / f"{app.unit}.container").write_text(f"PublishPort=127.0.0.1:{app.port}:{app.port}\n")
+        with patch.object(server, "ready", return_value=True) as probe:
+            self.assertEqual(server.discover("192.168.1.8"), [])
+            probe.assert_not_called()
+            override = server.UNITS / "qbittorrent.container.d"
+            override.mkdir()
+            (override / "50-config.conf").write_text("PublishPort=\nPublishPort=100.64.1.2:18180:18180\n")
+            self.assertEqual(server.discover("192.168.1.8"), [])
+            self.assertEqual([url for _, url in server.discover("100.64.1.2")],
+                             ["http://100.64.1.2:18180/"])
+
     def test_unavailable_peer_never_becomes_a_button(self):
         with serving(ThreadingHTTPServer(("127.0.0.1", 0), AppHandler)) as app:
             port = app.server_port
