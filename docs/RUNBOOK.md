@@ -29,7 +29,7 @@ the databases are backed up by `scripts/setup-backup.sh` to a USB drive (step 10
 3. **Tailscale.** Install it and run `sudo tailscale up`.
 4. **Data.** With a backup: skip steps 5 to 7 and use `backup/restore-server.sh` (README, Backups: "Rebuild the whole server"). It does packages, data, settings, databases and services in one go and was drilled on a VM. Plug in the backup drive, save the backup password from your password manager as `~/homeserver/appdata/backup/restic-password` (mode 600), and run `restore-server.sh --mode disaster` (plan) then `--apply`. Without a backup: start empty and continue with step 5.
 5. **Everything else, in one script:** from a clone of this repo, `scripts/bootstrap.sh` creates the folders and owners, copies the Prometheus, Loki, Alloy and Grafana configs and dashboards and the service files, sets Jellyfin's address, **asks for the passwords** (or generates them and shows them once; it never overwrites an existing file) and starts everything. Restoring from a backup? Put back the old env files first: the databases keep the passwords they were created with. `scripts/check.sh` then says "All good".
-6. **Or push from another computer:** `scripts/deploy.sh --apply` (it creates missing password files, then pulls images and restarts changed units). Use it for every later change.
+6. **Or push from another computer:** run `scripts/deploy.sh` to preview the configured host and changes. After checking them, type `scripts/deploy.sh --apply --confirm-host user@address` with the intended destination. A mismatch stops before connecting. This creates missing password files, pulls images, restarts changed units and checks each service. Use the on-server installer for optional media companions.
 7. **Logs and dashboards are loaded from files** (`monitoring/grafana/provisioning`): nothing to import except dashboard 1860, if you want it.
 8. **Samba:** copy `host/smb.conf.example` to `/etc/samba/smb.conf` and review it (passwords and
    some lines were stripped), then `sudo smbpasswd -a <user>` and `sudo systemctl restart smbd`.
@@ -44,16 +44,16 @@ the databases are backed up by `scripts/setup-backup.sh` to a USB drive (step 10
 
 1. Change the tag in `quadlet/<service>.container`. Immich and Nextcloud: read their release
    notes first, and take a backup. Jump one Nextcloud major at a time.
-2. `git commit`, then `scripts/deploy.sh` to preview and `--apply` to ship.
+2. `git commit`, then `scripts/deploy.sh` to preview and `scripts/deploy.sh --apply --confirm-host user@address` to ship.
 3. Watch `podman ps` until the unit is healthy. Jellyfin updates itself weekly (Sunday ~04:00).
 
 ## Rolling back
 
-- A bad deploy, fastest: `deploy.sh --apply` saved the old units in `~/.config/containers/systemd.bak-<time>` on the server (the newest 5 are kept).
+- A bad deploy, fastest: the deployment saved the old units in `~/.config/containers/systemd.bak-<time>` on the server (the newest 5 are kept).
   `rsync -a --delete --exclude='*.d' ~/.config/containers/systemd.bak-<time>/ ~/.config/containers/systemd/`, then
   `systemctl --user daemon-reload`, then restart the units that changed (a copy plus `daemon-reload` alone does not restart anything;
   tested: about 33 seconds). Run `scripts/drift.sh` afterwards: it will show the server differs from git until you also revert there (and may list pending restarts for units whose files you just restored).
-- A bad tag: `git revert <commit>`, then `scripts/deploy.sh --apply`. Databases that already
+- A bad tag: `git revert <commit>`, then preview and run `scripts/deploy.sh --apply --confirm-host user@address`. Databases that already
   migrated forward (Immich, Nextcloud) cannot go back: restore their backup.
 - A bad Jellyfin auto-update: Podman rolls the unit back if it is not healthy after restart. To
   check: `journalctl --user -u podman-auto-update.service -n 50`.

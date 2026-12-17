@@ -50,7 +50,9 @@ hs_wizard_unset() {
 # ---- safety ----
 # hs_lc_safe_path ABSOLUTE: 0 only for a path strictly inside ~/homeserver, ~/homelab or ~/backup-host, with no .. in it
 hs_lc_safe_path() {
-  case "$1" in *..*) return 1 ;; "$HOME/homeserver"/?*|"$HOME/homelab"/?*|"$HOME/backup-host"|"$HOME/backup-host"/?*) return 0 ;; esac; return 1
+  [[ "$1" = "$HOME/"* ]] || return 1
+  local rel="${1#"$HOME/"}"
+  [[ "$rel" =~ ^((homeserver|homelab|backup-host)(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+|backup-host)$ ]]
 }
 # hs_lc_safe_system_path ABSOLUTE: 0 only for a root-owned path this project may remove: under /etc or /usr/local, at least one folder below it, no .. or wildcard
 hs_lc_safe_system_path() {
@@ -271,6 +273,11 @@ _lc_borrowed_paths() (
   done
   for peer in $(hs_mod_ids); do
     hs_mod_read "$peer" || exit 1
+    # An absent module may still have retained data. Never delete its roots.
+    if [ "$peer" != "$target" ]; then
+      printf '%s\n' "$MOD_DATA_PATHS $MOD_CONFIG_PATHS"
+    fi
+    printf '%s\n' "$MOD_KEEP_PATHS"
     [ -n "$MOD_SHARED_PATHS" ] || continue
     if [ "$peer" != "$target" ] && [ ! -f "$(hs_lc_marker "$peer")" ]; then
       case "$(hs_mod_state "$qdir" "$HS_LC_UNITDIR" "$peer")" in installed|running|stopped|partial) ;; *) continue ;; esac
@@ -278,6 +285,39 @@ _lc_borrowed_paths() (
     printf '%s\n' "$MOD_SHARED_PATHS"
   done
 )
+
+# Use literal manifest roots for both kinds of deletion. FOLDERS is only
+# permission to create directories; it never grants deletion rights.
+_lc_remove_roots() {
+  local kind="$1" dry="$2" shared="$3" rel p why failed=0
+  shift 3
+  local -a roots
+  if [ "$kind" = data ]; then
+    read -r -a roots <<< "$MOD_DATA_PATHS"
+  else
+    read -r -a roots <<< "$MOD_CONFIG_PATHS"
+  fi
+  for rel in "${roots[@]}"; do
+    p="$HOME/$rel"
+    if ! hs_lc_safe_path "$p"; then
+      _lc_say "NOT touching $p (outside the folders this project owns)"; failed=1; continue
+    fi
+    [ -e "$p" ] || [ -L "$p" ] || continue
+    if hs_path_overlaps "$rel" "$@"; then _lc_say "kept borrowed path: $p"; continue; fi
+    if why="$(hs_lc_blocked "$p")"; then _lc_say "kept $p: it $why"; failed=1; continue; fi
+    if [ -n "$shared" ] && [[ "$rel" = homeserver/media/* ]]; then
+      _lc_say "kept $p: it is also used by$shared, which is still installed"; failed=1; continue
+    fi
+    if [ "$dry" = 1 ]; then
+      if [ "$kind" = data ]; then _lc_say "would: DELETE your data $p ($(_lc_size "$p"))"
+      else _lc_say "would: remove the configuration copy $p"; fi
+    elif ! _lc_rm "$p" || [ -e "$p" ] || [ -L "$p" ]; then
+      _lc_say "LEFT: could not verify removal of $p"; failed=1
+    elif [ "$kind" = data ]; then _lc_say "deleted your data $p"
+    else _lc_say "removed the configuration copy $p"; fi
+  done
+  return "$failed"
+}
 
 # hs_lc_remove QDIR ID MODE DRY: the removal. MODE=keep|delete. Returns 1 if something was left behind.
 # Extra inputs (variables): LC_COPY_TO (copy the data there first, delete mode only).
@@ -359,47 +399,30 @@ hs_lc_remove() {
       if [ "$newlist" = "$(sed -n 's/^SERVICES_ENABLED="\(.*\)".*/\1/p' "$HS_CFG_DEFAULTS_DIR/services.example.conf" | head -1)" ]; then hs_wizard_unset services SERVICES_ENABLED; else hs_wizard_set services SERVICES_ENABLED "$newlist"; fi
       _lc_say "took $MOD_UNITS out of the chosen services"; fi
   else _lc_say "NOTE: SERVICES_ENABLED comes from your own settings (${HS_CFG_FILE_SERVICES_ENABLED:-the environment}): take $MOD_UNITS out of it there, or the next bootstrap.sh will install them again"; fi
+  # Never remove persistent state while a container may still be using it.
+  if [ "$dry" = 0 ] && [ -n "$LC_NAMES" ]; then
+    local remaining
+    if ! remaining="$(podman ps -a --format '{{.Names}}' 2>/dev/null)"; then
+      _lc_say "LEFT: cannot verify container removal. Run the removal again to finish."; return 1
+    fi
+    for name in $LC_NAMES; do
+      if grep -qxF -- "$name" <<< "$remaining"; then
+        _lc_say "LEFT: the container $name. Run the removal again to finish."; return 1
+      fi
+    done
+  fi
   # 8. configuration copies
-  for rel in $MOD_CONFIG_PATHS; do
-    p="$HOME/$rel"; [ -e "$p" ] || [ -L "$p" ] || continue
-    if hs_path_overlaps "$rel" "${borrowed[@]}"; then _lc_say "kept borrowed path: $p"; continue; fi
-    if ! hs_lc_safe_path "$p"; then _lc_say "NOT touching $p (outside the folders this project owns)"; left=1; continue; fi
-    if why="$(hs_lc_blocked "$p")"; then _lc_say "kept $p: $why"; left=1; continue; fi
-    _lc_act "$dry" "remove the configuration copy $p" _lc_rm "$p"
-  done
+  _lc_remove_roots config "$dry" "" "${borrowed[@]}" || left=1
   # 9. the data
   shared=""; for s in $MOD_SHARED_WITH; do case "$(hs_mod_state "$qdir" "$HS_LC_UNITDIR" "$s")" in installed|running|stopped|partial) shared="$shared $s" ;; esac; done
   if [ "$mode" = keep ]; then
     for rel in $MOD_DATA_PATHS; do p="$HOME/$rel"; [ -e "$p" ] && _lc_say "kept your data: $p ($(_lc_size "$p"))"; done
   else
     if [ -n "${LC_COPY_TO:-}" ]; then hs_lc_copy "$id" "$LC_COPY_TO" "$dry" || return 1; fi
-    for rel in $MOD_DATA_PATHS; do
-      p="$HOME/$rel"; [ -e "$p" ] || [ -L "$p" ] || continue
-      if hs_path_overlaps "$rel" "${borrowed[@]}"; then _lc_say "kept borrowed path: $p"; continue; fi
-      if ! hs_lc_safe_path "$p"; then _lc_say "NOT touching $p (outside the folders this project owns)"; left=1; continue; fi
-      if why="$(hs_lc_blocked "$p")"; then _lc_say "kept $p: it $why"; left=1; continue; fi
-      if [ -n "$shared" ] && case "$rel" in homeserver/media/*) true ;; *) false ;; esac; then _lc_say "kept $p: it is also used by$shared, which is still installed"; left=1; continue; fi
-      if [ "$dry" = 1 ]; then _lc_say "would: DELETE your data $p ($(_lc_size "$p"))"; else _lc_say "deleted your data $p"; _lc_rm "$p"; fi
-    done
-    if [ "$dry" = 0 ]; then
-      for rel in $MOD_FOLDERS media data appdata; do
-        hs_path_overlaps "homeserver/$rel" "${borrowed[@]}" && continue
-        if [ -n "$shared" ]; then case "$rel" in media|media/*) continue ;; esac; fi
-        hs_lc_blocked "$HOME/homeserver/$rel" >/dev/null && continue
-        rmdir "$HOME/homeserver/$rel" 2>/dev/null || true
-      done
-      rmdir "$HOME/homelab/monitoring/prometheus" 2>/dev/null || true
-    fi
+    _lc_remove_roots data "$dry" "$shared" "${borrowed[@]}" || left=1
   fi
-  # 10. the receipt and the log
-  if [ "$dry" = 1 ]; then _lc_say "would: forget the receipt of $id"; else
-    rm -f "$(hs_receipt_dir)/$id.receipt" "$(hs_receipt_dir)/$id.pre"; mkdir -p "$HS_CFG_MACHINE_DIR"
-    if [ "$MOD_KIND" = system ]; then
-      if [ "$mode" = delete ]; then rm -f "$HS_CFG_MACHINE_DIR/removed/$id"; else mkdir -p "$HS_CFG_MACHINE_DIR/removed"; : > "$HS_CFG_MACHINE_DIR/removed/$id"; fi
-    fi
-    printf '%s %s removed (%s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" "$([ "$mode" = delete ] && echo "data deleted" || echo "data kept")" >> "$HS_CFG_MACHINE_DIR/removals.log"
-  fi
-  # 11. check nothing of it is left running or installed
+  # 10. Verify before discarding receipts or recording success.
+  if [ "$dry" = 1 ]; then _lc_say "would: forget the receipt of $id"; fi
   if [ "$dry" = 0 ]; then
     for u in $LC_UNITS; do [ -f "$HS_LC_UNITDIR/$u.container" ] && { _lc_say "LEFT: the unit file $u.container"; left=1; }; done
     if [ "$MOD_KIND" = system ]; then
@@ -409,25 +432,63 @@ hs_lc_remove() {
       for p in $MOD_SYSTEM_UNITS; do _lc_have systemctl && systemctl is-active --quiet "$p" 2>/dev/null && { _lc_left "$p is still running" "sudo systemctl disable --now $p" "$p"; left=1; }; done
       if [ "$mode" = delete ]; then for p in $MOD_SYS_USERS; do id "$p" >/dev/null 2>&1 && { _lc_left "the account $p" "sudo pkill -KILL -u $p; sudo userdel -r $p" "account $p"; left=1; }; done; fi
     fi
-    if _lc_have podman; then for name in $LC_NAMES; do podman ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$name" && { _lc_say "LEFT: the container $name"; left=1; }; done; fi
-    if [ "$left" = 0 ]; then rm -f "$marker"; _lc_say "checked: nothing of $id is installed or running any more"; else _lc_say "Some things were left (see LEFT above). Run the removal again to finish, or deal with them by hand."; fi
+    if [ "$left" = 0 ]; then
+      if [ "$MOD_KIND" = system ]; then
+        if [ "$mode" = delete ]; then rm -f "$HS_CFG_MACHINE_DIR/removed/$id" || return 1
+        else mkdir -p "$HS_CFG_MACHINE_DIR/removed" && : > "$HS_CFG_MACHINE_DIR/removed/$id" || return 1; fi
+      fi
+      rm -f "$(hs_receipt_dir)/$id.receipt" "$(hs_receipt_dir)/$id.pre" || return 1
+      printf '%s %s removed (%s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" "$([ "$mode" = delete ] && echo "data deleted" || echo "data kept")" >> "$HS_CFG_MACHINE_DIR/removals.log" || return 1
+      rm -f "$marker" || return 1
+      _lc_say "checked: nothing of $id is installed or running any more"
+    else _lc_say "Some things were left (see LEFT above). Run the removal again to finish, or deal with them by hand."; fi
   fi
   return "$left"
 }
+
+# A copy inside any deletion target would disappear later in the same batch.
+# Resolve existing symlink parents, including for destinations not yet created.
+hs_lc_check_copy_destination() (
+  local dir="$1" id rel root
+  local -a roots
+  shift
+  dir="$(realpath -m -- "$dir")" || return 1
+  for id in "$@"; do
+    hs_mod_read "$id" || return 1
+    read -r -a roots <<< "$MOD_DATA_PATHS $MOD_CONFIG_PATHS"
+    for rel in "${roots[@]}"; do
+      hs_lc_safe_path "$HOME/$rel" || return 1
+      root="$(realpath -m -- "$HOME/$rel")" || return 1
+      case "$dir/" in "$root/"*) echo "Copy destination would be deleted by removing $id." >&2; return 1 ;; esac
+    done
+  done
+)
 
 # hs_lc_copy ID DIR DRY: copy a module's data to DIR/<id>-<time>/ (as the container user, so every file can be read), and refuse to go on if it did not all arrive
 hs_lc_copy() {
   local id="$1" dir="$2" dry="$3" rel p dest need avail
   dest="$dir/$id-$(date +%Y%m%d-%H%M%S)"
-  need=0; for rel in $MOD_DATA_PATHS; do p="$HOME/$rel"; [ -e "$p" ] || continue; need=$((need + $(podman unshare du -sk -- "$p" 2>/dev/null | cut -f1))); done
+  if [ "$dry" = 1 ]; then _lc_say "would: copy your data to $dest first"; return 0; fi
+  local -a roots
+  read -r -a roots <<< "$MOD_DATA_PATHS"
+  local size
+  need=0
+  for rel in "${roots[@]}"; do
+    p="$HOME/$rel"
+    hs_lc_safe_path "$p" || return 1
+    [ -e "$p" ] || continue
+    if hs_lc_blocked "$p" >/dev/null; then echo "modules: unsafe copy source: $p" >&2; return 1; fi
+    size="$(podman unshare du -sk -- "$p" 2>/dev/null)" || return 1
+    need=$((need + ${size%%[[:space:]]*}))
+  done
   mkdir -p "$dir" 2>/dev/null || { echo "modules: cannot create $dir" >&2; return 1; }
   avail="$(df -Pk "$dir" | awk 'NR==2 {print $4}')"
   if [ "$need" -ge "${avail:-0}" ]; then echo "modules: not enough room in $dir (needs about $((need/1024)) MB, has $((avail/1024)) MB): nothing was deleted" >&2; return 1; fi
-  if [ "$dry" = 1 ]; then _lc_say "would: copy your data (about $((need/1024)) MB) to $dest first"; return 0; fi
-  for rel in $MOD_DATA_PATHS; do
+  mkdir -m 700 -- "$dest" || return 1
+  for rel in "${roots[@]}"; do
     p="$HOME/$rel"; [ -e "$p" ] || continue
     podman unshare sh -c 'mkdir -p "$2/$(dirname "$3")" && cp -a "$1" "$2/$3"' _ "$p" "$dest" "$rel" || { echo "modules: the copy of $p failed: nothing was deleted" >&2; return 1; }
-    [ "$(podman unshare find "$p" 2>/dev/null | wc -l)" = "$(podman unshare find "$dest/$rel" 2>/dev/null | wc -l)" ] || { echo "modules: the copy of $p is not complete: nothing was deleted" >&2; return 1; }
+    podman unshare diff -qr --no-dereference -- "$p" "$dest/$rel" >/dev/null || { echo "modules: the copy of $p is not complete: nothing was deleted" >&2; return 1; }
   done
   _lc_say "copied your data to $dest"
 }

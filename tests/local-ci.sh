@@ -23,5 +23,5 @@ git bundle create "$tmp/source.bundle" HEAD
 "${engine[@]}" build --quiet -t "$image" "$context"
 if [ "$#" -eq 0 ]; then set -- -j 4; fi
 COPYFILE_DISABLE=1 tar --format=ustar -C "$tmp" -cf - source.bundle changes.patch |
-  "${engine[@]}" run --rm -i --network=none --cap-drop=all \
+  "${engine[@]}" run --rm -i --network=none --cap-drop=all --user ubuntu \
     --security-opt=no-new-privileges "$image" "$@"

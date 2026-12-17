@@ -50,6 +50,15 @@ lc_data() {
 }
 hs_data_paths_of() { sed -n "s/^DATA_PATHS=\"\(.*\)\".*/\1/p" "$REPO/modules/$1/module.conf" | tr ' ' '\n'; }
 mod() { run bash "$M" "$@" --units "$FAKE/quadlet" --installed "$UD"; }
+
+# Compare logical state, not file counts or aggregate sizes. Include empty
+# directories, permissions, symlink destinations, units and fake services.
+# Hash in the sandbox: no file contents are printed even on failure.
+lc_snapshot() (
+  set -o pipefail
+  tar --sort=name --mtime=@0 --format=gnu -C "$SB" -cf - \
+    home root units pm active pkgs | sha256sum | cut -d' ' -f1
+)
 containers() { sort "$PM/containers" | tr '\n' ' '; }
 images() { awk '{print $2}' "$PM/images" | sort | tr '\n' ' '; }
 units() { ls "$UD" | grep -v '\.d$' | LC_ALL=C sort | tr '\n' ' '; }

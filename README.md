@@ -353,7 +353,7 @@ On the wiki's **[Extras page](https://github.com/stingrayzboy/dominara/wiki/Extr
 ## 🔄 Keeping it running
 
 - **Health:** `scripts/check.sh`. Security updates install themselves. Image versions are **pinned on purpose**: Immich and Nextcloud change their databases when they upgrade, so read the release notes first, then change the tag in `quadlet/`.
-- **Push changes from your own computer:** `export HOMESERVER=<user>@<server-ip>`, then `scripts/deploy.sh` (a preview) and `scripts/deploy.sh --apply`. It keeps the last 5 rollback copies.
+- **Push changes from your own computer:** set `HOMESERVER` to the intended `user@address`, then run `scripts/deploy.sh` for a preview. Check the target and changes before typing `scripts/deploy.sh --apply --confirm-host user@address` with the actual target. It keeps the last 5 rollback copies.
 - **Has the server drifted from this repo?** `scripts/drift.sh` (read-only) checks the units, configs, running images, password files, SMART, Grafana and the backup. Rebuild, update and rollback steps: [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
 ## 🩺 Troubleshooting

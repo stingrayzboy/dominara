@@ -155,11 +155,11 @@ flowchart TB
 - **systemd does the supervising.** After a power cut the machine comes back by itself, in the right order, with health gates. Compose is better for quick portable one-file setups; a server that must recover alone is where systemd-managed units earn their keep.
 - **Same images as Docker.** Nothing is lost by choosing Podman.
 - The units use `%h` (the home folder) so they follow whoever the user is.
-- **Pinned image tags, never `:latest`** for anything with a database; the update path is deliberate (see the update procedure in `AGENTS.md`).
+- **Pinned image tags, never `:latest`** for anything with a database; see [release validation](../skills/release-validation/SKILL.md).
 
 ### 4.3 Where images come from (decided 12 December 2026)
 
-The project is **community-run and open source only**, and Docker Hub has drifted away from that. The rule, recorded in `AGENTS.md`:
+The project is **community-run and open source only**, and Docker Hub has drifted away from that. The rule, recorded in [release validation](../skills/release-validation/SKILL.md):
 
 1. **quay.io** first,
 2. else **the project's own ghcr.io**,

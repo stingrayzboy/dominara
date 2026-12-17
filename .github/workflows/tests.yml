@@ -18,8 +18,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0          # the history check looks at every commit message
-      - name: Install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-      - name: Run the tests
-        run: bash tests/run.sh -j 4
+      - name: Build the Ubuntu 26.04 test environment
+        run: docker build -f tests/ci/Containerfile -t local-ci:26.04 tests/ci
+      - name: Run without network, host mounts or credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          git bundle create "$RUNNER_TEMP/source.bundle" HEAD
+          tar -C "$RUNNER_TEMP" -cf - source.bundle |
+            docker run --rm -i --network=none --cap-drop=all --user ubuntu \
+              --security-opt=no-new-privileges local-ci:26.04 -j 4

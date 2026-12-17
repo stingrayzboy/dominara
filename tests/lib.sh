@@ -126,7 +126,13 @@ run_tests() {
     local r=$?
     if [ -e "$FAILFLAG" ] || [ "$r" != 0 ]; then n_fail=$((n_fail+1)); failed_names+=("${fn#test_}"); echo "    => FAILED${r:+ (exit $r)}"
     elif [ -e "$SB/.skipped" ]; then n_skip=$((n_skip+1))
-    else n_pass=$((n_pass+1)); fi
+    else
+      n_pass=$((n_pass+1))
+      if [ -n "${HS_TEST_EVIDENCE:-}" ]; then
+        local area="${BASH_SOURCE[1]##*/}"
+        printf '%s:%s\n' "${area%.test.sh}" "${fn#test_}" >> "$HS_TEST_EVIDENCE/${area%.test.sh}"
+      fi
+    fi
     drop_sandbox
   done
   echo "RESULT $n_pass $n_fail $n_skip"

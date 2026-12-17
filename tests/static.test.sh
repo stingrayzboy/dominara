@@ -40,12 +40,10 @@ test_no_script_prints_its_own_help_by_a_fixed_line_range() {
 }
 
 # ---- container units ---------------------------------------------------------------------------------------------------------
-test_every_unit_has_a_pinned_image_and_a_name() {
-  local f img bad="" names
-  for f in quadlet/*.container; do
+test_every_unit_has_a_container_section_and_a_name() {
+  local f bad="" names
+  for f in $(tracked '*.container'); do
     grep -q '^\[Container\]' "$f" || bad="$bad $f(no [Container])"
-    img=$(sed -n 's/^Image=//p' "$f" | head -1)
-    case "$img" in '') bad="$bad $f(no Image)" ;; *:latest|*:) bad="$bad $f(latest)" ;; *@sha256:*|*:[0-9v]*) ;; *) bad="$bad $f(unpinned:$img)" ;; esac
     grep -q '^ContainerName=' "$f" || bad="$bad $f(no ContainerName)"
   done
   assert_eq "" "$bad" "units with a problem"
@@ -124,13 +122,6 @@ test_real_env_files_are_ignored_by_git() {
   grep -qxF 'optional/enabled' .gitignore || _fail ".gitignore must ignore optional/enabled"
   assert_eq "" "$(tracked 'env/*.env' '*.env' | grep -v '\.example$')" "a real .env file is tracked"
 }
-test_no_secret_shaped_strings_in_tracked_files() {
-  local hits
-  hits=$(git grep -InE '(-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|gho_[A-Za-z0-9]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{32,}|tskey-[A-Za-z0-9-]{16,})' -- . ':!tests/static.test.sh' 2>/dev/null || true)
-  assert_eq "" "$hits" "secret-shaped strings"
-  hits=$(git grep -InE '^[A-Za-z_]*(PASSWORD|SECRET|TOKEN)[A-Za-z_]*=[^$"'"'"'[:space:]C][^[:space:]]{7,}' -- ':!*.md' ':!tests/' ':!scripts/' ':!backup/' 2>/dev/null | grep -v 'CHANGE_ME' || true)
-  assert_eq "" "$hits" "assignments of a literal password"
-}
 test_media_runtime_data_stays_local() {
   local path hits
   for path in homeserver/appdata/bazarr/config/config.yaml downloads/complete/movie.mkv \
@@ -142,8 +133,6 @@ test_media_runtime_data_stays_local() {
   # Check the index too: a forced add bypasses .gitignore. Report filenames only.
   hits=$(tracked | grep -Ei '(^|/)(appdata|downloads|BT_backup|providers|indexers)/|(^|/)(arr-first-setup[^/]*|qBittorrent\.conf|config\.xml)$|\.(torrent|fastresume|!qb|db(-shm|-wal)?|sqlite[^/]*)$' || true)
   assert_eq "" "$hits" "media settings or transfer data in git"
-  hits=$(git grep -IilE 'magnet:\?xt=urn:|<ApiKey>[[:alnum:]]{16,}</ApiKey>|[?&](apikey|passkey)=[[:alnum:]]{16,}|WebUI\\Password_(PBKDF2|ha1)=' -- . ':!tests/static.test.sh' || true)
-  assert_eq "" "$hits" "media links or credentials in git"
 }
 test_no_ai_attribution_in_history() {
   local n; n=$(git log --format=%B 2>/dev/null | grep -ciE '^co-authored-by:.*(claude|anthropic|copilot|gpt)|generated with.*(claude|ai)|🤖' || true)
@@ -232,7 +221,7 @@ test_kodi_settings_keep_exposure_services_off() {
 # ---- documentation ------------------------------------------------------------------------------------------------------------
 test_markdown_links_between_files_resolve() {
   local f link target bad=""
-  for f in README.md AGENTS.md CLAUDE.md $(tracked 'docs/*.md'); do
+  for f in README.md AGENTS.md CLAUDE.md $(tracked 'docs/*.md' 'modules/*/AGENTS.md' 'skills/*/SKILL.md'); do
     [ -f "$f" ] || continue
     while read -r link; do
       case "$link" in http*|mailto:*|'#'*|'') continue ;; esac

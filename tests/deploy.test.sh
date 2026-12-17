@@ -18,10 +18,33 @@ setup() {
   esac; exit 0'
 }
 dry()   { run bash "$D" "$@"; }
-apply() { run bash "$D" --apply "$@"; }
+apply() { run bash "$D" --apply --confirm-host tester@192.0.2.10 "$@"; }
 changed() { printf '%s\n' "$@" | sed 's/^/>f.st...... /' > "$SB/changes_apply"; cp "$SB/changes_apply" "$SB/changes_dry"; }
 
 test_needs_the_server_address() { require_linux || return 0; setup; unset HOMESERVER; dry; assert_rc 1; assert_err "set HOMESERVER"; }
+test_remote_writes_require_exact_target_before_connecting() {
+  require_linux || return 0; setup
+  local grafana="$FAKE/scripts/install-grafana-provisioning.sh"
+  run bash "$D" --apply; assert_rc 2
+  run bash "$D" --apply --confirm-host other@192.0.2.10; assert_rc 2
+  run bash "$D" --apply --confirm-host "$HOMESERVER" --extra; assert_rc 2
+  run bash "$grafana"; assert_rc 2
+  run bash "$grafana" --confirm-host tester@192.0.2.11; assert_rc 2
+  run env HOMESERVER=-option@example bash "$grafana" --confirm-host -option@example; assert_rc 2
+  assert_not_called '^(ssh|scp|rsync) '
+  run bash "$grafana" --confirm-host tester@192.0.2.10
+  assert_rc 0; assert_called '^scp .*tester@192.0.2.10:'
+}
+test_failed_preview_never_proceeds_to_apply() {
+  require_linux || return 0; setup; stub rsync 'exit 23'
+  apply; assert_rc 23; assert_not_out 'no changes'; assert_not_called '^(ssh|scp|rsync -ai) '
+}
+test_every_restarted_service_must_be_active() {
+  require_linux || return 0; setup; changed grafana.container jellyfin.container
+  stub ssh 'case "$*" in *"is-active --quiet jellyfin.service") exit 3 ;; esac; exit 0'
+  apply; assert_rc 1; assert_err "Could not verify jellyfin.service"; assert_not_out "Verified active services"
+  assert_called 'is-active --quiet grafana.service'
+}
 test_dry_run_changes_nothing_and_says_so() {
   require_linux || return 0; setup; dry; assert_rc 0
   assert_out "(quadlet: no changes)"; assert_out "Dry run only"

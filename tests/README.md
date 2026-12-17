@@ -1,5 +1,18 @@
 # Tests
 
+## Safety checks
+
+The [safety contract](../docs/contracts/safety.md) lists the required
+passing tests for each invariant. The full runner compares those names
+with actual results; targeted runs check only the areas requested.
+`bash tests/local-ci.sh safety` exercises the repository policy against
+synthetic staged credentials, malformed image references and missing evidence.
+It also discovers every `modules/*/module.conf` and checks the adjacent
+guide, root link, required sections and named test suites against the
+[module guide format](../skills/module-development/SKILL.md).
+Both GitHub Actions and local CI run the suite inside the same unprivileged
+Ubuntu 26.04 image with the network disabled and no host mounts.
+
 ## Optional media apps
 
 `media-network`, `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr`
@@ -69,7 +82,11 @@ git config --local core.hooksPath .githooks
 Every `git commit` on branches containing the hook runs the full suite,
 including documentation-only commits. It tests the index Git is committing,
 including partially staged files. Unstaged edits stay out of the test checkout.
-To reproduce the run without committing, use `bash tests/local-ci.sh --staged`.
+Before starting Podman, the hook checks that the staged Docker build in
+`.github/workflows/tests.yml` explicitly selects `tests/ci/Containerfile`
+with context `tests/ci` and that the build inputs are tracked. Docker defaults
+to `Dockerfile`, even when the same build works locally with Podman.
+Run `bash .githooks/pre-commit` to reproduce both checks without committing.
 
 Failed tests or an unavailable runner block the commit. If the machine is
 stopped, run `podman machine start local-ci`, then retry the commit.
@@ -126,7 +143,7 @@ GitHub Actions still checks pushed changes independently.
   `systemd`. Those paths are tested up to the point where the script asks the system to act.
 * `bootstrap.sh --start` (pulling images and starting services) and the live-mode linger check only run on a real server.
 * The Kodi X server, audio and remote behaviour are hardware checks: see `docs/KODI_HARDWARE_CHECKS.md`.
-* Line coverage is approximate. `bash tests/run.sh --coverage` (or `--coverage-lines` to list the lines that never ran) makes every script under test write the lines it runs to a trace file (Bash's own `set -x`, switched on through `BASH_ENV` by `tests/cov-init.sh`), then `tests/coverage.sh` prints a per-script table. Nothing is installed. It is not kcov: a line counts as code unless it is blank, a comment, a bare `then/fi/done/}`, a case label, a function header, a continuation line or a here-document body, so treat the percentages as a guide to the gaps. While measuring, `sh` is bash (the Kodi scripts are dash, which cannot write a trace); the static tests still check them as POSIX sh. The biggest gaps are paths that need a real disk (`setup-backup.sh` formatting) and the unit-file comparison in `drift.sh`; `install-grafana-provisioning.sh` has no test yet.
+* Line coverage is approximate. `bash tests/run.sh --coverage` (or `--coverage-lines` to list the lines that never ran) traces executed lines using Bash's `set -x` and `tests/cov-init.sh`. `tests/coverage.sh` reports per-script coverage. The counts are estimates; operations that need a real disk or installed services still need a disposable VM.
 
 ## Adding a test
 
