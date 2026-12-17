@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0          # the history check looks at every commit message
       - name: Build the Ubuntu 26.04 test environment
-        run: docker build -t local-ci:26.04 tests/ci
+        run: docker build -f tests/ci/Containerfile -t local-ci:26.04 tests/ci
       - name: Run without network, host mounts or credentials
         shell: bash
         run: |
