@@ -8,13 +8,13 @@
 #   wizard.sh repair            start what is installed but not running
 #   wizard.sh hardware          set up what this computer's hardware can do for what is installed (the NVIDIA card, disk health)
 #   options: --plain (no colour, no boxes: for screen readers and slow links), --dry-run (show the plan only), --yes (do not ask to confirm)
-#   --preview-media       include optional media applications in the install/add checklist
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 plain=""; dry=0; yes=0; args=(); cmd=""
 for a in "$@"; do
   case "$a" in
-    --plain) plain=--plain ;; --dry-run) dry=1 ;; --yes) yes=1 ;; --preview-media) WIZ_MEDIA_PREVIEW=1 ;;
+    --plain) plain=--plain ;; --dry-run) dry=1 ;; --yes) yes=1 ;;
+    --preview-media) : ;; # compatibility with earlier preview instructions
     -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; exit 0 ;;
     -*) args+=("$a") ;;
     *) if [ -z "$cmd" ]; then cmd="$a"; else args+=("$a"); fi ;;

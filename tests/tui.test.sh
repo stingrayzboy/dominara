@@ -124,6 +124,11 @@ test_spin_waits_for_the_job_and_returns_its_status() {
 }
 
 # ---- real keys ----
+test_short_terminal_can_still_select_items_at_the_end_of_a_grouped_list() {
+  run_pty --timeout 15 --size 80x6 --keys 'Type the numbers=>3\n' --keys 'Type the numbers=>\n' -- \
+    env LC_ALL=C.UTF-8 TERM=xterm bash -c ". '$TUI'; tui_init; tui_checklist 'Add' 'a|First|Help|0' 'b|Second|Help|0' 'c|Last|Help|0|Optional media apps (Preview)'; echo \"sel=\$TUI_SELECTED\""
+  assert_out 'Optional media apps (Preview)'; assert_out 'sel=c'
+}
 test_the_arrow_keys_space_and_enter_drive_a_checklist_on_a_real_terminal() {
   PT "tui_init; tui_checklist 'What?' $ITEMS; echo \"sel=\$TUI_SELECTED\"" --keys 'up and down=>\x1b[B' --keys 'What\?=>\x20' --keys 'What\?=>\x1b[B' --keys 'What\?=>\x20' --keys 'What\?=>\n'
   assert_rc 0; assert_out "sel=media photos files"; assert_out "[x]"

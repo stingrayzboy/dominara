@@ -43,6 +43,12 @@ hs_path_overlaps() {
   return 1
 }
 
+# Display only: keep the underlying manifest title and service ID unchanged.
+hs_mod_display_title() {
+  printf '%s' "$MOD_TITLE"
+  if hs_media_companion "$1"; then printf ' (Preview)'; fi
+}
+
 # hs_mod_read ID: load a manifest into MOD_* variables; returns 1 and says what is wrong if it is not valid
 hs_mod_read() {
   local id="$1" f="$HS_MODULES_DIR/$1/module.conf" line n=0 key val k bad=0

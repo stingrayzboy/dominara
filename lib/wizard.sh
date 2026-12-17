@@ -38,7 +38,7 @@ wiz_status() {
       found) sym="$(tui_sym dot)"; label="found: the software is here, nothing was set up by this project" ;;
       *) sym="$(tui_sym dot)"; label="not installed" ;;
     esac
-    line="$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE"
+    line="$(tui_emoji "$(wiz_emoji "$id")")$(hs_mod_display_title "$id")"
     printf ' %s %s\n      %s' "$sym" "$line" "$label"
     case "$rc" in installer) printf ' (installed by %s)' "$HS_BRAND_NAME" ;; inferred) printf ' (set up by hand)' ;; esac
     printf '\n'
@@ -78,29 +78,31 @@ wiz_write_settings() {
 
 # wiz_items MODE: the checklist items for a mode (wizard: every module that can be installed; add: not installed yet; remove: installed)
 wiz_items() {
-  local mode="$1" id st on label heading group=0 installed=""
+  local mode="$1" id st on label heading
+  local -a preview=()
   WIZ_ITEMS=()
   for id in $(hs_mod_ids); do
-    # Keep new companions out of the install checklist until the integration gate.
-    if [ "$mode" != remove ] && [ "${WIZ_MEDIA_PREVIEW:-0}" != 1 ] && hs_media_companion "$id"; then continue; fi
     hs_mod_read "$id" >/dev/null || continue
     st="$(hs_mod_state "$WIZ_QDIR" "$WIZ_UDIR" "$id")"
-    if [ "$id" = media ] && [ "$st" != absent ]; then installed="Jellyfin installed — "; fi
     case "$mode" in
       add)    case "$st" in absent|found) ;; *) continue ;; esac ;;
       remove) case "$st" in absent|found) continue ;; esac ;;
     esac
     on=0; case "$mode:$id" in wizard:media|wizard:photos|wizard:nas) on=1 ;; esac
+    if [ "$#" -gt 1 ]; then
+      case " $2 " in *" $id "*) on=1 ;; *) on=0 ;; esac
+    fi
     label="$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE"
     heading=""
     if hs_media_companion "$id"; then
-      [ "$group" = 1 ] || heading="${installed}Optional media apps"
-      group=1
-    elif [ "$group" = 1 ]; then
-      heading="Other services"; group=0
+      [ "${#preview[@]}" -gt 0 ] || heading="Optional media apps (Preview)"
+      preview+=("$id|$label|$MOD_SUMMARY (about $MOD_RAM_MB MB of memory; $MOD_DISK_NOTE)|$on|$heading")
+      continue
     fi
     WIZ_ITEMS+=("$id|$label|$MOD_SUMMARY (about $MOD_RAM_MB MB of memory; $MOD_DISK_NOTE)|$on|$heading")
   done
+  # Append the group so existing numbered choices keep their positions.
+  if [ "${#preview[@]}" -gt 0 ]; then WIZ_ITEMS+=("${preview[@]}"); fi
 }
 
 # wiz_remote_explain: remote access changes who can reach the server, so it gets a screen of its own before the question (plan section 3). Returns 0 for yes.
@@ -266,7 +268,7 @@ wiz_review() {
   wiz_hw_ask "$ids"
   for id in $ids; do
     hs_mod_read "$id" >/dev/null; ram=$((ram + MOD_RAM_MB))
-    lines+=("$(tui_emoji "$(wiz_emoji "$id")")$MOD_TITLE")
+    lines+=("$(tui_emoji "$(wiz_emoji "$id")")$(hs_mod_display_title "$id")")
     if hs_media_companion "$id"; then
       local unit="$WIZ_QDIR/$id.container" mount peer peers="" exposure
       exposure="$(_hs_expose_for "$id")"
@@ -407,13 +409,38 @@ wiz_fresh_shell() {
 }
 
 # ---- the flows -----------------------------------------------------------------------------------------------------------------------
-# wiz_pick MODE TITLE: a checklist; sets WIZ_PICKED; returns non-zero on back or quit
+# wiz_pick MODE TITLE [IDS]: named additions skip the initial checklist.
 wiz_pick() {
-  local mode="$1" title="$2"
-  wiz_items "$mode"; WIZ_PICKED=""
-  [ "${#WIZ_ITEMS[@]}" -gt 0 ] || return 2
-  tui_checklist "$title" "${WIZ_ITEMS[@]}" || return 1
-  WIZ_PICKED="$TUI_SELECTED"; return 0
+  local mode="$1" title="$2" id explained=0
+  WIZ_PICKED="${3:-}"
+  if [ -z "$WIZ_PICKED" ]; then wiz_items "$mode"; fi
+  while :; do
+    if [ -z "$WIZ_PICKED" ]; then
+      [ "${#WIZ_ITEMS[@]}" -gt 0 ] || return 2
+      tui_checklist "$title" "${WIZ_ITEMS[@]}" || return 1
+      WIZ_PICKED="$TUI_SELECTED"
+    fi
+    [ "$mode" != remove ] || return 0
+    for id in $WIZ_PICKED; do
+      hs_media_companion "$id" || continue
+      if [ "$explained" = 0 ]; then
+        tui_box "Optional media apps (Preview)" \
+          "Some installation and recovery scenarios are still being tested." \
+          "You can review the plan before installing anything."
+        explained=1
+      fi
+      [ "$WIZ_DRY" = 0 ] && [ "$WIZ_YES" = 0 ] || return 0
+      if tui_choose "Continue with preview apps?" \
+        "continue|Continue|Review the installation plan." \
+        "back|Go back|Change your selections."; then
+        [ "$TUI_CHOICE" != continue ] || return 0
+      elif [ "$TUI_NAV" != back ]; then return 1; fi
+      wiz_items "$mode" "$WIZ_PICKED"
+      WIZ_PICKED=""
+      continue 2
+    done
+    return 0
+  done
 }
 
 wiz_flow_wizard() {
@@ -444,9 +471,7 @@ wiz_confirm_remote() {
   printf '%s' "$ids"
 }
 wiz_flow_add() {
-  if [ "$#" -gt 0 ]; then WIZ_PICKED="$*"; else
-    wiz_pick add "What would you like to add?"; case $? in 2) tui_say "Everything is already installed."; return 0 ;; 1) tui_say "Nothing was changed."; return 0 ;; esac
-  fi
+  wiz_pick add "What would you like to add?" "$*"; case $? in 2) tui_say "Everything is already installed."; return 0 ;; 1) tui_say "Nothing was changed."; return 0 ;; esac
   WIZ_PICKED="$(wiz_confirm_remote "$WIZ_PICKED")"
   [ -n "$WIZ_PICKED" ] || { tui_say "Nothing chosen, nothing changed."; return 0; }
   local hw; hw="$(mktemp)"; wiz_hardware > "$hw"   # to a file, not a sub-shell: the decisions have to stay in this shell
@@ -489,4 +514,7 @@ wiz_flow_remove() {
   # shellcheck disable=SC2086
   "$WIZ_HERE/scripts/module.sh" remove $ids ${flags[@]+"${flags[@]}"}
 }
-wiz_flow_repair() { wiz_finish_hardware; "$WIZ_HERE/scripts/module.sh" repair "$@"; }
+wiz_flow_repair() {
+  if [ "$WIZ_DRY" = 1 ]; then set -- --dry-run "$@"; else wiz_finish_hardware; fi
+  "$WIZ_HERE/scripts/module.sh" repair "$@"
+}

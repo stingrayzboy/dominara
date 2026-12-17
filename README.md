@@ -53,6 +53,11 @@ Pick any combination. Each is a module you can add or remove on its own:
 | Your own private AI | `ai-server` | Ollama | Runs local AI models on your server; your other devices use them over your network |
 | A chat page for it | `ai-client` | Open WebUI | A ChatGPT-style page in your browser, pointed at your AI server |
 
+**Optional media apps (Preview)** appear at the end of setup and Add.
+qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr and Seerr start unchecked.
+Some installation and recovery scenarios are still being tested. See the
+[media setup guide](docs/MEDIA_AUTOMATION_SETUP.md) before choosing apps.
+
 ### The promises
 
 1. **Only what you choose.** Tick Jellyfin and shared folders, and that is all that is installed. Conveniences (a QR-code tool, Jellyfin updating itself) are *offered*, with the safe answer as the default, never done quietly.

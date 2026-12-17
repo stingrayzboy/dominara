@@ -187,6 +187,13 @@ tui_checklist() {
     hl="$(printf '%s\n' "${helps[i]}" | grep -c '')"; [ "$hl" -le "$hmax" ] || hmax="$hl"
   done
   frame=$((1 + n + extra + 1 + hmax))
+  # A long list can scroll the cursor off the top on every redraw. Use
+  # the scrollable numbered picker when the whole frame cannot fit.
+  local rows
+  rows="$(stty size 2>/dev/null | awk '{print $1}')" || rows=""
+  if [[ "$rows" =~ ^[1-9][0-9]*$ ]] && [ "$frame" -ge "$rows" ]; then
+    _tui_checklist_numbers "$title" "$ticks" "${items[@]}"; return $?
+  fi
   printf '\033[?25l'
   while :; do
     [ "$first" = 1 ] || printf '\033[%dA' "$frame"
