@@ -16,6 +16,24 @@ This installs the `dominara` command from the latest [release](https://github.co
 
 <p align="center"><img src="docs/images/wizard-screen.png" alt="Guided setup showing hardware checks and a list of modules to select" width="100%"></p>
 
+### Not sure what your server's current IP address is?
+
+Run this on your **personal Mac or Windows PC**, with Python 3.10 or newer. No repository clone is needed.
+
+**Mac (Terminal)**
+
+```bash
+wget -qO- https://raw.githubusercontent.com/stingrayzboy/dominara/main/scripts/network-discovery.py | python3 -
+```
+
+**Windows (PowerShell)**
+
+```powershell
+(Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/stingrayzboy/dominara/main/scripts/network-discovery.py').Content | py -3 -
+```
+
+The tool lists addresses your computer has already seen and can check SSH on candidate addresses you enter. See [Find your server](docs/NETWORK_DISCOVERY.md) for the macOS `curl` alternative and what to do if your server doesn't appear.
+
 ## What can it run?
 
 Each row is a module you can choose in setup or add later.
