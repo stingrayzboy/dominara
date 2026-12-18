@@ -16,6 +16,24 @@ This installs the `dominara` command from the latest [release](https://github.co
 
 <p align="center"><img src="docs/images/wizard-screen.png" alt="Guided setup showing hardware checks and a list of modules to select" width="100%"></p>
 
+### Not sure what your server's current IP address is?
+
+Run this on your **personal Mac or Windows PC**, with Python 3.10 or newer. No repository clone is needed.
+
+**Mac (Terminal)**
+
+```bash
+wget -qO- https://raw.githubusercontent.com/stingrayzboy/dominara/main/scripts/network-discovery.py | python3 -
+```
+
+**Windows (PowerShell)**
+
+```powershell
+(Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/stingrayzboy/dominara/main/scripts/network-discovery.py').Content | py -3 -
+```
+
+The tool lists addresses your computer has already seen. Choose **C** and select which devices to check for SSH. See [Find your server](docs/NETWORK_DISCOVERY.md) for the macOS `curl` alternative and what to do if your server doesn't appear.
+
 ## What can it run?
 
 Each row is a module you can choose in setup or add later.
@@ -43,6 +61,7 @@ Each row is a module you can choose in setup or add later.
 | --- | --- |
 | Prepare a machine or choose an install method | [Installation](docs/INSTALL.md) |
 | Find app addresses, finish setup, add or remove a module, or fix a stopped service | [Manage your server](docs/MANAGE.md) |
+| Look up my server's IP from a Mac or Windows PC | [Find your server](docs/NETWORK_DISCOVERY.md) |
 | Run a check or manage a specific app | [Module commands](docs/MODULE_COMMANDS.md) |
 | Change a port, network access, memory limit or backup schedule | [Settings](config/README.md) |
 | Deploy an update, roll back or rebuild after a failure | [Runbook](docs/RUNBOOK.md) |
