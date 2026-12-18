@@ -72,7 +72,7 @@ Each row is a module you can choose in setup or add later.
 
 ## Explore the repository
 
-Each top-level directory and each module has a `README.md` for people and an `AGENTS.md` for local maintenance instructions.
+Each top-level directory and module has a guide for people and an `AGENTS.md` for local maintenance instructions. The `.github` guide is named `WORKFLOWS.md` so GitHub displays this README on the repository homepage.
 
 | Area | Directory guides |
 | --- | --- |
@@ -80,7 +80,7 @@ Each top-level directory and each module has a `README.md` for people and an `AG
 | Server commands and shared implementation | [scripts](scripts/README.md), [lib](lib/README.md) |
 | Host configuration, credentials and user units | [host](host/README.md), [config](config/README.md), [env](env/README.md), [systemd-user](systemd-user/README.md) |
 | Server health and recovery | [monitoring](monitoring/README.md), [backup](backup/README.md) |
-| Documentation and contributor workflows | [docs](docs/README.md), [skills](skills/README.md), [tests](tests/README.md), [GitHub Actions](.github/README.md), [Git hooks](.githooks/README.md) |
+| Documentation and contributor workflows | [docs](docs/README.md), [skills](skills/README.md), [tests](tests/README.md), [GitHub Actions](.github/WORKFLOWS.md), [Git hooks](.githooks/README.md) |
 
 ## ⚠️ Honest limits
 
