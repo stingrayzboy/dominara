@@ -2,7 +2,7 @@
 """Find local IPv4 neighbors and check SSH on selected devices."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network
 import json
@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -311,6 +312,123 @@ def check_ssh(values):
     return 0 if reachable else 1
 
 
+def mac_key(fd):
+    from select import select as wait_for_input
+
+    key = os.read(fd, 1)
+    if key == b"\x1b":
+        if not wait_for_input([fd], [], [], 0.1)[0]:
+            return "cancel"
+        if os.read(fd, 1) in (b"[", b"O") and wait_for_input([fd], [], [], 0.1)[0]:
+            return {b"A": "up", b"B": "down"}.get(os.read(fd, 1), "")
+        return ""
+    return {b"\r": "enter", b"\n": "enter", b" ": "space", b"m": "manual",
+            b"M": "manual", b"": "cancel"}.get(key, "")
+
+
+def windows_key():
+    import msvcrt
+
+    key = msvcrt.getwch()
+    if key in ("\x00", "\xe0"):
+        return {"H": "up", "P": "down"}.get(msvcrt.getwch(), "")
+    return {"\r": "enter", " ": "space", "m": "manual", "M": "manual", "\x1b": "cancel"}.get(key, "")
+
+
+@contextmanager
+def cursor_keys(terminal):
+    if not sys.stdout.isatty() or os.environ.get("TERM") == "dumb":
+        yield None
+        return
+    if platform.system() == "Windows":
+        import ctypes
+        import msvcrt
+        from ctypes.wintypes import DWORD, HANDLE
+
+        console = ctypes.windll.kernel32
+        handle = HANDLE(msvcrt.get_osfhandle(sys.stdout.fileno()))
+        mode = DWORD()
+        if not console.GetConsoleMode(handle, ctypes.byref(mode)) or not console.SetConsoleMode(handle, mode.value | 4):
+            yield None
+            return
+        try:
+            yield windows_key
+        finally:
+            console.SetConsoleMode(handle, mode.value)
+        return
+
+    import termios
+    import tty
+
+    try:
+        fd = terminal.fileno()
+        mode = termios.tcgetattr(fd)
+        tty.setcbreak(fd)
+    except (OSError, termios.error):
+        yield None
+        return
+    try:
+        yield lambda: mac_key(fd)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, mode)
+
+
+def ssh_checklist(candidates, read_key):
+    size = shutil.get_terminal_size()
+    height = min(len(candidates), max(1, min(10, size.lines - 4)))
+    cursor = 0
+    checked = set()
+    move = {"up": -1, "down": 1}
+    while True:
+        first = max(0, min(cursor - height + 1, len(candidates) - height))
+        lines = []
+        for index in range(first, first + height):
+            row = candidates[index]
+            pointer = ">" if index == cursor else " "
+            box = "x" if row.ip in checked else " "
+            lines.append(f"{pointer} [{box}] {row.ip!s:<15}  {row.mac}")
+        lines.append(f"Selected: {len(checked)} of {len(candidates)}")
+        print("\n".join("\x1b[2K" + line[:max(1, size.columns - 1)] for line in lines), flush=True)
+        key = read_key()
+        if key == "enter":
+            return [str(row.ip) for row in candidates if row.ip in checked]
+        if key == "cancel":
+            return []
+        if key == "manual":
+            return None
+        if key in move:
+            cursor = (cursor + move[key]) % len(candidates)
+        elif key == "space":
+            checked.symmetric_difference_update({candidates[cursor].ip})
+        print(f"\x1b[{len(lines)}F", end="", flush=True)
+
+
+def choose_ssh_targets(found, terminal):
+    candidates = {}
+    for row in found:
+        if any(row.ip in network for network in PRIVATE_NETWORKS):
+            candidates.setdefault(row.ip, row)
+    if candidates:
+        with cursor_keys(terminal) as read_key:
+            if read_key is not None:
+                print("Check only devices you have permission to test.")
+                print("Up/Down: move; Space: select; Enter: check; M: enter IPs; Esc: cancel.")
+                targets = ssh_checklist(list(candidates.values()), read_key)
+                if targets is not None:
+                    return targets
+
+    answers = ask(terminal, "Enter permitted IPs or row numbers separated by spaces [Enter to cancel]: ").split()
+    targets = []
+    for answer in answers:
+        if answer.isascii() and answer.isdecimal():
+            index = int(answer)
+            if not 1 <= index <= len(found):
+                raise ValueError(f"No device on row {index}.")
+            answer = str(found[index - 1].ip)
+        targets.append(answer)
+    return targets
+
+
 def run_discovery(args, terminal):
     # An explicit list without --network is a snapshot with no profile prompt.
     registry = device_registry(args.network, None if args.action == "list" else terminal)
@@ -355,7 +473,7 @@ def run_discovery(args, terminal):
         if mac:
             return show_matches(found, mac, saved)
     elif choice == "c":
-        targets = ask(terminal, "Enter private IPv4 addresses you have permission to check, separated by spaces: ").split()
+        targets = choose_ssh_targets(found, terminal)
         if targets:
             return check_ssh(targets)
     elif choice:

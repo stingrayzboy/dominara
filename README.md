@@ -32,7 +32,7 @@ wget -qO- https://raw.githubusercontent.com/stingrayzboy/dominara/main/scripts/n
 (Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/stingrayzboy/dominara/main/scripts/network-discovery.py').Content | py -3 -
 ```
 
-The tool lists addresses your computer has already seen and can check SSH on candidate addresses you enter. See [Find your server](docs/NETWORK_DISCOVERY.md) for the macOS `curl` alternative and what to do if your server doesn't appear.
+The tool lists addresses your computer has already seen. Choose **C** and select which devices to check for SSH. See [Find your server](docs/NETWORK_DISCOVERY.md) for the macOS `curl` alternative and what to do if your server doesn't appear.
 
 ## What can it run?
 

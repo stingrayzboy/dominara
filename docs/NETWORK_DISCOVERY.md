@@ -29,7 +29,7 @@ Enter a name for the network, such as `Home` or `Friends Wi-Fi`. Use the same na
 Connect your laptop to the same network as the server. If you're helping a friend, get their permission to check the candidate addresses. The Ubuntu installer offers **Install OpenSSH server**; enable it before going headless if you plan to sign in remotely.
 
 1. Start the tool to see the IPs your laptop already knows. If the server is missing, ask the network owner to open the router's **DHCP leases**, **connected devices**, or equivalent page in its web interface or app. You don't need physical access to the router. Look for the Ubuntu hostname or a newly connected wired device, and take down the candidate IPs.
-2. Choose **C** and enter those IPs separated by spaces, or use `ssh-check` directly as shown below. It checks only the private IPv4 addresses you enter, on TCP port 22. It reads the SSH greeting and quits without attempting to sign in.
+2. Choose **C**, move with **Up/Down**, toggle devices with **Space**, and press **Enter** to check the selected addresses. Press **M** to enter an address from the router that isn't listed, or **Esc** to cancel. In terminals without arrow-key support, enter row numbers or private IPs separated by spaces. You can also pass candidate IPs directly to `ssh-check` as shown below. The check reads the SSH greeting on TCP port 22 and quits without attempting to sign in.
 3. **SSH is reachable** means the device is a candidate, not that it is your server. Verify its SSH host key against a trusted copy before accepting a first-time prompt, then sign in with the Ubuntu account you created. Once you know it's the right machine, run the tool again and save its MAC if it appears in the neighbor table. You can also save the MAC shown in the DHCP lease.
 
 ## Save and find a device
@@ -49,6 +49,6 @@ curl -fsSL https://raw.githubusercontent.com/stingrayzboy/dominara/main/scripts/
 
 ## If the server is missing
 
-Listing and MAC lookup only read the existing neighbor table. A device may be missing if the cache has not seen it, its entry expired, or the Wi-Fi separates clients. MAC addresses also do not cross routers. Use the router's lease list for cold discovery; an SSH check needs a candidate IP and will not scan the subnet.
+Listing and MAC lookup only read the existing neighbor table. A device may be missing if the cache has not seen it, its entry expired, or the Wi-Fi separates clients. MAC addresses also do not cross routers. Use the router's lease list for cold discovery; the tool checks SSH only on addresses you select or enter and will not scan the subnet.
 
 If none of the candidates answers on SSH, the server may be disconnected, SSH may not be installed, or the network may block client-to-client access. Use a local console if available, or the server's private [Tailscale address](../modules/remote/README.md) if remote access is already set up.

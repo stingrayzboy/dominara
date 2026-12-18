@@ -1,6 +1,6 @@
 """Workstation CLI tests with synthetic neighbor tables; no network access."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import importlib.util
 import io
 import json
@@ -173,6 +173,48 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn("192.168.1.20: SSH is reachable", output)
         status.assert_called_once_with(discovery.IPv4Address("192.168.1.20"))
+
+    def test_ssh_checklist_only_checks_ticked_rows(self):
+        cache = """? (192.168.1.20) at 02:12:34:56:78:9a on en0
+? (192.168.1.21) at 02:12:34:56:78:9b on en0
+? (192.168.1.22) at 02:12:34:56:78:9c on en0
+"""
+        keys = iter(["space", "down", "down", "space", "enter"])
+        with (
+            patch.object(discovery, "cursor_keys", return_value=nullcontext(keys.__next__)),
+            patch.object(discovery, "ssh_status", return_value=(True, "SSH is reachable")) as status,
+        ):
+            result, output, _, _ = self.run_cli(cache=cache, answers=["", "c"])
+        self.assertEqual(result, 0)
+        self.assertIn("Selected: 2 of 3", output)
+        self.assertEqual([str(call.args[0]) for call in status.call_args_list], ["192.168.1.20", "192.168.1.22"])
+
+    def test_ssh_checklist_cancel_and_empty_confirmation_do_not_connect(self):
+        cache = "? (192.168.1.20) at 02:12:34:56:78:9a on en0\n"
+        for events in (["space", "cancel"], ["enter"]):
+            keys = iter(events)
+            with (
+                patch.object(discovery, "cursor_keys", return_value=nullcontext(keys.__next__)),
+                patch.object(discovery, "ssh_status") as status,
+            ):
+                result, _, _, _ = self.run_cli(cache=cache, answers=["", "c"])
+            self.assertEqual(result, 0)
+            status.assert_not_called()
+
+    def test_ssh_number_input_supports_cached_and_manual_addresses(self):
+        cache = "? (192.168.1.20) at 02:12:34:56:78:9a on en0\n"
+        with patch.object(discovery, "ssh_status", return_value=(True, "SSH is reachable")) as status:
+            result, _, _, _ = self.run_cli(cache=cache, answers=["", "c", "1 192.168.1.21"])
+        self.assertEqual(result, 0)
+        self.assertEqual([str(call.args[0]) for call in status.call_args_list], ["192.168.1.20", "192.168.1.21"])
+
+    def test_windows_console_keys_decode_extended_arrows(self):
+        keys = iter(["\xe0", "P", "\x00", "H", " ", "\r", "\x1b"])
+        with patch.dict(sys.modules, {"msvcrt": SimpleNamespace(getwch=keys.__next__)}):
+            self.assertEqual(
+                [discovery.windows_key() for _ in range(5)],
+                ["down", "up", "space", "enter", "cancel"],
+            )
 
 
 if __name__ == "__main__":
