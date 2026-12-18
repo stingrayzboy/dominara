@@ -216,6 +216,32 @@ class DiscoveryTests(unittest.TestCase):
                 ["down", "up", "space", "enter", "cancel"],
             )
 
+    def test_save_and_find_use_single_selection_checklists(self):
+        cache = """? (192.168.1.20) at 02:12:34:56:78:9a on en0
+? (192.168.1.21) at 02:12:34:56:78:9b on en0
+"""
+        keys = iter(["space", "down", "space", "enter"])
+        with patch.object(discovery, "cursor_keys", return_value=nullcontext(keys.__next__)):
+            result, output, _, _ = self.run_cli(cache=cache, answers=["Home", "s", "My server"])
+        self.assertEqual(result, 0)
+        self.assertIn("Selected: 1 of 1", output)
+        self.assertEqual(json.loads(self.registry.read_text()), {"02:12:34:56:78:9b": "My server"})
+
+        keys = iter(["space", "enter"])
+        with patch.object(discovery, "cursor_keys", return_value=nullcontext(keys.__next__)):
+            result, output, _, _ = self.run_cli("--network", "Home", "find", cache=cache, answers=[])
+        self.assertEqual(result, 0)
+        self.assertIn("My server: 192.168.1.21", output)
+
+    def test_canceling_save_checklist_does_not_write_a_registry(self):
+        keys = iter(["space", "cancel"])
+        with patch.object(discovery, "cursor_keys", return_value=nullcontext(keys.__next__)):
+            result, _, _, _ = self.run_cli(
+                cache="? (192.168.1.20) at 02:12:34:56:78:9a on en0\n", answers=["Home", "s"]
+            )
+        self.assertEqual(result, 0)
+        self.assertFalse(self.registry.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

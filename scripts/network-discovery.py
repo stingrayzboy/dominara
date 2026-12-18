@@ -200,13 +200,21 @@ def save_device(registry, saved, name, mac):
     print(f"Saved {name} ({mac}) in ~/{registry.relative_to(STATE_ROOT.parent).as_posix()}.")
 
 
-def select(items, terminal, prompt):
-    answer = ask(terminal, prompt)
+def choose_one(labels, terminal, prompt):
+    with cursor_keys(terminal) as read_key:
+        if read_key is not None:
+            print(prompt)
+            checked = checkbox_list(labels, read_key)
+            return checked[0] if checked else None
+
+    for index, label in enumerate(labels, 1):
+        print(f"{index:>3}  {label}")
+    answer = ask(terminal, f"{prompt} [Enter to cancel] ")
     if not answer:
         return None
-    if not answer.isascii() or not answer.isdecimal() or not 1 <= int(answer) <= len(items):
+    if not answer.isascii() or not answer.isdecimal() or not 1 <= int(answer) <= len(labels):
         raise ValueError("Choose a number from the list, or press Enter to cancel.")
-    return items[int(answer) - 1]
+    return int(answer) - 1
 
 
 def choose_device(saved, terminal):
@@ -215,9 +223,8 @@ def choose_device(saved, terminal):
     if terminal is None:
         raise ValueError("For a non-interactive lookup, use `find NAME_OR_MAC`.")
     items = sorted(saved, key=lambda mac: saved[mac].casefold())
-    for index, mac in enumerate(items, 1):
-        print(f"{index:>3}  {saved[mac]}  {mac}")
-    return select(items, terminal, "Find which device? [Enter to cancel] ")
+    index = choose_one([f"{saved[mac]}  {mac}" for mac in items], terminal, "Find which device?")
+    return items[index] if index is not None else None
 
 
 def find_mac(saved, name):
@@ -373,33 +380,36 @@ def cursor_keys(terminal):
         termios.tcsetattr(fd, termios.TCSADRAIN, mode)
 
 
-def ssh_checklist(candidates, read_key):
+def checkbox_list(labels, read_key, *, multiple=False, allow_manual=False):
+    manual = "; M: enter IPs" if allow_manual else ""
+    print(f"Up/Down: move; Space: select; Enter: confirm; Esc: cancel{manual}.")
     size = shutil.get_terminal_size()
-    height = min(len(candidates), max(1, min(10, size.lines - 4)))
+    height = min(len(labels), max(1, min(10, size.lines - 4)))
     cursor = 0
     checked = set()
     move = {"up": -1, "down": 1}
     while True:
-        first = max(0, min(cursor - height + 1, len(candidates) - height))
+        first = max(0, min(cursor - height + 1, len(labels) - height))
         lines = []
         for index in range(first, first + height):
-            row = candidates[index]
             pointer = ">" if index == cursor else " "
-            box = "x" if row.ip in checked else " "
-            lines.append(f"{pointer} [{box}] {row.ip!s:<15}  {row.mac}")
-        lines.append(f"Selected: {len(checked)} of {len(candidates)}")
+            box = "x" if index in checked else " "
+            lines.append(f"{pointer} [{box}] {labels[index]}")
+        lines.append(f"Selected: {len(checked)} of {len(labels) if multiple else 1}")
         print("\n".join("\x1b[2K" + line[:max(1, size.columns - 1)] for line in lines), flush=True)
         key = read_key()
         if key == "enter":
-            return [str(row.ip) for row in candidates if row.ip in checked]
+            return sorted(checked)
         if key == "cancel":
             return []
-        if key == "manual":
+        if key == "manual" and allow_manual:
             return None
         if key in move:
-            cursor = (cursor + move[key]) % len(candidates)
+            cursor = (cursor + move[key]) % len(labels)
         elif key == "space":
-            checked.symmetric_difference_update({candidates[cursor].ip})
+            if not multiple and cursor not in checked:
+                checked.clear()
+            checked.symmetric_difference_update({cursor})
         print(f"\x1b[{len(lines)}F", end="", flush=True)
 
 
@@ -412,10 +422,13 @@ def choose_ssh_targets(found, terminal):
         with cursor_keys(terminal) as read_key:
             if read_key is not None:
                 print("Check only devices you have permission to test.")
-                print("Up/Down: move; Space: select; Enter: check; M: enter IPs; Esc: cancel.")
-                targets = ssh_checklist(list(candidates.values()), read_key)
-                if targets is not None:
-                    return targets
+                rows = list(candidates.values())
+                checked = checkbox_list(
+                    [f"{row.ip!s:<15}  {row.mac}" for row in rows],
+                    read_key, multiple=True, allow_manual=True,
+                )
+                if checked is not None:
+                    return [str(rows[index].ip) for index in checked]
 
     answers = ask(terminal, "Enter permitted IPs or row numbers separated by spaces [Enter to cancel]: ").split()
     targets = []
@@ -458,11 +471,14 @@ def run_discovery(args, terminal):
             if registry is None:
                 return 0
             saved = load_devices(registry)
-        row = select(found, terminal, "Save which device? [Enter to cancel] ")
-        if row:
+        index = choose_one(
+            [f"{row.ip!s:<15}  {row.mac}  {row.interface}" for row in found],
+            terminal, "Save which device?",
+        )
+        if index is not None:
             name = ask(terminal, "Give the device a name [Enter to cancel]: ")
             if name:
-                save_device(registry, saved, name, row.mac)
+                save_device(registry, saved, name, found[index].mac)
     elif choice == "f":
         if registry is None:
             registry = device_registry(None, terminal)

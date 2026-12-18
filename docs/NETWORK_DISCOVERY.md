@@ -35,8 +35,10 @@ Connect your laptop to the same network as the server. If you're helping a frien
 ## Save and find a device
 
 1. The list shows cached IPv4 addresses, MAC addresses, and interfaces. Saved matches for your chosen network appear first. A local hostname such as `homeserver` can flag a possible server.
-2. Choose **S** and a row number, then enter a name. If you already know the MAC address, use `--network "Friends Wi-Fi" save "My server" 02:12:34:56:78:9a` after `python3 -` or `py -3 -` instead.
-3. Next time, choose the same network, press **F**, and select the saved device. To skip the menu, use `--network "Friends Wi-Fi" find "My server"`.
+2. Choose **S**, use **Up/Down** to move, then **Space** and **Enter** to select one device. Give it a name. If you already know the MAC address, use `--network "Friends Wi-Fi" save "My server" 02:12:34:56:78:9a` after `python3 -` or `py -3 -` instead.
+3. Next time, choose the same network, press **F**, and select one saved device using the same keys. To skip the menu, use `--network "Friends Wi-Fi" find "My server"`.
+
+Press **Esc** to cancel either picker. Terminals without arrow-key support ask for a row number instead.
 
 Names and MAC addresses stay on your workstation in `~/.dominara/<network_name>/devices.json` (`$HOME\.dominara\<network_name>\devices.json` in PowerShell). The tool looks up the current IP from the neighbor table instead of saving the old one. If a MAC has multiple cached addresses, it shows them all.
 
