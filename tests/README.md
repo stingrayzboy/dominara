@@ -106,6 +106,7 @@ GitHub Actions still checks pushed changes independently.
 
 | File | What it checks |
 |---|---|
+| `network-discovery.test.sh` | Simulated macOS and Windows neighbor tables and SSH responses, menu input with downloaded source on stdin, and per-network files for saved devices. |
 | `static.test.sh` | the repository itself: syntax, executable bits, pinned images, unit names/networks/dependencies, `check.sh` counts match the units, secrets and the download stack stay out of git, manifests point at real files, JSON/XML, the Kodi sudoers rule allows nothing but two console switches, markdown links |
 | `homepage.test.sh` | Service discovery with loopback HTTP fixtures, installed port and exposure overrides, unavailable apps, port conflicts and scoped removal. Socket activation on a booted host requires a separate VM check. |
 | `secrets.test.sh` | `setup-secrets.sh`: files created private, pairs agree, never overwritten, nothing printed without a terminal, every prompt rule |

@@ -43,6 +43,7 @@ Each row is a module you can choose in setup or add later.
 | --- | --- |
 | Prepare a machine or choose an install method | [Installation](docs/INSTALL.md) |
 | Find app addresses, finish setup, add or remove a module, or fix a stopped service | [Manage your server](docs/MANAGE.md) |
+| Look up my server's IP from a Mac or Windows PC | [Find your server](docs/NETWORK_DISCOVERY.md) |
 | Run a check or manage a specific app | [Module commands](docs/MODULE_COMMANDS.md) |
 | Change a port, network access, memory limit or backup schedule | [Settings](config/README.md) |
 | Deploy an update, roll back or rebuild after a failure | [Runbook](docs/RUNBOOK.md) |

@@ -6,6 +6,8 @@ Run these commands on the server.
 
 Start with `dominara status` for installed modules and addresses, or `dominara next` for the **Your turn** checklist. The checklist is also saved as `~/SERVER-NEXT-STEPS.txt`; if `qrencode` is installed, phone-friendly steps can include a QR code. Use the addresses shown there if you've changed ports or network settings.
 
+If you don't have the server's address yet, [look it up from your Mac or Windows PC](NETWORK_DISCOVERY.md).
+
 <details>
 <summary>See an example of the server menu</summary>
 
