@@ -220,9 +220,11 @@ test_kodi_settings_keep_exposure_services_off() {
 
 # ---- documentation ------------------------------------------------------------------------------------------------------------
 test_directory_roots_and_modules_have_both_guides() {
-  local dir name file bad=""
+  local dir guide name file bad=""
   while IFS= read -r dir; do
-    for name in README.md AGENTS.md; do
+    guide=README.md
+    if [ "$dir" = .github ]; then guide=WORKFLOWS.md; fi
+    for name in "$guide" AGENTS.md; do
       file="$dir/$name"
       if [ ! -s "$file" ] || [ -L "$file" ] || [ -z "$(tracked "$file")" ]; then
         bad="$bad $file"
@@ -232,9 +234,15 @@ test_directory_roots_and_modules_have_both_guides() {
   assert_eq "" "$bad" "missing, empty, untracked or linked directory guides"
 }
 
+test_github_homepage_uses_the_root_readme() {
+  local shadow
+  shadow="$(tracked '.github/*' | awk 'tolower($0) ~ /^\.github\/readme(\.[^/]+)?$/')"
+  assert_eq "" "$shadow" "a README in .github takes precedence over the root README"
+}
+
 test_markdown_links_between_files_resolve() {
   local f link target bad=""
-  for f in README.md AGENTS.md CLAUDE.md $(tracked '*/README.md' '*/AGENTS.md' 'docs/*.md' 'skills/*/SKILL.md'); do
+  for f in README.md AGENTS.md CLAUDE.md .github/WORKFLOWS.md $(tracked '*/README.md' '*/AGENTS.md' 'docs/*.md' 'skills/*/SKILL.md'); do
     [ -f "$f" ] || continue
     while read -r link; do
       case "$link" in http*|mailto:*|'#'*|'') continue ;; esac
