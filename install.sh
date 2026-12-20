@@ -56,6 +56,10 @@ if [ -z "$REL" ]; then
 fi
 case "$REL" in v[0-9]*|[0-9]*) ;; *) die "\"$REL\" does not look like a release name (for example v2.0)." ;; esac
 case "$REL" in [0-9]*) TAG="v$REL" ;; *) TAG="$REL" ;; esac
+if [ "$WIZARD" = 0 ] && [ "$(cat "$DEST/.release-version" 2>/dev/null || true)" = "$TAG" ]; then
+  say "$DEST already has release $TAG. No files were changed."
+  exit 0
+fi
 ARCHIVE="${HS_ARCHIVE_URL:-https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz}"
 BASE="${HS_BASE_URL:-https://github.com/$REPO/releases/download/$TAG}"
 say "This will install release $TAG of the home server tools into $DEST."
