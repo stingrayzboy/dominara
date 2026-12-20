@@ -42,7 +42,7 @@ the databases are backed up by `scripts/setup-backup.sh` to a USB drive (step 10
 
 ## Updating an image
 
-On an installed Dominara release, `dominara upgrade` refreshes the command and offers running app image patch updates where the image name and major/minor version stay the same. It saves the old unit files and checks service health. For an installation that predates this command, use the installer once as described in [Manage your server](MANAGE.md#update-dominara-and-app-images). Read the app release notes and confirm a restorable backup before accepting an update.
+Use `dominara update` to refresh Dominara and APT indexes and preview package and image changes. Then use `dominara upgrade` to apply simulated APT upgrades and eligible forward patch image updates described by the installed release. It saves old unit files and checks service health. Major/minor image changes and database migrations remain manual. Run package upgrades from the local console, not over SSH, because remote access services may restart. For older installations, use the installer once as described in [Manage your server](MANAGE.md#update-metadata-and-upgrade-app-images). Read app release notes and confirm a restorable backup before accepting an update.
 
 1. Change the tag in `quadlet/<service>.container`. Immich and Nextcloud: read their release
    notes first, and take a backup. Jump one Nextcloud major at a time.

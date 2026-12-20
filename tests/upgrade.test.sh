@@ -10,6 +10,7 @@ setup_upgrade() {
   sed 's/ghcr.io\/jellyfin\/jellyfin:12.4/ghcr.io\/jellyfin\/jellyfin:12.3.4/' "$f" > "$f.new"; mv "$f.new" "$f"
   sed 's/ghcr.io\/jellyfin\/jellyfin:12.3.4/ghcr.io\/jellyfin\/jellyfin:12.3.3/' "$f" > "$UD/jellyfin.container"
   stub systemctl 'case "$*" in *"is-active"*) exit 0 ;; *) exit 0 ;; esac'
+  stub sudo 'if [ "$1" = apt-get ] && [ "$2" = -s ]; then if [ "${APT_UPDATES:-0}" = 1 ]; then echo "1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."; else echo "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."; fi; fi; exit 0'
   stub podman 'if [ "$1" = inspect ]; then
       case "$3" in *Health*) [ "${PODMAN_HEALTH_FAIL:-0}" = 1 ] && echo unhealthy || echo healthy ;; *) echo ghcr.io/jellyfin/jellyfin:12.3.3 ;; esac
       exit 0
@@ -21,7 +22,7 @@ setup_upgrade() {
 test_dry_run_lists_a_running_patch_update_without_mutating() {
   setup_upgrade
   local before; before="$(cat "$UD/jellyfin.container")"
-  run bash "$UP" --apps-only --dry-run; assert_rc 0
+  run bash "$UP" --dry-run; assert_rc 0
   assert_out 'jellyfin'; assert_out '12.3.3 -> ghcr.io/jellyfin/jellyfin:12.3.4'; assert_out 'Dry run'
   assert_eq "$before" "$(cat "$UD/jellyfin.container")" "dry run changed a unit"
   assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
@@ -30,16 +31,36 @@ test_dry_run_lists_a_running_patch_update_without_mutating() {
 test_decline_changes_nothing() {
   setup_upgrade
   local before; before="$(cat "$UD/jellyfin.container")"
-  run_pty --expect 'Apply these app image patch updates\? \[y/N\] =>n' -- bash "$UP" --apps-only
+  run_pty --expect 'Apply these package and app image updates\? \[y/N\] =>n' -- bash "$UP"
   assert_rc 0; assert_out 'No app units, images or services were changed.'
   assert_eq "$before" "$(cat "$UD/jellyfin.container")" "declining changed a unit"
   assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
+test_update_dry_run_does_not_refresh_release_or_package_indexes() {
+  setup_upgrade
+  run bash "$FAKE/scripts/update.sh" --dry-run; assert_rc 0
+  assert_out 'Dry run: release files and package indexes were not refreshed.'
+  assert_not_called 'install.sh'; assert_not_called 'apt-get update'; assert_not_called 'podman pull'
+}
+
+test_upgrade_applies_simulated_apt_package_updates() {
+  require_linux || return 0
+  setup_upgrade; export APT_UPDATES=1
+  run bash "$UP" --yes; assert_rc 0
+  assert_called 'sudo apt-get -y upgrade'
+}
+
+test_upgrade_refuses_package_updates_over_ssh() {
+  setup_upgrade; export APT_UPDATES=1 SSH_CONNECTION='192.0.2.2 1234 192.0.2.1 22'
+  run bash "$UP" --yes; assert_rc 1; assert_err 'run this command from the local console'
+  assert_not_called 'sudo apt-get -y upgrade'; assert_not_called 'podman pull'
+}
+
 test_patch_update_backs_up_and_restarts_only_the_candidate() {
   require_linux || return 0
   setup_upgrade
-  run bash "$UP" --apps-only --yes; assert_rc 0
+  run bash "$UP" --yes; assert_rc 0
   assert_file_has "$UD/jellyfin.container" 'Image=ghcr.io/jellyfin/jellyfin:12.3.4'
   assert_called 'podman pull ghcr.io/jellyfin/jellyfin:12.3.4'
   assert_called 'systemctl --user restart jellyfin.service'
@@ -52,7 +73,7 @@ test_a_failed_pull_leaves_units_and_services_unchanged() {
   require_linux || return 0
   setup_upgrade; export PODMAN_PULL_FAIL=1
   local before; before="$(cat "$UD/jellyfin.container")"
-  run bash "$UP" --apps-only --yes; assert_rc 1; assert_err 'image pull failed'
+  run bash "$UP" --yes; assert_rc 1; assert_err 'image pull failed'
   assert_eq "$before" "$(cat "$UD/jellyfin.container")" "failed pull changed a unit"
   assert_not_called 'systemctl.*restart'
 }
@@ -60,7 +81,7 @@ test_a_failed_pull_leaves_units_and_services_unchanged() {
 test_failed_health_check_reports_failure_and_keeps_the_unit_backup() {
   require_linux || return 0
   setup_upgrade; export PODMAN_HEALTH_FAIL=1
-  run bash "$UP" --apps-only --yes; assert_rc 1; assert_out 'health is unhealthy'
+  run bash "$UP" --yes; assert_rc 1; assert_out 'health is unhealthy'
   assert_file_has "$UD/jellyfin.container" 'Image=ghcr.io/jellyfin/jellyfin:12.3.4'
   local backup; backup="$(find "$HOME/.config/containers" -maxdepth 1 -type d -name 'systemd.bak-upgrade-*' | head -1)"
   assert_file_has "$backup/jellyfin.container" 'Image=ghcr.io/jellyfin/jellyfin:12.3.3'
@@ -75,7 +96,7 @@ test_major_or_minor_changes_are_reported_for_manual_review() {
   assert_out 'version or image change needs manual review'; assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
-test_normal_upgrade_runs_the_release_installer_then_checks_apps() {
+test_upgrade_does_not_refresh_the_release_then_checks_apps() {
   setup_upgrade
   printf 'v9.9\n' > "$FAKE/.release-version"
   cat > "$FAKE/install.sh" <<'EOF'
@@ -84,25 +105,26 @@ echo "installer $*" >> "$CALLS"
 EOF
   chmod +x "$FAKE/install.sh"
   run bash "$UP" --yes; assert_rc 0
-  assert_called 'installer --no-wizard --dest .*/repo'
+  assert_not_called 'installer --no-wizard --dest'
   assert_called 'podman pull ghcr.io/jellyfin/jellyfin:12.3.4'
 }
 
 test_checkout_is_not_replaced_by_the_release_installer() {
   setup_upgrade
-  run bash "$UP"; assert_rc 1; assert_err 'this folder is not a Dominara release install'
+  run bash "$UP"; assert_rc 0
   assert_not_called 'install.sh'
 }
 
 test_help_does_not_update_anything() {
   setup_upgrade
-  run bash "$UP" --help; assert_rc 0; assert_out 'Update Dominara to the latest release'
+  run bash "$UP" --help; assert_rc 0; assert_out 'Apply available package and compatible app image updates'
   assert_not_called 'install.sh'; assert_not_called 'podman pull'
 }
 
 test_top_level_command_dispatches_upgrade_and_lists_it_in_help() {
   setup_upgrade
-  run bash "$FAKE/scripts/dominara" upgrade --help; assert_rc 0; assert_out 'compatible app image patch updates'
+  run bash "$FAKE/scripts/dominara" upgrade --help; assert_rc 0; assert_out 'Apply available package and compatible app image updates'
+  run bash "$FAKE/scripts/dominara" update --help; assert_rc 0; assert_out 'Refresh Dominara and package indexes'
   run bash "$FAKE/scripts/dominara" help; assert_rc 0; assert_out 'dominara upgrade [--dry-run] [--yes]'
 }
 

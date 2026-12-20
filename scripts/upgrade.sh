@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# Update Dominara to the latest release, then offer compatible app image patch updates.
-#   scripts/upgrade.sh                 update the CLI, compare running app pins, ask before applying
-#   scripts/upgrade.sh --dry-run        compare the app pins in this checkout; change nothing
-#   scripts/upgrade.sh --yes            update the CLI and apply eligible app pins without a prompt
-#   --apps-only is used internally after install.sh replaces this release.
+# Apply available package and compatible app image updates from this release.
+#   scripts/upgrade.sh                 compare image pins and ask before applying
+#   scripts/upgrade.sh --dry-run        show the plan; change nothing
+#   scripts/upgrade.sh --yes            apply without a prompt
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-apps_only=0; dry=0; yes=0
+dry=0; yes=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --apps-only) apps_only=1 ;;
     --dry-run) dry=1 ;;
     --yes) yes=1 ;;
     -h|--help)
@@ -19,19 +17,6 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-# The managed install is replaced by the same checksum-aware installer used
-# for a fresh install. A checkout is never moved or overwritten.
-if [ "$apps_only" = 0 ] && [ "$dry" = 0 ]; then
-  [ -f "$repo/.release-version" ] || {
-    echo "upgrade: this folder is not a Dominara release install. Run the release installer first; a checkout is left alone." >&2
-    exit 1
-  }
-  [ -x "$repo/install.sh" ] || { echo "upgrade: install.sh is missing from this release." >&2; exit 1; }
-  "$repo/install.sh" --no-wizard --dest "$repo"
-  rerun=(--apps-only); [ "$yes" = 0 ] || rerun+=(--yes)
-  exec "$repo/scripts/upgrade.sh" "${rerun[@]}"
-fi
-
 unit_dir="$HOME/.config/containers/systemd"
 case "$repo" in */) repo="${repo%/}" ;; esac
 printf 'Checking running app images against %s\n' "$(cat "$repo/.release-version" 2>/dev/null || echo this checkout)"
@@ -39,7 +24,18 @@ printf 'Checking running app images against %s\n' "$(cat "$repo/.release-version
 command -v podman >/dev/null 2>&1 || { echo "upgrade: Podman is not installed." >&2; exit 1; }
 command -v systemctl >/dev/null 2>&1 || { echo "upgrade: systemctl is not installed." >&2; exit 1; }
 
-is_image_patch_advance() {
+package_plan=""
+if command -v apt-get >/dev/null 2>&1; then
+  command -v sudo >/dev/null 2>&1 || { echo 'upgrade: sudo is required to inspect and install package updates.' >&2; exit 1; }
+  package_plan="$(sudo apt-get -s upgrade)" || { echo 'upgrade: could not simulate package updates.' >&2; exit 1; }
+  echo 'APT package updates available:'
+  printf '%s\n' "$package_plan" | awk '/^The following packages will be upgraded:/{show=1; print; next} show && /^ /{print; next} show{show=0} /^Inst /{print}'
+  if printf '%s\n' "$package_plan" | grep -q '^0 upgraded, 0 newly installed'; then package_updates=0; else package_updates=1; fi
+else
+  package_updates=0
+fi
+
+is_image_forward_update() {
   local old="$1" new="$2" old_tag new_tag old_repo new_repo
   old="${old%@*}"; new="${new%@*}"
   old_repo="${old%:*}"; new_repo="${new%:*}"
@@ -69,7 +65,7 @@ for installed in "$unit_dir"/*.container; do
     manual+=("$name: unit settings differ from this release; review the unit before updating")
     continue
   fi
-  if ! is_image_patch_advance "$old_image" "$new_image"; then
+  if ! is_image_forward_update "$old_image" "$new_image"; then
     manual+=("$name: $old_image -> $new_image (version or image change needs manual review)")
     continue
   fi
@@ -87,22 +83,32 @@ for installed in "$unit_dir"/*.container; do
 done
 
 if [ "${#updates[@]}" -gt 0 ]; then
-  echo; echo "App image patch updates available:"
+  echo; echo "App image updates available:"
   for i in "${!updates[@]}"; do printf '  %-24s %s -> %s\n' "${updates[$i]}" "${old_images[$i]}" "${new_images[$i]}"; done
 else
-  echo "No running app image patch updates are available."
+  echo "No running app image updates are available."
+fi
+
+if [ "$package_updates" = 1 ] && { [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_CLIENT:-}" ]; }; then
+  echo 'upgrade: package upgrades can restart remote access services; run this command from the local console to apply them.' >&2
+  exit 1
 fi
 if [ "${#stopped[@]}" -gt 0 ]; then echo; echo "Left unchanged:"; for item in "${stopped[@]}"; do echo "  $item"; done; fi
 if [ "${#manual[@]}" -gt 0 ]; then echo; echo "Needs manual review (not applied):"; for item in "${manual[@]}"; do echo "  $item"; done; fi
-[ "${#updates[@]}" = 0 ] || echo "Read the app release notes and make sure its data is backed up before applying. Major/minor changes and database image migrations need a separate plan."
+[ "${#updates[@]}" = 0 ] || echo "Read app release notes and make sure data has a restorable backup. Database migrations may need an app-specific plan."
 
-[ "${#updates[@]}" -gt 0 ] || exit 0
+[ "${#updates[@]}" -gt 0 ] || [ "$package_updates" = 1 ] || exit 0
 if [ "$dry" = 1 ]; then echo; echo "Dry run: no app units, images or services were changed."; exit 0; fi
 if [ "$yes" = 0 ]; then
-  if [ ! -t 0 ] || [ ! -t 1 ]; then echo "Dominara was refreshed; no app services were changed. Run at a terminal or pass --yes after reviewing the plan." >&2; exit 1; fi
-  printf '\nApply these app image patch updates? [y/N] '
+  if [ ! -t 0 ] || [ ! -t 1 ]; then echo "No app services were changed. Run at a terminal or pass --yes after reviewing the plan." >&2; exit 1; fi
+  printf '\nApply these package and app image updates? [y/N] '
   read -r answer || answer=n
   case "$answer" in y|Y|yes|YES) ;; *) echo "No app units, images or services were changed."; exit 0 ;; esac
+fi
+
+if [ "$package_updates" = 1 ]; then
+  echo 'Applying the simulated APT upgrade plan.'
+  sudo apt-get -y upgrade || { echo 'upgrade: package installation failed; app containers were left unchanged.' >&2; exit 1; }
 fi
 
 # Refuse symlinked config parents so an update cannot write into another tree.

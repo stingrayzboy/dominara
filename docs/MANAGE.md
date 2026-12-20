@@ -40,23 +40,24 @@ For a single bookmark to the apps reachable at your server address, add the [ser
 | `dominara probe [--ai]` | Report machine details and, with `--ai`, suitability for local models. |
 | `dominara apply` | Apply [settings](../config/README.md). See `--no-start`, `--no-secrets` and `--address IP`. |
 | `dominara exec MODULE VERB` | Run an app-specific command; see the [module manual](MODULE_COMMANDS.md). |
-| `dominara upgrade [--dry-run] [--yes]` | Refresh Dominara from its latest release, then offer compatible patch updates for running apps. |
+| `dominara update [--dry-run]` | Refresh Dominara and APT indexes, then report available package and app image changes. |
+| `dominara upgrade [--dry-run] [--yes]` | Apply APT package updates and eligible app container image updates. |
 | `dominara db APP VERB` | Manage the Immich or Nextcloud database; see [Database access](#database-access). |
 | `dominara module --help` / `dominara help` | Get lifecycle options or list top-level commands. |
 
 Wizard screens support `--plain` for plain text. For changes that offer `--dry-run`, use it to preview the plan. `--yes`, where supported, skips the ordinary confirmation.
 
-### Update Dominara and app images
+### Update metadata and upgrade app images
 
-If your installed Dominara release predates `dominara upgrade`, run the installer once to get the command:
+If your installed Dominara release predates `dominara update`, run the installer once to get the commands:
 
 ```bash
 wget -O- https://raw.githubusercontent.com/stingrayzboy/dominara/main/install.sh | bash -s -- --no-wizard
 ```
 
-After that, `dominara upgrade` refreshes the command from the latest release, compares the image pins in that release with installed running container units, and shows eligible app patch updates. It applies only forward patch versions with the same image name, major and minor version. Major or minor changes, database image migrations, stopped apps and edited units are left alone for manual review.
+`dominara update` refreshes the installed Dominara release and APT package indexes, then previews package and container image changes. It does not install packages or restart apps. `dominara upgrade` uses the release files already installed, simulates available APT upgrades, and asks before applying package changes and eligible forward patch image updates. Major or minor image changes, database image migrations, stopped apps and edited units stay on the manual review path. Package upgrades are blocked over SSH so a Tailscale update cannot interrupt remote access.
 
-The default asks before pulling images or restarting services. `dominara upgrade --dry-run` checks the app pins in the currently installed Dominara files without changing anything; `--yes` skips the app confirmation. Read each app's release notes and make sure its data has a restorable backup before applying an update. Updated unit files are saved under `~/.config/containers/systemd.bak-upgrade-*`; a database migration may need its matching backup to roll back.
+The default asks before installing packages, pulling images or restarting services. `dominara update --dry-run` changes nothing; `dominara upgrade --dry-run` previews package and app changes without modifying packages, units, images or services. Read release notes and make sure data has a restorable backup before applying an update. Updated unit files are saved under `~/.config/containers/systemd.bak-upgrade-*`.
 
 <details>
 <summary>See the command-line help screen</summary>

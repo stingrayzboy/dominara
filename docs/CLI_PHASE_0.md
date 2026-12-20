@@ -32,7 +32,7 @@ These proposed commands answer questions shared by several modules.
 | What is consuming CPU, RAM or disk? | `stats [MODULE] [--watch]`, `storage [MODULE]` | Extend `module status --sizes`; use Podman and local measurements without requiring monitoring. Account for shared paths and container-owned files. Distinguish unavailable from zero. |
 | Where did this setting come from? | `config show`, `config get KEY`, `config check` | Expose [existing commands](../scripts/config.sh) directly. |
 | What would changing it do? | `config set KEY VALUE`, `config reset KEY`, `config diff` | Use the [schema and precedence rules](../lib/config.sh); identify the target layer and overrides. Preview generated changes before `apply`. Keep secrets out of arguments and diffs. |
-| Can I upgrade safely? | `upgrade [--dry-run] [--yes]` | Refresh the Dominara release, then offer running app image patch updates. Major/minor changes and database image migrations stay on the [manual update path](RUNBOOK.md) until a reviewed migration plan is available. |
+| Can I update safely? | `update [--dry-run]` then `upgrade [--dry-run] [--yes]` | Refresh Dominara and APT indexes, preview package and image changes, then apply package and eligible image patch updates with `upgrade`. Database migrations stay on the [manual update path](RUNBOOK.md). |
 
 ## First case study: reclaim space from a model
 
