@@ -5,7 +5,7 @@ Wants=network-online.target
 Requires=immich-database.service immich-redis.service
 
 [Container]
-Image=ghcr.io/immich-app/immich-server:v3.4.2
+Image=ghcr.io/immich-app/immich-server:v3.4.3
 ContainerName=immich-server
 Network=immich.network
 EnvironmentFile=%h/homeserver/appdata/immich/server.env
