@@ -15,6 +15,7 @@ the colon. Add a regression case at the boundary when changing a guarantee.
 | Images | Require version tags or complete SHA-256 digests in tracked Quadlets, image overrides and CI Containerfiles. Check the staged Docker build file and context before running Podman. | `safety:image_policy_rejects_floating_duplicate_and_malformed_pins` `safety:index_passes_secret_and_image_policy` `safety:hook_checks_staged_docker_build_before_running_podman` |
 | Postconditions | Verify container absence and deleted paths before recording removal. Check each restarted service and reject a failed deployment preview. | `lifecycle:verified_removal_requires_absent_data_and_a_readable_inventory` `deploy:every_restarted_service_must_be_active` `deploy:failed_preview_never_proceeds_to_apply` |
 | Isolation | CI checks effective capabilities, user, network and privilege restrictions at entry. Remote provisioning and deployment writes need the exact target. | `deploy:remote_writes_require_exact_target_before_connecting` `safety:ci_rejects_inherited_target` |
+| Upgrade | A declined or previewed app upgrade changes nothing; eligible pins are pulled before unit writes, only selected units restart, and failed health verification is reported with the saved units retained. | `upgrade:decline_changes_nothing` `upgrade:patch_update_backs_up_and_restarts_only_the_candidate` `upgrade:a_failed_pull_leaves_units_and_services_unchanged` `upgrade:failed_health_check_reports_failure_and_keeps_the_unit_backup` `upgrade:major_or_minor_changes_are_reported_for_manual_review` |
 
 ## Limits
 

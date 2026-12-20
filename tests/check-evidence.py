@@ -5,7 +5,7 @@ import sys
 
 contract, directory = map(Path, sys.argv[1:])
 required = {"Credentials", "Ownership", "Authorization", "Preview",
-            "Images", "Postconditions", "Isolation"}
+            "Images", "Postconditions", "Isolation", "Upgrade"}
 passed = set()
 for report in directory.iterdir():
     passed.update(report.read_text().splitlines())

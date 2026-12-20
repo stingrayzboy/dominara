@@ -1,6 +1,8 @@
 # CLI enhancements: delivery plan
 
-**Status:** proposal. [Phase 0](CLI_PHASE_0.md) records the existing commands,
+**Status:** proposal, with the initial `dominara upgrade` flow covering only
+running app image patch updates within the same major and minor version. It
+does not complete the reviewed migration workflow in phase 9. [Phase 0](CLI_PHASE_0.md) records the existing commands,
 the user problems and the full candidate inventory. Each phase below can be
 split into independently tested pull requests. Start with discovery and model
 management; use their conventions for the other modules.
@@ -16,7 +18,7 @@ management; use their conventions for the other modules.
 | `config`, `apply` | Settings and explicit convergence |
 | `db` | Existing database administration |
 | `exec MODULE VERB` | Supported application operations |
-| `updates` | Reviewed version changes and recovery planning |
+| `upgrade` | Latest Dominara release and compatible app image patch updates |
 
 Keep [`scripts/dominara`](../scripts/dominara) thin. Extend
 [`scripts/exec.sh`](../scripts/exec.sh) and the existing `scripts/MODULE.sh`

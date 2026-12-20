@@ -48,7 +48,13 @@ test_a_folder_it_did_not_make_is_never_touched() {
 }
 test_an_earlier_release_is_moved_aside_and_settings_and_data_are_never_in_it() {
   rel; I --no-wizard; assert_rc 0; mkdir -p "$HOME/.config/homeserver" "$HOME/homeserver/media"; echo 'X=1' > "$HOME/.config/homeserver/host.conf"; echo film > "$HOME/homeserver/media/a.mkv"
-  I --no-wizard; assert_rc 0; assert_out "moved to $SB/dest.before-v$V-"; assert_eq "1" "$(ls -d "$SB"/dest.before-* | wc -l | tr -d ' ')"; assert_eq "X=1" "$(cat "$HOME/.config/homeserver/host.conf")"; assert_eq film "$(cat "$HOME/homeserver/media/a.mkv")"
+  V=2.1; rel; I --no-wizard; assert_rc 0; assert_out "moved to $SB/dest.before-v$V-"; assert_eq "v$V" "$(cat "$SB/dest/.release-version")"; assert_eq "1" "$(ls -d "$SB"/dest.before-* | wc -l | tr -d ' ')"; assert_eq "X=1" "$(cat "$HOME/.config/homeserver/host.conf")"; assert_eq film "$(cat "$HOME/homeserver/media/a.mkv")"
+}
+test_updating_to_the_same_release_does_not_move_or_replace_it() {
+  rel; I --no-wizard; assert_rc 0
+  I --no-wizard; assert_rc 0; assert_out "already has release v$V"
+  local old; for old in "$SB"/dest.before-*; do [ ! -e "$old" ] || _fail "same release was moved aside"; done
+  assert_eq "v$V" "$(cat "$SB/dest/.release-version")"
 }
 test_with_a_keyboard_the_guided_setup_starts_and_a_pipe_gets_the_keyboard_back_when_there_is_one() {
   rel; run_pty --timeout 20 -- env HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/rel" HS_DEST="$SB/dest" HS_BIN_DIR="$SB/bin" bash "$REPO/install.sh"; assert_rc 0; assert_out "Starting the guided setup"; assert_out "wizard started: wizard"

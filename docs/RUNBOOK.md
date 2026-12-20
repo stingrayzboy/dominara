@@ -42,6 +42,8 @@ the databases are backed up by `scripts/setup-backup.sh` to a USB drive (step 10
 
 ## Updating an image
 
+On an installed Dominara release, `dominara upgrade` refreshes the command and offers running app image patch updates where the image name and major/minor version stay the same. It saves the old unit files and checks service health. For an installation that predates this command, use the installer once as described in [Manage your server](MANAGE.md#update-dominara-and-app-images). Read the app release notes and confirm a restorable backup before accepting an update.
+
 1. Change the tag in `quadlet/<service>.container`. Immich and Nextcloud: read their release
    notes first, and take a backup. Jump one Nextcloud major at a time.
 2. `git commit`, then `scripts/deploy.sh` to preview and `scripts/deploy.sh --apply --confirm-host user@address` to ship.
