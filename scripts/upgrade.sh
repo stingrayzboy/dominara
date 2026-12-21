@@ -62,7 +62,7 @@ container_from() { sed -n 's/^ContainerName=//p' "$1" | head -1; }
 unit_id() { basename "$1" .container; }
 
 updates=(); old_images=(); new_images=(); containers=();
-manual=(); stopped=(); immich_v4_notice=0;
+manual=(); stopped=(); immich_v4_notice=0; immich_v4_release_mismatch=0;
 for installed in "$unit_dir"/*.container; do
   [ -f "$installed" ] || continue
   name="$(unit_id "$installed")"; released="$repo/quadlet/$name.container"
@@ -72,6 +72,9 @@ for installed in "$unit_dir"/*.container; do
   [ "$old_image" = "$new_image" ] && continue
   if [ "$name" = immich-server ] && [[ "$old_image" =~ immich-server:v?3\.[0-9]+\.[0-9]+$ ]] && [[ "$new_image" =~ immich-server:v?4\.[0-9]+\.[0-9]+$ ]]; then
     immich_v4_notice=1
+  fi
+  if [ "$name" = immich-server ] && [[ "$old_image" =~ immich-server:v?4\.[0-9]+\.[0-9]+$ ]] && [[ "$new_image" =~ immich-server:v?3\.[0-9]+\.[0-9]+$ ]]; then
+    immich_v4_release_mismatch=1
   fi
   if ! diff -q <(sed '/^Image=/d' "$installed") <(sed '/^Image=/d' "$released") >/dev/null 2>&1; then
     manual+=("$name: unit settings differ from this release; review the unit before updating")
@@ -108,6 +111,13 @@ if [ "$package_updates" = 1 ] && { [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_C
 fi
 if [ "${#stopped[@]}" -gt 0 ]; then echo; echo "Left unchanged:"; for item in "${stopped[@]}"; do echo "  $item"; done; fi
 if [ "${#manual[@]}" -gt 0 ]; then echo; echo "Needs manual review (not applied):"; for item in "${manual[@]}"; do echo "  $item"; done; fi
+if [ "$immich_v4_release_mismatch" = 1 ]; then
+  cat <<'EOF'
+Immich v4 is installed, but this Dominara release still pins Immich v3.
+  `dominara upgrade` will leave Immich unchanged; it will not downgrade a major version.
+  Use a Dominara release that pins Immich v4 before resuming Dominara-managed app updates.
+EOF
+fi
 if [ "$immich_v4_notice" = 1 ]; then
   cat <<'EOF'
 Immich v4 preparation:

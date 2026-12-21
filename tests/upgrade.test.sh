@@ -145,6 +145,15 @@ test_immich_v4_major_change_prints_phone_and_backup_prerequisites() {
   assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
+test_immich_v4_is_left_unchanged_when_the_managed_release_still_pins_v3() {
+  setup_upgrade
+  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-server.container" > "$UD/immich-server.container"
+  run bash "$UP" --dry-run; assert_rc 0
+  assert_out 'Immich v4 is installed, but this Dominara release still pins Immich v3.'
+  assert_out '`dominara upgrade` will leave Immich unchanged'
+  assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
+}
+
 test_immich_upgrade_uses_only_the_dominara_release_pin() {
   setup_upgrade
   sed 's/:v3\.4\.3$/:v3.4.2/' "$FAKE/quadlet/immich-server.container" > "$UD/immich-server.container"
