@@ -140,7 +140,7 @@ test_with_the_data_deleted_the_persons_drop_ins_go_too() {
 
 # ---- images, networks and sharing ----
 test_an_image_another_module_still_uses_is_kept_and_goes_with_the_last_one() {
-  lc_world; lc_all; lc_data; RM photos; assert_out "removed the image ghcr.io/immich-app/immich-server:v3.4.2"; assert_out "(also used by nextcloud-redis)"; assert_out "kept the image ghcr.io/valkey-io/valkey:9@sha256:"; assert_contains "$(images)" "valkey-io/valkey:9"
+  lc_world; lc_all; lc_data; RM photos; assert_out "removed the image ghcr.io/immich-app/immich-server:v3.4.3"; assert_out "(also used by nextcloud-redis)"; assert_out "kept the image ghcr.io/valkey-io/valkey:9@sha256:"; assert_contains "$(images)" "valkey-io/valkey:9"
   RM files; assert_out "removed the image ghcr.io/valkey-io/valkey:9"; assert_not_contains "$(images)" "valkey" "the shared image goes with the last module that used it"
 }
 # Podman keeps "repository:tag" and "repository@digest" as two images (the digest one lists as <none>); found on the VM: removing photos last left valkey:9 behind

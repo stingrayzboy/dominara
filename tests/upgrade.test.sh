@@ -12,7 +12,7 @@ setup_upgrade() {
   stub systemctl 'case "$*" in *"is-active"*) exit 0 ;; *) exit 0 ;; esac'
   stub sudo 'if [ "$1" = apt-get ] && [ "$2" = -s ]; then if [ "${APT_UPDATES:-0}" = 1 ]; then echo "1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."; else echo "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."; fi; fi; exit 0'
   stub podman 'if [ "$1" = inspect ]; then
-      case "$3" in *Health*) [ "${PODMAN_HEALTH_FAIL:-0}" = 1 ] && echo unhealthy || echo healthy ;; *) case "$4" in immich-server) echo ghcr.io/immich-app/immich-server:v3.4.2 ;; *) echo ghcr.io/jellyfin/jellyfin:12.3.3 ;; esac ;; esac
+      case "$3" in *Health*) [ "${PODMAN_HEALTH_FAIL:-0}" = 1 ] && echo unhealthy || echo healthy ;; *) case "$4" in immich-server) echo ghcr.io/immich-app/immich-server:v3.4.2 ;; immich-machine-learning) echo ghcr.io/immich-app/immich-machine-learning:v3.4.2 ;; *) echo ghcr.io/jellyfin/jellyfin:12.3.3 ;; esac ;; esac
       exit 0
     fi
     if [ "$1" = pull ] && [ "${PODMAN_PULL_FAIL:-0}" = 1 ]; then exit 1; fi
@@ -92,25 +92,31 @@ test_major_or_minor_changes_are_reported_for_manual_review() {
   setup_upgrade
   sed 's/ghcr.io\/jellyfin\/jellyfin:12.3.4/ghcr.io\/jellyfin\/jellyfin:13.0.0/' "$FAKE/quadlet/jellyfin.container" > "$FAKE/quadlet/jellyfin.container.new"
   mv "$FAKE/quadlet/jellyfin.container.new" "$FAKE/quadlet/jellyfin.container"
-  run bash "$UP" --apps-only --yes; assert_rc 0
+  run bash "$UP" --yes; assert_rc 0
   assert_out 'version or image change needs manual review'; assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
 test_immich_upgrade_uses_only_the_dominara_release_pin() {
   setup_upgrade
-  cat > "$FAKE/quadlet/immich-server.container" <<'EOF'
-[Container]
-Image=ghcr.io/immich-app/immich-server:v3.4.3
-ContainerName=immich-server
-EOF
-  cat > "$UD/immich-server.container" <<'EOF'
-[Container]
-Image=ghcr.io/immich-app/immich-server:v3.4.2
-ContainerName=immich-server
-EOF
+  sed 's/:v3\.4\.3$/:v3.4.2/' "$FAKE/quadlet/immich-server.container" > "$UD/immich-server.container"
+  sed 's/:v3\.4\.3$/:v3.4.2/' "$FAKE/quadlet/immich-machine-learning.container" > "$UD/immich-machine-learning.container"
   run bash "$UP" --dry-run; assert_rc 0
   assert_out 'ghcr.io/immich-app/immich-server:v3.4.2 -> ghcr.io/immich-app/immich-server:v3.4.3'
+  assert_out 'ghcr.io/immich-app/immich-machine-learning:v3.4.2 -> ghcr.io/immich-app/immich-machine-learning:v3.4.3'
   assert_not_out 'v4'; assert_not_called 'podman pull'; assert_not_called 'podman.*search'
+}
+
+test_immich_upgrade_pulls_and_restarts_only_the_dominara_pins() {
+  require_linux || return 0
+  setup_upgrade
+  rm "$UD/jellyfin.container"
+  sed 's/:v3\.4\.3$/:v3.4.2/' "$FAKE/quadlet/immich-server.container" > "$UD/immich-server.container"
+  sed 's/:v3\.4\.3$/:v3.4.2/' "$FAKE/quadlet/immich-machine-learning.container" > "$UD/immich-machine-learning.container"
+  run bash "$UP" --yes; assert_rc 0
+  assert_called 'podman pull ghcr.io/immich-app/immich-server:v3.4.3'
+  assert_called 'podman pull ghcr.io/immich-app/immich-machine-learning:v3.4.3'
+  assert_called 'systemctl --user restart immich-server.service immich-machine-learning.service'
+  assert_not_called 'podman pull .*v4'
 }
 
 test_upgrade_does_not_refresh_the_release_then_checks_apps() {
@@ -126,10 +132,11 @@ EOF
   assert_called 'podman pull ghcr.io/jellyfin/jellyfin:12.3.4'
 }
 
-test_checkout_is_not_replaced_by_the_release_installer() {
+test_upgrade_requires_confirmation_when_no_terminal_is_available() {
   setup_upgrade
-  run bash "$UP"; assert_rc 0
+  run bash "$UP"; assert_rc 1; assert_err 'Run at a terminal or pass --yes'
   assert_not_called 'install.sh'
+  assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
 test_help_does_not_update_anything() {
