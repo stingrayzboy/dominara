@@ -62,7 +62,7 @@ container_from() { sed -n 's/^ContainerName=//p' "$1" | head -1; }
 unit_id() { basename "$1" .container; }
 
 updates=(); old_images=(); new_images=(); containers=();
-manual=(); stopped=(); immich_v4_notice=0; immich_v4_release_mismatch=0;
+manual=(); stopped=(); immich_v4_notice=0; immich_v4_release_mismatch=0; immich_v4_server=""; immich_v4_ml="";
 for installed in "$unit_dir"/*.container; do
   [ -f "$installed" ] || continue
   name="$(unit_id "$installed")"; released="$repo/quadlet/$name.container"
@@ -72,9 +72,36 @@ for installed in "$unit_dir"/*.container; do
   [ "$old_image" = "$new_image" ] && continue
   if [ "$name" = immich-server ] && [[ "$old_image" =~ immich-server:v?3\.[0-9]+\.[0-9]+$ ]] && [[ "$new_image" =~ immich-server:v?4\.[0-9]+\.[0-9]+$ ]]; then
     immich_v4_notice=1
+    # v4 adds its own cache mount. Apart from that documented change, require
+    # the installed server unit to match the released unit exactly.
+    if diff -q <(sed -e '/^Image=/d' -e '\|/appdata/immich/cache:/cache:Z|d' "$installed") <(sed -e '/^Image=/d' -e '\|/appdata/immich/cache:/cache:Z|d' "$released") >/dev/null 2>&1; then
+      immich_v4_server="$installed"
+    else
+      manual+=("$name: unit settings differ from the v4 release; review the unit before migrating")
+      continue
+    fi
+    if ! systemctl --user is-active --quiet "$name.service"; then stopped+=("$name: installed but not running; left unchanged"); continue; fi
+    container="$(container_from "$installed")"; container="${container:-$name}"
+    running_image="$(podman inspect --format '{{.Config.Image}}' "$container" 2>/dev/null || true)"
+    if [ "$running_image" != "$old_image" ]; then manual+=("$name: running image does not match its installed unit; review drift first"); immich_v4_server=""; continue; fi
+    updates+=("$name"); old_images+=("$old_image"); new_images+=("$new_image"); containers+=("$container")
+    continue
   fi
   if [ "$name" = immich-server ] && [[ "$old_image" =~ immich-server:v?4\.[0-9]+\.[0-9]+$ ]] && [[ "$new_image" =~ immich-server:v?3\.[0-9]+\.[0-9]+$ ]]; then
     immich_v4_release_mismatch=1
+  fi
+  if [ "$name" = immich-machine-learning ] && [[ "$old_image" =~ immich-machine-learning:v?3\.[0-9]+\.[0-9]+$ ]] && [[ "$new_image" =~ immich-machine-learning:v?4\.[0-9]+\.[0-9]+$ ]]; then
+    if diff -q <(sed '/^Image=/d' "$installed") <(sed '/^Image=/d' "$released") >/dev/null 2>&1 && systemctl --user is-active --quiet "$name.service"; then
+      container="$(container_from "$installed")"; container="${container:-$name}"
+      running_image="$(podman inspect --format '{{.Config.Image}}' "$container" 2>/dev/null || true)"
+      if [ "$running_image" = "$old_image" ]; then
+        updates+=("$name"); old_images+=("$old_image"); new_images+=("$new_image"); containers+=("$container")
+        immich_v4_ml="$installed"
+        continue
+      fi
+    fi
+    manual+=("$name: running image or unit differs from the v4 release; review drift first")
+    continue
   fi
   if ! diff -q <(sed '/^Image=/d' "$installed") <(sed '/^Image=/d' "$released") >/dev/null 2>&1; then
     manual+=("$name: unit settings differ from this release; review the unit before updating")
@@ -96,6 +123,24 @@ for installed in "$unit_dir"/*.container; do
   fi
   updates+=("$name"); old_images+=("$old_image"); new_images+=("$new_image"); containers+=("$container")
 done
+
+# A released v4 server and an installed ML unit must move together. If the ML
+# unit is stopped, drifted or absent from this release transition, do not start
+# a server migration that could leave a mixed Immich version running.
+if [ -n "$immich_v4_server" ] && [ -f "$unit_dir/immich-machine-learning.container" ]; then
+  immich_ml_selected=0
+  for name in "${updates[@]}"; do [ "$name" = immich-machine-learning ] && immich_ml_selected=1; done
+  if [ "$immich_ml_selected" = 0 ]; then
+    filtered_updates=(); filtered_old=(); filtered_new=(); filtered_containers=()
+    for i in "${!updates[@]}"; do
+      [ "${updates[$i]}" = immich-server ] && continue
+      filtered_updates+=("${updates[$i]}"); filtered_old+=("${old_images[$i]}"); filtered_new+=("${new_images[$i]}"); filtered_containers+=("${containers[$i]}")
+    done
+    updates=("${filtered_updates[@]}"); old_images=("${filtered_old[@]}"); new_images=("${filtered_new[@]}"); containers=("${filtered_containers[@]}")
+    immich_v4_server=""
+    manual+=("immich-server: the installed machine-learning unit cannot be upgraded to the matching v4 release; no Immich services will be migrated")
+  fi
+fi
 
 if [ "${#updates[@]}" -gt 0 ]; then
   echo; echo "App image updates available:"
@@ -120,11 +165,11 @@ EOF
 fi
 if [ "$immich_v4_notice" = 1 ]; then
   cat <<'EOF'
-Immich v4 preparation:
-  Update every Immich phone app to v3 or v4 before changing the server; v2 mobile apps are not supported by Immich v4.
-  Confirm a recent, restorable backup of the Immich database and photo originals. Immich v4 runs database migrations, and app downgrades are not supported without restoring the matching database backup.
-  Review docs/IMMICH_V4_MIGRATION.md. PostgreSQL 19 is a separate migration; this release keeps the current PostgreSQL image for the Immich v4 app step.
-  Dominara will not apply this major upgrade through `dominara upgrade`.
+Immich v3 to v4 migration:
+  Update every phone app to v3 or v4 first; v2 clients are not supported by Immich v4.
+  `dominara upgrade` will make and verify a private PostgreSQL dump, pull the release-pinned v4 images, apply the released units and run Immich's database migration.
+  Your photo originals are mounted unchanged. Keep your normal photo backup current; the database dump is the recovery point for the schema migration.
+  Review docs/IMMICH_V4_MIGRATION.md. PostgreSQL 19 remains a separate migration.
 EOF
 fi
 [ "${#updates[@]}" = 0 ] || echo "Read app release notes and make sure data has a restorable backup. Database migrations may need an app-specific plan."
@@ -139,7 +184,8 @@ if [ "$dry" = 1 ]; then
 fi
 if [ "$yes" = 0 ]; then
   if [ ! -t 0 ] || [ ! -t 1 ]; then echo "No app services were changed. Run at a terminal or pass --yes after reviewing the plan." >&2; exit 1; fi
-  if [ "$package_apply" = 1 ] && [ "${#updates[@]}" -gt 0 ]; then prompt='Apply these package and app image updates? [y/N] '
+  if [ "$immich_v4_notice" = 1 ]; then prompt='Have you updated every Immich phone app to v3 or v4, and do you want to start the backed up Immich v4 migration? [y/N] '
+  elif [ "$package_apply" = 1 ] && [ "${#updates[@]}" -gt 0 ]; then prompt='Apply these package and app image updates? [y/N] '
   elif [ "$package_apply" = 1 ]; then prompt='Apply these package updates? [y/N] '
   else prompt='Apply these app image updates? [y/N] '; fi
   printf '\n%s' "$prompt"
@@ -156,6 +202,32 @@ fi
 for p in "$HOME/.config" "$HOME/.config/containers" "$unit_dir"; do
   [ ! -L "$p" ] || { echo "upgrade: refusing symlinked unit path $p." >&2; exit 1; }
 done
+
+# Immich v4 changes the database schema. Capture and verify a private database
+# dump before any v4 unit is installed or service is stopped. Photo originals
+# are never written by this migration.
+if [ "$immich_v4_notice" = 1 ] && [ -n "$immich_v4_server" ]; then
+  dump_dir="$HOME/homeserver/db-dumps"
+  for p in "$HOME/homeserver" "$HOME/homeserver/appdata" "$HOME/homeserver/appdata/immich" "$dump_dir"; do
+    [ ! -L "$p" ] || { echo "upgrade: refusing symlinked Immich backup path $p." >&2; exit 1; }
+  done
+  [ -d "$HOME/homeserver/appdata/immich" ] || { echo 'upgrade: Immich database data directory is missing.' >&2; exit 1; }
+  mkdir -p "$dump_dir"; chmod 700 "$dump_dir"
+  dump="$dump_dir/immich-pre-v4-$(date -u +%Y%m%d-%H%M%S).sql.gz"
+  [ ! -e "$dump" ] || { echo "upgrade: backup already exists: $dump" >&2; exit 1; }
+  tmp_dump="$dump.tmp.$$"
+  umask 077
+  echo 'Creating and verifying Immich database recovery dump before migration.'
+  if ! podman exec immich-database sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | gzip -1 > "$tmp_dump"; then
+    rm -f "$tmp_dump"; echo 'upgrade: Immich database dump failed; no Immich files or services were changed.' >&2; exit 1
+  fi
+  chmod 600 "$tmp_dump"
+  if ! gzip -t "$tmp_dump" || ! gzip -cd "$tmp_dump" | tail -n 5 | grep -q 'Dump completed'; then
+    rm -f "$tmp_dump"; echo 'upgrade: Immich database dump did not pass integrity checks; migration cancelled.' >&2; exit 1
+  fi
+  mv "$tmp_dump" "$dump"
+  echo "Verified Immich database dump: $dump"
+fi
 backup="$HOME/.config/containers/systemd.bak-upgrade-$(date -u +%Y%m%d-%H%M%S)"
 [ ! -e "$backup" ] || { echo "upgrade: backup path already exists: $backup" >&2; exit 1; }
 mkdir -m 700 "$backup"
@@ -170,6 +242,11 @@ for i in "${!updates[@]}"; do
 done
 for i in "${!updates[@]}"; do
   f="$unit_dir/${updates[$i]}.container"; tmp="$(mktemp "$unit_dir/.upgrade.XXXXXX")"
+  if [ "${updates[$i]}" = immich-server ] && [ "$immich_v4_notice" = 1 ]; then
+    cp "$repo/quadlet/immich-server.container" "$tmp"
+    chmod --reference="$f" "$tmp" && mv -f "$tmp" "$f"
+    continue
+  fi
   if ! awk -v image="${new_images[$i]}" 'BEGIN {seen=0} /^Image=/ {if (!seen) print "Image=" image; seen=1; next} {print} END {if (!seen) exit 1}' "$f" > "$tmp"; then
     rm -f "$tmp"; echo "upgrade: could not update the image line in ${updates[$i]}.container." >&2; exit 1
   fi
