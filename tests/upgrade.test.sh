@@ -44,6 +44,26 @@ test_update_dry_run_does_not_refresh_release_or_package_indexes() {
   assert_not_called 'install.sh'; assert_not_called 'apt-get update'; assert_not_called 'podman pull'
 }
 
+test_update_refreshes_release_and_indexes_then_recommends_upgrade() {
+  setup_upgrade
+  printf 'v5.3\n' > "$FAKE/.release-version"
+  cat > "$FAKE/install.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "installer $*" >> "$CALLS"
+printf 'v5.3.1\n' > "$(dirname "$0")/.release-version"
+EOF
+  chmod +x "$FAKE/install.sh"
+  run bash "$FAKE/scripts/update.sh"; assert_rc 0
+  assert_out 'Dominara updated: v5.3 -> v5.3.1'
+  assert_out 'Refreshing APT package indexes'
+  assert_out 'jellyfin'
+  assert_out 'To apply available updates, run: dominara upgrade'
+  assert_called 'installer --no-wizard --dest .*/repo'
+  assert_called 'sudo apt-get update'
+  assert_not_called 'sudo apt-get -y upgrade'
+  assert_before 'installer --no-wizard' 'sudo apt-get update'
+}
+
 test_upgrade_applies_simulated_apt_package_updates() {
   require_linux || return 0
   setup_upgrade; export APT_UPDATES=1
@@ -51,10 +71,21 @@ test_upgrade_applies_simulated_apt_package_updates() {
   assert_called 'sudo apt-get -y upgrade'
 }
 
-test_upgrade_refuses_package_updates_over_ssh() {
+test_upgrade_defers_host_packages_over_ssh_but_keeps_app_updates_available() {
   setup_upgrade; export APT_UPDATES=1 SSH_CONNECTION='192.0.2.2 1234 192.0.2.1 22'
-  run bash "$UP" --yes; assert_rc 1; assert_err 'run this command from the local console'
-  assert_not_called 'sudo apt-get -y upgrade'; assert_not_called 'podman pull'
+  run bash "$UP" --yes; assert_rc 0; assert_out 'Host package upgrades are deferred over SSH'
+  assert_called 'podman pull ghcr.io/jellyfin/jellyfin:12.3.4'
+  assert_not_called 'sudo apt-get -y upgrade'
+}
+
+test_upgrade_dry_run_over_ssh_reports_both_scopes_without_blocking() {
+  setup_upgrade; export APT_UPDATES=1 SSH_CONNECTION='192.0.2.2 1234 192.0.2.1 22'
+  run bash "$UP" --dry-run --brief; assert_rc 0
+  assert_out 'APT package updates available: 1'
+  assert_out 'Host package upgrades are deferred over SSH'
+  assert_out 'jellyfin'
+  assert_out 'Dry run: no packages, app units, images or services were changed.'
+  assert_not_called 'sudo apt-get -y upgrade'; assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
 test_patch_update_backs_up_and_restarts_only_the_candidate() {

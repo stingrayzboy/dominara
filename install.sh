@@ -23,8 +23,14 @@ while [ $# -gt 0 ]; do
   esac; shift
 done
 say() { printf '%s\n' "$*"; }; die() { printf '\nStopped: %s\nNothing else was changed.\n' "$*" >&2; exit 1; }
-fetch() { # fetch URL FILE
-  if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$2" "$1"; elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"; else return 127; fi
+fetch() { # fetch URL FILE [fresh]
+  if command -v curl >/dev/null 2>&1; then
+    if [ "${3:-}" = fresh ]; then curl -fsSL -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' -o "$2" "$1"
+    else curl -fsSL -o "$2" "$1"; fi
+  elif command -v wget >/dev/null 2>&1; then
+    if [ "${3:-}" = fresh ]; then wget -q --header='Cache-Control: no-cache' --header='Pragma: no-cache' -O "$2" "$1"
+    else wget -q -O "$2" "$1"; fi
+  else return 127; fi
 }
 
 # ---- 1. is this a place it can work? ----
@@ -50,12 +56,13 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 # ---- 2. which release? the latest one on the project's Releases page, unless you named one ----
 if [ -z "$REL" ]; then
   say "Asking GitHub for the latest release ..."
-  fetch "$API" "$tmp/latest.json" || die "could not ask GitHub for the latest release ($API). Is this computer online? Or name a release with --version v2.0."
+  fetch "$API" "$tmp/latest.json" fresh || die "could not ask GitHub for the latest release ($API). Is this computer online? Or name a release with --version v2.0."
   REL="$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$tmp/latest.json" | head -1)"
   [ -n "$REL" ] || die "GitHub did not name a latest release. Has one been published on https://github.com/$REPO/releases ? Or name one with --version."
 fi
 case "$REL" in v[0-9]*|[0-9]*) ;; *) die "\"$REL\" does not look like a release name (for example v2.0)." ;; esac
 case "$REL" in [0-9]*) TAG="v$REL" ;; *) TAG="$REL" ;; esac
+say "Latest published release: $TAG."
 if [ "$WIZARD" = 0 ] && [ "$(cat "$DEST/.release-version" 2>/dev/null || true)" = "$TAG" ]; then
   say "$DEST already has release $TAG. No files were changed."
   exit 0
