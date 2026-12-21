@@ -5,6 +5,9 @@ setup_upgrade() {
   new_sandbox; mkrepo
   UP="$FAKE/scripts/upgrade.sh"
   UD="$HOME/.config/containers/systemd"; mkdir -p "$UD"
+  # Most upgrade tests model the previous released Immich v3 pins.
+  sed 's/:v4\.0\.0$/:v3.4.3/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
+  sed 's/:v4\.0\.0$/:v3.4.3/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
   local f
   f="$FAKE/quadlet/jellyfin.container"
   sed 's/ghcr.io\/jellyfin\/jellyfin:12.4/ghcr.io\/jellyfin\/jellyfin:12.3.4/' "$f" > "$f.new"; mv "$f.new" "$f"
@@ -125,6 +128,21 @@ test_major_or_minor_changes_are_reported_for_manual_review() {
   mv "$FAKE/quadlet/jellyfin.container.new" "$FAKE/quadlet/jellyfin.container"
   run bash "$UP" --yes; assert_rc 0
   assert_out 'version or image change needs manual review'; assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
+}
+
+test_immich_v4_major_change_prints_phone_and_backup_prerequisites() {
+  setup_upgrade
+  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
+  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
+  # Existing installs do not yet have the new v4 server cache mount.
+  sed '/appdata\/immich\/cache/d' "$FAKE/quadlet/immich-server.container" | sed 's/:v4\.0\.0$/:v3.4.3/' > "$UD/immich-server.container"
+  run bash "$UP" --dry-run; assert_rc 0
+  assert_out 'Update every Immich phone app to v3 or v4'
+  assert_out 'recent, restorable backup of the Immich database and photo originals'
+  assert_out 'docs/IMMICH_V4_MIGRATION.md'
+  assert_out 'PostgreSQL 19 is a separate migration'
+  assert_out 'will not apply this major upgrade'
+  assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
 test_immich_upgrade_uses_only_the_dominara_release_pin() {

@@ -146,7 +146,7 @@ heat_guard & guard=$!
 trap 'kill "$guard" 2>/dev/null; pkill -CONT -x restic 2>/dev/null' EXIT
 podman unshare restic backup --read-concurrency 1 --tag nightly --host homeserver \
   "${staging[@]}" \
-  --exclude "$HS/appdata/*/postgres" --exclude "$HS/appdata/immich/model-cache" \
+  --exclude "$HS/appdata/*/postgres" --exclude "$HS/appdata/immich/model-cache" --exclude "$HS/appdata/immich/cache" \
   --exclude "$HS/jellyfin/cache" --exclude "$HS/jellyfin/**/transcodes" --exclude "$HOME/.config/containers/auth.json" \
   "${paths[@]}"
 rc=$?

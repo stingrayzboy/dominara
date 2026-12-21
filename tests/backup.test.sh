@@ -34,7 +34,7 @@ test_restic_runs_with_the_right_repository_and_password_file() {
 test_the_backup_covers_the_server_and_leaves_out_what_rebuilds_itself() {
   require_linux || return 0; bk; assert_rc 0
   assert_called 'restic backup --read-concurrency 1 --tag nightly --host homeserver'
-  assert_called "exclude $HOME/homeserver/appdata/\*/postgres"; assert_called "exclude $HOME/homeserver/appdata/immich/model-cache"
+  assert_called "exclude $HOME/homeserver/appdata/\*/postgres"; assert_called "exclude $HOME/homeserver/appdata/immich/model-cache"; assert_called "exclude $HOME/homeserver/appdata/immich/cache"
   assert_called "exclude $HOME/homeserver/jellyfin/cache"; assert_called 'transcodes'; assert_called 'auth.json'
   assert_called "$SB/dumps"; assert_called "$SB/host"
   assert_called 'podman unshare restic backup' "must run under podman unshare so container-owned files are readable"

@@ -62,7 +62,7 @@ container_from() { sed -n 's/^ContainerName=//p' "$1" | head -1; }
 unit_id() { basename "$1" .container; }
 
 updates=(); old_images=(); new_images=(); containers=();
-manual=(); stopped=();
+manual=(); stopped=(); immich_v4_notice=0;
 for installed in "$unit_dir"/*.container; do
   [ -f "$installed" ] || continue
   name="$(unit_id "$installed")"; released="$repo/quadlet/$name.container"
@@ -70,6 +70,9 @@ for installed in "$unit_dir"/*.container; do
   old_image="$(image_from "$installed")"; new_image="$(image_from "$released")"
   [ -n "$old_image" ] && [ -n "$new_image" ] || continue
   [ "$old_image" = "$new_image" ] && continue
+  if [ "$name" = immich-server ] && [[ "$old_image" =~ immich-server:v?3\.[0-9]+\.[0-9]+$ ]] && [[ "$new_image" =~ immich-server:v?4\.[0-9]+\.[0-9]+$ ]]; then
+    immich_v4_notice=1
+  fi
   if ! diff -q <(sed '/^Image=/d' "$installed") <(sed '/^Image=/d' "$released") >/dev/null 2>&1; then
     manual+=("$name: unit settings differ from this release; review the unit before updating")
     continue
@@ -105,6 +108,15 @@ if [ "$package_updates" = 1 ] && { [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_C
 fi
 if [ "${#stopped[@]}" -gt 0 ]; then echo; echo "Left unchanged:"; for item in "${stopped[@]}"; do echo "  $item"; done; fi
 if [ "${#manual[@]}" -gt 0 ]; then echo; echo "Needs manual review (not applied):"; for item in "${manual[@]}"; do echo "  $item"; done; fi
+if [ "$immich_v4_notice" = 1 ]; then
+  cat <<'EOF'
+Immich v4 preparation:
+  Update every Immich phone app to v3 or v4 before changing the server; v2 mobile apps are not supported by Immich v4.
+  Confirm a recent, restorable backup of the Immich database and photo originals. Immich v4 runs database migrations, and app downgrades are not supported without restoring the matching database backup.
+  Review docs/IMMICH_V4_MIGRATION.md. PostgreSQL 19 is a separate migration; this release keeps the current PostgreSQL image for the Immich v4 app step.
+  Dominara will not apply this major upgrade through `dominara upgrade`.
+EOF
+fi
 [ "${#updates[@]}" = 0 ] || echo "Read app release notes and make sure data has a restorable backup. Database migrations may need an app-specific plan."
 
 [ "${#updates[@]}" -gt 0 ] || { [ "$package_updates" = 1 ] && [ "$package_apply" = 1 ]; } || exit 0
