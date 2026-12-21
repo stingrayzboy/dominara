@@ -5,11 +5,12 @@
 #   scripts/upgrade.sh --yes            apply without a prompt
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-dry=0; yes=0
+dry=0; yes=0; brief=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
     --yes) yes=1 ;;
+    --brief) brief=1 ;;
     -h|--help)
       awk 'NR>1 && /^#/ {sub(/^# ?/ , ""); print; next} NR>1 {exit}' "$0"; exit 0 ;;
     *) echo "upgrade: unknown option $1 (try --help)" >&2; exit 2 ;;
@@ -28,9 +29,17 @@ package_plan=""
 if command -v apt-get >/dev/null 2>&1; then
   command -v sudo >/dev/null 2>&1 || { echo 'upgrade: sudo is required to inspect and install package updates.' >&2; exit 1; }
   package_plan="$(sudo apt-get -s upgrade)" || { echo 'upgrade: could not simulate package updates.' >&2; exit 1; }
-  echo 'APT package updates available:'
-  printf '%s\n' "$package_plan" | awk '/^The following packages will be upgraded:/{show=1; print; next} show && /^ /{print; next} show{show=0} /^Inst /{print}'
-  if printf '%s\n' "$package_plan" | grep -q '^0 upgraded, 0 newly installed'; then package_updates=0; else package_updates=1; fi
+  package_count="$(printf '%s\n' "$package_plan" | awk '/^Inst /{n++} END{print n+0}')"
+  if [ "$package_count" -gt 0 ]; then
+    package_updates=1
+    echo "APT package updates available: $package_count"
+    if [ "$brief" = 0 ]; then
+      printf '%s\n' "$package_plan" | awk '/^The following packages will be upgraded:/{show=1; print; next} show && /^ /{print; next} show{show=0} /^Inst /{print}'
+    fi
+  else
+    package_updates=0
+    echo 'No APT package updates are available.'
+  fi
 else
   package_updates=0
 fi
@@ -89,24 +98,34 @@ else
   echo "No running app image updates are available."
 fi
 
+package_apply=1
 if [ "$package_updates" = 1 ] && { [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_CLIENT:-}" ]; }; then
-  echo 'upgrade: package upgrades can restart remote access services; run this command from the local console to apply them.' >&2
-  exit 1
+  package_apply=0
+  echo 'Host package upgrades are deferred over SSH; run dominara upgrade at the local console to apply them.'
 fi
 if [ "${#stopped[@]}" -gt 0 ]; then echo; echo "Left unchanged:"; for item in "${stopped[@]}"; do echo "  $item"; done; fi
 if [ "${#manual[@]}" -gt 0 ]; then echo; echo "Needs manual review (not applied):"; for item in "${manual[@]}"; do echo "  $item"; done; fi
 [ "${#updates[@]}" = 0 ] || echo "Read app release notes and make sure data has a restorable backup. Database migrations may need an app-specific plan."
 
-[ "${#updates[@]}" -gt 0 ] || [ "$package_updates" = 1 ] || exit 0
-if [ "$dry" = 1 ]; then echo; echo "Dry run: no app units, images or services were changed."; exit 0; fi
+[ "${#updates[@]}" -gt 0 ] || { [ "$package_updates" = 1 ] && [ "$package_apply" = 1 ]; } || exit 0
+if [ "$dry" = 1 ]; then
+  echo; echo "Dry run: no packages, app units, images or services were changed."
+  if [ "${#updates[@]}" -gt 0 ] || { [ "$package_updates" = 1 ] && [ "$package_apply" = 1 ]; }; then
+    echo 'To apply available updates, run: dominara upgrade'
+  fi
+  exit 0
+fi
 if [ "$yes" = 0 ]; then
   if [ ! -t 0 ] || [ ! -t 1 ]; then echo "No app services were changed. Run at a terminal or pass --yes after reviewing the plan." >&2; exit 1; fi
-  printf '\nApply these package and app image updates? [y/N] '
+  if [ "$package_apply" = 1 ] && [ "${#updates[@]}" -gt 0 ]; then prompt='Apply these package and app image updates? [y/N] '
+  elif [ "$package_apply" = 1 ]; then prompt='Apply these package updates? [y/N] '
+  else prompt='Apply these app image updates? [y/N] '; fi
+  printf '\n%s' "$prompt"
   read -r answer || answer=n
   case "$answer" in y|Y|yes|YES) ;; *) echo "No app units, images or services were changed."; exit 0 ;; esac
 fi
 
-if [ "$package_updates" = 1 ]; then
+if [ "$package_updates" = 1 ] && [ "$package_apply" = 1 ]; then
   echo 'Applying the simulated APT upgrade plan.'
   sudo apt-get -y upgrade || { echo 'upgrade: package installation failed; app containers were left unchanged.' >&2; exit 1; }
 fi

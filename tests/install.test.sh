@@ -23,7 +23,7 @@ archive() { mkrepo; cp "$REPO/install.sh" "$FAKE/"; printf '#!/usr/bin/env bash\
 NOFILES() { api "$1"; archive "$1"; run env HS_API_URL="file://$SB/api.json" HS_BASE_URL="file://$SB/empty" HS_ARCHIVE_URL="file://$SB/arch-$1.tar.gz" HS_DEST="$SB/dest" HS_BIN_DIR="$SB/bin" bash "$REPO/install.sh" "${@:2}"; }
 
 test_the_installer_checks_the_download_unpacks_it_marks_the_release_and_links_the_command() {
-  rel; I --no-wizard; assert_rc 0; assert_out "Checksum verified against the release's SHA256SUMS: "; assert_out "Unpacked into $SB/dest"; assert_eq "v$V" "$(cat "$SB/dest/.release-version")"; [ -x "$SB/dest/scripts/dominara" ] || _fail "not unpacked"
+  rel; I --no-wizard; assert_rc 0; assert_out "Latest published release: v$V"; assert_out "Checksum verified against the release's SHA256SUMS: "; assert_out "Unpacked into $SB/dest"; assert_eq "v$V" "$(cat "$SB/dest/.release-version")"; [ -x "$SB/dest/scripts/dominara" ] || _fail "not unpacked"
   [ -L "$SB/bin/dominara" ] || _fail "the command was not linked"; assert_out "The command is now:  dominara"; assert_not_out "wizard started"
 }
 test_the_checksum_it_prints_is_the_one_in_the_checksum_file() {
