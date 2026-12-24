@@ -122,15 +122,18 @@ wiz_remote_explain() {
 # WIZ_GROUPS (graphics access); only for container modules (the others install their own packages). Sets nothing when the machine is ready.
 WIZ_PKGS=""; WIZ_LINGER=0; WIZ_GROUPS=0
 wiz_prereq() {
-  local ids="$1" id cont=0 pk gpu=""
+  local ids="$1" id cont=0 pk gpu="" media=0 gpu_enabled=1
   WIZ_PKGS=""; WIZ_LINGER=0; WIZ_GROUPS=0
-  for id in $ids; do hs_mod_read "$id" >/dev/null; [ "$MOD_KIND" = container ] && cont=1; done
+  for id in $ids; do hs_mod_read "$id" >/dev/null; [ "$MOD_KIND" = container ] && cont=1; [ "$id" = media ] && media=1; done
   [ "$cont" = 1 ] || return 0
   for pk in podman curl; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done
   case " $WIZ_SETTINGS " in *" HOST_GPU=intel "*) for pk in intel-media-va-driver vainfo; do _hs_pkg_installed "$pk" || WIZ_PKGS="$WIZ_PKGS $pk"; done; gpu=intel ;; esac
   WIZ_PKGS="${WIZ_PKGS# }"
   [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || WIZ_LINGER=1
-  if [ -n "$gpu" ]; then id -nG 2>/dev/null | tr ' ' '\n' | grep -qx render && id -nG | tr ' ' '\n' | grep -qx video || WIZ_GROUPS=1; fi
+  case " $WIZ_SETTINGS " in *" HOST_GPU=none "*) gpu_enabled=0 ;; esac
+  if { [ -n "$gpu" ] || { [ "$media" = 1 ] && [ "$gpu_enabled" = 1 ] && [ -e "${HS_PROBE_ROOT:-}/dev/dri/renderD128" ]; }; }; then
+    id -nG 2>/dev/null | tr ' ' '\n' | grep -qx render && id -nG 2>/dev/null | tr ' ' '\n' | grep -qx video || WIZ_GROUPS=1
+  fi
 }
 # wiz_prereq_lines: the administrator steps in words, for the review screen
 wiz_prereq_lines() {

@@ -161,6 +161,14 @@ test_a_machine_that_is_ready_is_not_asked_for_anything_extra() {
 test_intel_graphics_bring_their_video_driver_and_the_groups() {
   world; printf '%s\n' podman curl >> "$SB/pkgs"; touch "$SB/linger"; MACHINE=elitedesk-after D add media --plain --yes; assert_out "intel-media-va-driver vainfo"; assert_contains "$(cat "$SB/cmds.log")" "usermod -aG render,video"
 }
+test_jellyfin_render_access_is_added_when_auto_detect_finds_the_render_device() {
+  world; mkdir -p "$SB/root"; cp -R "$FX/nvidia-box/root/." "$SB/root/"; mkdir -p "$SB/root/dev/dri"; touch "$SB/root/dev/dri/renderD128"
+  printf '%s\n' podman curl >> "$SB/pkgs"; touch "$SB/linger"
+  stub id 'case "${1:-}" in -nG) echo faraz ;; -un) echo faraz ;; -*) /usr/bin/id "$@" ;; *) grep -qxF "$1" "$SB/users" ;; esac'
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$FAKE/scripts/module.sh"; chmod +x "$FAKE/scripts/module.sh"
+  run env HS_PROBE_ROOT="$SB/root" HS_PROBE_FIXTURE="$FX/nvidia-box" HS_WIZARD_PASS=--no-start LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" add media --plain --yes
+  assert_rc 0; assert_out "Let you use the graphics chip for video:"; assert_contains "$(cat "$SB/cmds.log")" "usermod -aG render,video faraz"
+}
 test_nothing_is_installed_for_modules_that_install_their_own_packages() {
   world; MACHINE=nvidia-box D add nas --plain --yes; assert_rc 0; assert_not_out "Install the basics"; assert_not_contains "$(cat "$SB/cmds.log")" "install -y -qq podman"
 }

@@ -130,6 +130,11 @@ HOT = 'max(node_hwmon_temp_celsius{chip="platform_coretemp_0"})'
 ROOT_AVAIL = 'node_filesystem_avail_bytes{mountpoint="/"}'
 ROOT_SIZE = 'node_filesystem_size_bytes{mountpoint="/"}'
 SMART = 'smartctl_device_attribute{attribute_value_type="raw",attribute_name="%s"}'
+SSD_WEAR_LEFT = (
+    'min without (device,attribute_name,attribute_id,attribute_flags_short,attribute_flags_long,attribute_value_type) '
+    '(smartctl_device_attribute{attribute_value_type="value",attribute_name=~"Percent_Lifetime_Remain|Media_Wearout_Indicator"} '
+    'or clamp(100 - smartctl_device_percentage_used, 0, 100))'
+)
 
 P = []
 ok_steps = thr((None, "green"), (60, "yellow"), (85, "red"))
@@ -160,8 +165,9 @@ P += [
          thr((None, "red"), (1, "green")), spark=False, bg=True,
          overrides=[{"matcher": {"id": "byName", "options": "Value"}, "properties": [
              {"id": "mappings", "value": [{"type": "value", "options": {"1": {"text": "PASSED", "color": "green"}, "0": {"text": "FAILING", "color": "red"}}}]}]}]),
-    stat("SSD life left", 16, y, 4, 4, [tgt(SMART.replace("raw", "value") % "Percent_Lifetime_Remain")], "percent",
-         "The drive's wear gauge. It counts down as the flash is written.", None, thr((None, "red"), (20, "yellow"), (50, "green")), spark=False, decimals=0),
+    stat("SSD life left", 16, y, 4, 4, [tgt(SSD_WEAR_LEFT)], "percent",
+         "Lowest reported wear remaining across drives: SATA lifetime remaining or 100 minus NVMe percentage used.", None,
+         thr((None, "red"), (20, "yellow"), (50, "green")), spark=False, decimals=0),
     stat("Targets up", 20, y, 4, 4, [tgt("sum(up) / count(up) * 100")], "percent", "Monitoring sources answering. Under 100% means an exporter is down.", None,
          thr((None, "red"), (100, "green")), spark=False, decimals=0),
 ]

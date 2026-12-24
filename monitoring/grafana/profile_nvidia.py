@@ -44,9 +44,8 @@ def apply_performance(P, g):
     for p in _find(P, "SSD temperature"):
         p["description"] = "From the drive (SMART), or from the drive's own temperature sensor when SMART is not set up."
     for p in _find(P, "SSD life left"):
-        old = p["targets"][0]["expr"]
-        p["targets"][0]["expr"] = "max(%s) or max(100 - smartctl_device_percentage_used)" % old
-        p["description"] = "The drive's wear gauge (SATA: lifetime remaining; NVMe: 100 minus percentage used). It counts down as the flash is written."
+        p["targets"][0]["expr"] = g["stable"](g["SSD_WEAR_LEFT"])
+        p["description"] = "Lowest reported wear remaining across drives (SATA lifetime indicator or NVMe 100 minus percentage used)."
     for p in _find(P, "Wear and error counters"):
         for expr, name in (("smartctl_device_media_errors", "media errors (NVMe)"), ("smartctl_device_critical_warning", "critical warning (NVMe)"),
                            ("smartctl_device_num_err_log_entries", "error log entries (NVMe)")):

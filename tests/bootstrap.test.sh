@@ -124,6 +124,12 @@ test_gpu_note_follows_the_hardware() {
   require_linux || return 0; setup; boot; assert_rc 0
   if [ -e /dev/dri/renderD128 ]; then assert_file "$(U)/jellyfin.container.d/20-gpu.conf"; else assert_no_file "$(U)/jellyfin.container.d/20-gpu.conf" "no GPU, so no GPU override"; fi
 }
+test_gpu_metrics_collector_is_installed_with_node_exporter_on_the_default_profile() {
+  require_linux || return 0; setup; boot; assert_rc 0
+  assert_file "$HOME/homelab/monitoring/gpu-metrics.sh"
+  assert_file "$HOME/.config/systemd/user/gpu-metrics.service"
+  assert_file "$HOME/.config/systemd/user/gpu-metrics.timer"
+}
 test_without_linger_it_says_services_will_not_start_at_boot() {
   require_linux || return 0; setup; stub loginctl 'echo no'
   # linger is only reported on the real home; in test mode the check is skipped by design
