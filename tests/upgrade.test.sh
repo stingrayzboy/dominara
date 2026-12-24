@@ -6,8 +6,8 @@ setup_upgrade() {
   UP="$FAKE/scripts/upgrade.sh"
   UD="$HOME/.config/containers/systemd"; mkdir -p "$UD"
   # Most upgrade tests model the previous released Immich v3 pins.
-  sed 's/:v4\.0\.0$/:v3.4.3/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
-  sed 's/:v4\.0\.0$/:v3.4.3/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
+  sed 's/:v4\.0\.1$/:v3.4.3/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
+  sed 's/:v4\.0\.1$/:v3.4.3/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
   local f
   f="$FAKE/quadlet/jellyfin.container"
   sed 's/ghcr.io\/jellyfin\/jellyfin:12.4/ghcr.io\/jellyfin\/jellyfin:12.3.4/' "$f" > "$f.new"; mv "$f.new" "$f"
@@ -15,7 +15,7 @@ setup_upgrade() {
   stub systemctl 'case "$*" in *"is-active"*) exit 0 ;; *) exit 0 ;; esac'
   stub sudo 'if [ "$1" = apt-get ] && [ "$2" = -s ]; then if [ "${APT_UPDATES:-0}" = 1 ]; then echo "1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."; else echo "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."; fi; fi; exit 0'
   stub podman 'if [ "$1" = inspect ]; then
-      case "$3" in *Health*) [ "${PODMAN_HEALTH_FAIL:-0}" = 1 ] && echo unhealthy || echo healthy ;; *) case "$4" in immich-server) [ "${TEST_IMMICH_V4:-0}" = 1 ] && echo ghcr.io/immich-app/immich-server:v3.4.3 || echo ghcr.io/immich-app/immich-server:v3.4.2 ;; immich-machine-learning) [ "${TEST_IMMICH_V4:-0}" = 1 ] && echo ghcr.io/immich-app/immich-machine-learning:v3.4.3 || echo ghcr.io/immich-app/immich-machine-learning:v3.4.2 ;; *) echo ghcr.io/jellyfin/jellyfin:12.3.3 ;; esac ;; esac
+      case "$3" in *Health*) [ "${PODMAN_HEALTH_FAIL:-0}" = 1 ] && echo unhealthy || echo healthy ;; *) case "$4" in immich-server) [ "${TEST_IMMICH_V4_PATCH:-0}" = 1 ] && echo ghcr.io/immich-app/immich-server:v4.0.0 || { [ "${TEST_IMMICH_V4:-0}" = 1 ] && echo ghcr.io/immich-app/immich-server:v3.4.3 || echo ghcr.io/immich-app/immich-server:v3.4.2; } ;; immich-machine-learning) [ "${TEST_IMMICH_V4_PATCH:-0}" = 1 ] && echo ghcr.io/immich-app/immich-machine-learning:v4.0.0 || { [ "${TEST_IMMICH_V4:-0}" = 1 ] && echo ghcr.io/immich-app/immich-machine-learning:v3.4.3 || echo ghcr.io/immich-app/immich-machine-learning:v3.4.2; } ;; *) echo ghcr.io/jellyfin/jellyfin:12.3.3 ;; esac ;; esac
       exit 0
     fi
     if [ "$1" = pull ] && [ "${PODMAN_PULL_FAIL:-0}" = 1 ]; then exit 1; fi
@@ -131,12 +131,25 @@ test_major_or_minor_changes_are_reported_for_manual_review() {
   assert_out 'version or image change needs manual review'; assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
 }
 
+test_immich_v4_0_0_patch_is_available_as_a_normal_managed_update() {
+  setup_upgrade; export TEST_IMMICH_V4_PATCH=1
+  sed 's/:v3\.4\.3$/:v4.0.1/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
+  sed 's/:v3\.4\.3$/:v4.0.1/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
+  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-server.container" > "$UD/immich-server.container"
+  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-machine-learning.container" > "$UD/immich-machine-learning.container"
+  run bash "$UP" --dry-run; assert_rc 0
+  assert_out 'ghcr.io/immich-app/immich-server:v4.0.0 -> ghcr.io/immich-app/immich-server:v4.0.1'
+  assert_out 'ghcr.io/immich-app/immich-machine-learning:v4.0.0 -> ghcr.io/immich-app/immich-machine-learning:v4.0.1'
+  assert_not_out 'Immich v3 to v4 migration'
+  assert_not_called 'podman pull'; assert_not_called 'systemctl.*restart'
+}
+
 test_immich_v4_major_change_prints_automatic_migration_plan() {
   setup_upgrade
-  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
-  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
+  sed 's/:v3\.4\.3$/:v4.0.1/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
+  sed 's/:v3\.4\.3$/:v4.0.1/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
   # Existing installs do not yet have the new v4 server cache mount.
-  sed '/appdata\/immich\/cache/d' "$FAKE/quadlet/immich-server.container" | sed 's/:v4\.0\.0$/:v3.4.3/' > "$UD/immich-server.container"
+  sed '/appdata\/immich\/cache/d' "$FAKE/quadlet/immich-server.container" | sed 's/:v4\.0\.1$/:v3.4.3/' > "$UD/immich-server.container"
   run bash "$UP" --dry-run; assert_rc 0
   assert_out 'Update every Immich phone app to v3 or v4'
   assert_out 'make and verify a private PostgreSQL dump'
@@ -150,14 +163,14 @@ test_immich_v4_upgrade_verifies_db_dump_before_applying_release_units() {
   require_linux || return 0
   setup_upgrade; export TEST_IMMICH_V4=1
   mkdir -p "$HOME/homeserver/appdata/immich"
-  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
-  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
-  sed '/appdata\/immich\/cache/d' "$FAKE/quadlet/immich-server.container" | sed 's/:v4\.0\.0$/:v3.4.3/' > "$UD/immich-server.container"
-  sed 's/:v4\.0\.0$/:v3.4.3/' "$FAKE/quadlet/immich-machine-learning.container" > "$UD/immich-machine-learning.container"
+  sed 's/:v3\.4\.3$/:v4.0.1/' "$FAKE/quadlet/immich-server.container" > "$FAKE/quadlet/immich-server.container.new"; mv "$FAKE/quadlet/immich-server.container.new" "$FAKE/quadlet/immich-server.container"
+  sed 's/:v3\.4\.3$/:v4.0.1/' "$FAKE/quadlet/immich-machine-learning.container" > "$FAKE/quadlet/immich-machine-learning.container.new"; mv "$FAKE/quadlet/immich-machine-learning.container.new" "$FAKE/quadlet/immich-machine-learning.container"
+  sed '/appdata\/immich\/cache/d' "$FAKE/quadlet/immich-server.container" | sed 's/:v4\.0\.1$/:v3.4.3/' > "$UD/immich-server.container"
+  sed 's/:v4\.0\.1$/:v3.4.3/' "$FAKE/quadlet/immich-machine-learning.container" > "$UD/immich-machine-learning.container"
   run bash "$UP" --yes; assert_rc 0
-  assert_file_has "$UD/immich-server.container" 'Image=ghcr.io/immich-app/immich-server:v4.0.0'
+  assert_file_has "$UD/immich-server.container" 'Image=ghcr.io/immich-app/immich-server:v4.0.1'
   assert_file_has "$UD/immich-server.container" 'appdata/immich/cache:/cache:Z'
-  assert_file_has "$UD/immich-machine-learning.container" 'Image=ghcr.io/immich-app/immich-machine-learning:v4.0.0'
+  assert_file_has "$UD/immich-machine-learning.container" 'Image=ghcr.io/immich-app/immich-machine-learning:v4.0.1'
   assert_called 'podman exec immich-database'
   assert_called 'systemctl --user restart immich-server.service immich-machine-learning.service'
   local dump; dump="$(find "$HOME/homeserver/db-dumps" -type f -name 'immich-pre-v4-*.sql.gz' | head -1)"
@@ -166,7 +179,7 @@ test_immich_v4_upgrade_verifies_db_dump_before_applying_release_units() {
 
 test_immich_v4_is_left_unchanged_when_the_managed_release_still_pins_v3() {
   setup_upgrade
-  sed 's/:v3\.4\.3$/:v4.0.0/' "$FAKE/quadlet/immich-server.container" > "$UD/immich-server.container"
+  sed 's/:v3\.4\.3$/:v4.0.1/' "$FAKE/quadlet/immich-server.container" > "$UD/immich-server.container"
   run bash "$UP" --dry-run; assert_rc 0
   assert_out 'Immich v4 is installed, but this Dominara release still pins Immich v3.'
   assert_out '`dominara upgrade` will leave Immich unchanged'
