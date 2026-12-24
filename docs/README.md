@@ -6,6 +6,7 @@
 | [Manage your server](MANAGE.md) and [module commands](MODULE_COMMANDS.md) | Everyday operations, service checks and troubleshooting. |
 | [Find your server](NETWORK_DISCOVERY.md) | Look up and remember a server from a macOS or Windows workstation. |
 | [Runbook](RUNBOOK.md) | Deployment, upgrading, rollback and recovery. |
+| [Immich v4 migration](IMMICH_V4_MIGRATION.md) | Immich v3 to v4 prerequisites, client compatibility and database migration staging. |
 | [Hardware profiles](HARDWARE_PROFILES.md) and [hardware acceleration](HARDWARE_ACCELERATION.md) | Compatibility evidence and GPU setup. |
 | [Design decisions](decisions/0001-progressive-context.md) and [project context](PROJECT_CONTEXT.md) | Why the project is arranged this way and how it evolved. |
 | [Host operations](contracts/host.md) and [safety invariants](contracts/safety.md) | Operational boundaries and the tests that enforce them. |

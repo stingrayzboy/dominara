@@ -4,7 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/immich-app/immich-machine-learning:v3.4.3
+Image=ghcr.io/immich-app/immich-machine-learning:v4.0.1
 ContainerName=immich-machine-learning
 Network=immich.network
 Volume=%h/homeserver/appdata/immich/model-cache:/cache:Z
