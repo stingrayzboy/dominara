@@ -800,7 +800,7 @@
       "id": 11,
       "type": "stat",
       "title": "SSD life left",
-      "description": "The drive's wear gauge. It counts down as the flash is written.",
+      "description": "Lowest reported wear remaining across drives: SATA lifetime remaining or 100 minus NVMe percentage used.",
       "gridPos": {
         "x": 16,
         "y": 5,
@@ -813,7 +813,7 @@
       },
       "targets": [
         {
-          "expr": "max without (instance) (smartctl_device_attribute{attribute_value_type=\"value\",attribute_name=\"Percent_Lifetime_Remain\"})",
+          "expr": "max without (instance) (min without (device,attribute_name,attribute_id,attribute_flags_short,attribute_flags_long,attribute_value_type) (smartctl_device_attribute{attribute_value_type=\"value\",attribute_name=~\"Percent_Lifetime_Remain|Media_Wearout_Indicator\"} or clamp(100 - smartctl_device_percentage_used, 0, 100)))",
           "legendFormat": "",
           "instant": false,
           "range": true,

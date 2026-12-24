@@ -78,6 +78,15 @@ test_provisioned_dashboards_use_local_files() {
   echo '{"uid":"logs","title":"Host logs"}' > "$dir/logs.json"
   monitor dashboards; assert_rc 0; assert_out 'logs Host logs'
 }
+test_ssd_wear_panel_supports_sata_and_nvme_exporter_metrics() {
+  local panel f
+  for f in "$REPO/monitoring/grafana/dashboards/performance.json" "$REPO/monitoring/grafana/profiles/nvidia/dashboards/performance.json"; do
+    panel="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next(p["targets"][0]["expr"] for p in d["panels"] if p.get("title")=="SSD life left"))' "$f")"
+    assert_contains "$panel" "Percent_Lifetime_Remain|Media_Wearout_Indicator"
+    assert_contains "$panel" "smartctl_device_percentage_used"
+    assert_contains "$panel" "clamp(100 -"
+  done
+}
 test_failed_monitoring_config_install_is_reported() {
   stub mv 'exit 1'
   run bash "$REPO/scripts/render-units.sh" install "$REPO/monitoring/loki-config.yml" "$SB/loki.yml"

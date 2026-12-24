@@ -114,11 +114,12 @@ if hasmod ai-server; then
     install -m 644 modules/ai-server/models.conf "$H/appdata/ai-config/code/models.conf"; ai_config_changed=1
   fi
 fi
-# the nvidia dashboards show the card's numbers (busy, NVENC, power, fan ...): a small timer writes them for node-exporter. Only a machine with that profile gets it.
-if has node-exporter && [ "$(hs_profile)" = nvidia ]; then
+# GPU and CPU-throttle samples are written for node-exporter. The collector
+# supports Intel and NVIDIA metrics, so install it with node-exporter on every profile.
+if has node-exporter; then
   install -m 755 monitoring/gpu-metrics.sh "$L/gpu-metrics.sh"; mkdir -p "$L/textfile" "$HOME/.config/systemd/user"
   cp systemd-user/gpu-metrics.service systemd-user/gpu-metrics.timer "$HOME/.config/systemd/user/"
-  if [ "$live" = 1 ]; then systemctl --user daemon-reload && systemctl --user enable --now gpu-metrics.timer >/dev/null 2>&1 && echo "  the card's numbers are written every minute for the dashboards (gpu-metrics.timer)"; fi
+  if [ "$live" = 1 ]; then systemctl --user daemon-reload && systemctl --user enable --now gpu-metrics.timer >/dev/null 2>&1 && echo "  GPU and CPU-throttle metrics are collected every 15 seconds for the dashboards"; fi
 fi
 echo "  done"
 
@@ -164,7 +165,12 @@ else
     echo "  HOST_GPU=$gpu, but there is no /dev/dri/renderD128 on this machine: no GPU settings were added"
   fi
   if [ -e /dev/dri/renderD128 ] && [ "$nv_card" = 0 ] && ! id -nG | tr ' ' '\n' | grep -qx render; then
-    echo "  NOTE: you are not in the 'render' group, so Jellyfin cannot use the GPU yet. Run:  sudo usermod -aG render,video $(id -un)   then reboot (once, at the end)."
+    user="$(id -un)"
+    if getent group render | awk -F: -v user="$user" 'index("," $4 ",", "," user ",") { found=1 } END { exit !found }'; then
+      echo "  GPU access is set up for $user; sign out and back in (or reboot once) before Jellyfin uses it"
+    else
+      echo "  GPU access needs the render group. Select Jellyfin's graphics access in the wizard, or run:  sudo usermod -aG render,video $user"
+    fi
   fi
 fi
 # the weekly auto-update schedule (Sunday 04:00 instead of daily); the timer itself is switched on when the services start, below
