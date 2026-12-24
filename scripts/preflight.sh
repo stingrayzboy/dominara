@@ -58,6 +58,18 @@ for p in $paths; do
   case "$src" in /dev/*) ;; *) note "not a local disk ($fst): storage layers not checked"; continue ;; esac
   inv="$(lsblk -s -nbrpo NAME,SIZE,TYPE "$src" 2>/dev/null)"
   if [ -z "$inv" ]; then note "lsblk cannot describe $src: storage layers not checked"; continue; fi
+  # lsblk does not consistently expose LVM free extents as children of the PV.
+  # Query the VG directly when the LVM tools are available; this catches a
+  # large PV with a small root LV even when its lsblk tree looks complete.
+  if command -v lvs >/dev/null 2>&1 && command -v vgs >/dev/null 2>&1; then
+    vg="$(lvs --noheadings --options vg_name "$src" 2>/dev/null | awk 'NF {print $1; exit}')"
+    if [ -n "$vg" ]; then
+      vg_free="$(vgs --noheadings --units b --nosuffix --options vg_free "$vg" 2>/dev/null | awk 'NF {print int($1); exit}')"
+      if [ -n "$vg_free" ] && [ "$vg_free" -gt "$limit" ]; then
+        bad "$(gb "$vg_free") GB in LVM volume group $vg is not assigned to any volume" "Use the free space: sudo lvextend -r -l +100%FREE $src"
+      fi
+    fi
+  fi
   devsize="$(printf '%s\n' "$inv" | awk 'NR==1 {print $2}')"
   # 1a. the filesystem fills its volume
   case "$fst" in ext2|ext3|ext4|xfs)
