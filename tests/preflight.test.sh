@@ -30,6 +30,8 @@ world() {
   stub df 'mp="${@: -1}"; echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; cat "$SB/w/df_$(echo "$mp" | tr / _)" 2>/dev/null || exit 1'
   # lsblk -s ... DEV -> the inverse listing; lsblk ... DEV -> the tree prepared for that device (file named after the device)
   stub lsblk 'last="${@: -1}"; case "$*" in *" -s "*|"-s "*) cat "$SB/w/inv" ;; *) cat "$SB/w/tree.${last##*/}" 2>/dev/null || exit 1 ;; esac'
+  stub lvs 'echo "${LVM_TEST_VG:-vg-root}"'
+  stub vgs 'echo "${LVM_TEST_VG_FREE:-0}"'
 }
 # the LVM partition is EXTRA bytes bigger than the volume on it (and the disk with it), all three listings consistent
 pv_bigger_by() {
@@ -56,6 +58,15 @@ test_unassigned_lvm_space_is_a_failure_with_the_exact_fix() {
   printf '%s\n' "/dev/sda $((203*GiB)) disk" "/dev/sda1 $((1*GiB)) part" "/dev/sda2 $((2*GiB)) part" "/dev/sda3 $((200*GiB)) part" "/dev/mapper/vg-root $((100*GiB)) lvm" > "$SB/w/tree.sda"
   pf; assert_rc 1; assert_out "100.0 GB of the LVM volume group on /dev/sda3 is not assigned to any volume"
   assert_out "sudo lvextend -r -l +100%FREE /dev/mapper/vg-root"; assert_err "1 problem(s)"; assert_not_out "Storage is fully available"; no_changes
+}
+test_lvm_free_space_is_detected_when_lsblk_does_not_show_the_lv_under_its_pv() {
+  require_linux || return 0; world
+  # This matches systems where `lsblk /dev/sda3` shows only the PV partition.
+  printf '%s\n' "/dev/mapper/vg-root $((100*GiB)) lvm" "/dev/sda3 $((1864*GiB)) part" "/dev/sda $((1867*GiB)) disk" > "$SB/w/inv"
+  printf '%s\n' "/dev/sda3 $((1864*GiB)) part" > "$SB/w/tree.sda3"
+  LVM_TEST_VG_FREE=$((1764*GiB)) pf; assert_rc 1
+  assert_out "LVM volume group vg-root is not assigned to any volume"
+  assert_out "sudo lvextend -r -l +100%FREE /dev/mapper/vg-root"
 }
 test_a_small_amount_of_unassigned_space_is_tolerated() {
   require_linux || return 0; world
