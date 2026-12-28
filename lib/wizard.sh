@@ -457,8 +457,9 @@ wiz_offer_mcp() {
   tui_box "Optional read-only AI assistant tools" \
     "A compatible MCP client can ask Dominara about hardware, installed modules and monitoring health." \
     "This sets up an isolated Python environment for the adapter. It does not install an AI model, open a port, or change your services." \
+    "If Ubuntu needs Python venv support, setup asks separately before installing the matching system package with sudo." \
     "You will still need to connect a compatible MCP client. See docs/MCP_OBSERVE.md for details." ""
-  if tui_yesno "Set up the optional MCP OBSERVE adapter now? It downloads a pinned Python package." n; then
+  if tui_yesno "Set up the optional MCP OBSERVE adapter now? It downloads a pinned Python package; missing Python venv support may be offered as a separate system package install." n; then
     if ! "$WIZ_HERE/scripts/setup-mcp-observe.sh" --yes; then
       tui_warn "MCP OBSERVE setup did not finish. Your Dominara services were not changed. See docs/MCP_OBSERVE.md."
     fi

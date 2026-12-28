@@ -44,9 +44,33 @@ trap 'rm -rf -- "$probe_root"' EXIT
 if ! python3 -m venv "$probe_root/venv" >/dev/null 2>&1; then
   python_venv_package="$(python3 -c 'import sys; print("python%d.%d-venv" % sys.version_info[:2])')"
   echo "setup-mcp-observe: Python venv support (ensurepip) is missing." >&2
-  echo "On Ubuntu, install the matching package with: sudo apt install $python_venv_package" >&2
-  echo "Then rerun scripts/setup-mcp-observe.sh. No changes were made to the MCP environment." >&2
-  exit 1
+  if ! command -v apt-get >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1; then
+    echo "Install the matching package with: sudo apt install $python_venv_package" >&2
+    echo "Then rerun scripts/setup-mcp-observe.sh. No changes were made to the MCP environment." >&2
+    exit 1
+  fi
+  if [ ! -t 0 ] || [ ! -t 1 ]; then
+    echo "setup-mcp-observe: cannot request system package installation without an interactive terminal." >&2
+    echo "Install it with: sudo apt install $python_venv_package" >&2
+    echo "Then rerun scripts/setup-mcp-observe.sh. No changes were made to the MCP environment." >&2
+    exit 1
+  fi
+  printf 'Install Python venv support package %s with sudo apt-get? [y/N] ' "$python_venv_package"
+  IFS= read -r install_venv || install_venv=""
+  case "$install_venv" in
+    y|Y|yes|YES) ;;
+    *) echo "MCP OBSERVE setup stopped; no system package or MCP environment was changed."; exit 1 ;;
+  esac
+  if ! sudo apt-get install -y "$python_venv_package"; then
+    echo "setup-mcp-observe: package installation failed. No MCP environment was changed." >&2
+    exit 1
+  fi
+  rm -rf -- "$probe_root/venv"
+  if ! python3 -m venv "$probe_root/venv" >/dev/null 2>&1; then
+    echo "setup-mcp-observe: Python venv support is still unavailable after installing $python_venv_package." >&2
+    echo "No changes were made to the MCP environment." >&2
+    exit 1
+  fi
 fi
 rm -rf -- "$probe_root"
 trap - EXIT

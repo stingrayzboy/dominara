@@ -20,7 +20,80 @@ test_setup_refuses_to_take_over_an_unmarked_environment_folder() {
   assert_rc 1; assert_err "not a Dominara MCP environment"; assert_file_has "$target/keep.txt" "owner data"
 }
 
-test_setup_explains_missing_venv_support_before_changing_the_target() {
+test_setup_declining_venv_package_keeps_system_and_target_unchanged() {
+  local target="$SB/mcp-observe-env" real_python
+  real_python="$(PATH="$ORIG_PATH" command -v python3)"
+  HS_TEST_REAL_PYTHON="$real_python"; export HS_TEST_REAL_PYTHON
+  cat > "$SB/bin/python3" <<'PY'
+#!/usr/bin/env bash
+if [ "$1" = -I ]; then shift; exec "$HS_TEST_REAL_PYTHON" "$@"; fi
+case "$1" in
+  -c)
+    case "$2" in
+      *"sys.version_info >="*) exit 0 ;;
+      *"sys.version_info[:2]"*) echo "python3.14-venv"; exit 0 ;;
+    esac ;;
+  -m) [ "$2" = venv ] && exit 1 ;;
+esac
+exit 4
+PY
+  chmod +x "$SB/bin/python3"
+  stub apt-get 'exit 0'
+  stub sudo 'exit 0'
+  run_pty --expect 'Install Python venv support package python3.14-venv.*=>n' -- env \
+    HS_MCP_OBSERVE_ENV="$target" bash "$REPO/scripts/setup-mcp-observe.sh" --yes
+  unset HS_TEST_REAL_PYTHON
+  assert_rc 1
+  assert_out "MCP OBSERVE setup stopped"
+  assert_not_called '^sudo '
+  assert_no_file "$target"
+}
+
+test_setup_installs_venv_support_only_after_separate_consent() {
+  local target="$SB/mcp-observe-env" real_python
+  real_python="$(PATH="$ORIG_PATH" command -v python3)"
+  HS_TEST_REAL_PYTHON="$real_python"; export HS_TEST_REAL_PYTHON
+  cat > "$SB/bin/python3" <<'PY'
+#!/usr/bin/env bash
+if [ "$1" = -I ]; then shift; exec "$HS_TEST_REAL_PYTHON" "$@"; fi
+case "$1" in
+  -c)
+    case "$2" in
+      *"sys.version_info >="*) exit 0 ;;
+      *"sys.version_info[:2]"*) echo "python3.14-venv"; exit 0 ;;
+    esac ;;
+  -m)
+    [ "$2" = venv ] || exit 4
+    count=0
+    [ ! -f "$HS_MCP_TEST_VENV_CALLS" ] || count="$(cat "$HS_MCP_TEST_VENV_CALLS")"
+    count=$((count + 1)); printf '%s\n' "$count" > "$HS_MCP_TEST_VENV_CALLS"
+    printf 'python venv %s\n' "$count" >> "$CALLS"
+    [ "$count" -gt 1 ] || exit 1
+    mkdir -p "$3/bin"
+    cat > "$3/bin/python" <<'INNER'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$HS_MCP_TEST_PIP_CALLS"
+exit 0
+INNER
+    chmod +x "$3/bin/python"
+    ;;
+  *) exit 4 ;;
+esac
+PY
+  chmod +x "$SB/bin/python3"
+  stub apt-get 'exit 0'
+  stub sudo 'exit 0'
+  run_pty --expect 'Install Python venv support package python3.14-venv.*=>y' -- env \
+    HS_MCP_OBSERVE_ENV="$target" HS_MCP_TEST_VENV_CALLS="$SB/venv.calls" \
+    HS_MCP_TEST_PIP_CALLS="$SB/pip.calls" bash "$REPO/scripts/setup-mcp-observe.sh" --yes
+  unset HS_TEST_REAL_PYTHON
+  assert_rc 0; assert_out "MCP OBSERVE is ready"; assert_file "$target/.dominara-mcp-observe"
+  assert_called '^sudo apt-get install -y python3.14-venv$'
+  assert_before '^sudo apt-get install -y python3.14-venv$' '^python venv 2$'
+  assert_file_has "$SB/pip.calls" "-m pip install"
+}
+
+test_setup_missing_venv_support_in_noninteractive_mode_prints_manual_command() {
   local target="$SB/mcp-observe-env"
   cat > "$SB/bin/python3" <<'PY'
 #!/usr/bin/env bash
@@ -35,10 +108,13 @@ esac
 exit 4
 PY
   chmod +x "$SB/bin/python3"
+  stub apt-get 'exit 0'
+  stub sudo 'exit 0'
   run env HS_MCP_OBSERVE_ENV="$target" bash "$REPO/scripts/setup-mcp-observe.sh" --yes
   assert_rc 1
-  assert_err "Python venv support (ensurepip) is missing"
+  assert_err "cannot request system package installation without an interactive terminal"
   assert_err "sudo apt install python3.14-venv"
+  assert_not_called '^sudo '
   assert_no_file "$target"
 }
 
