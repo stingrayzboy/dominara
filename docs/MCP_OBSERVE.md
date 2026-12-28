@@ -1,0 +1,96 @@
+# Dominara MCP OBSERVE
+
+**Optional local stdio adapter.** The first milestone exposes nine
+read-only tools for platform facts, modules and services, monitoring health,
+backup status, and settings validation.
+It is not installed or started by Dominara, and it opens no listening port.
+If the adapter or its optional dependency is unavailable, the normal
+Dominara commands and services continue to work.
+
+## Authorization and setup
+
+The operating system user that launches the stdio process is the authorized
+caller. That user already has the local read access used by Dominara's
+commands. Do not launch the adapter as root. A remote MCP client can start it
+over SSH, but the SSH account still has its normal shell permissions; this
+adapter does not confine that account to MCP tools. Use a dedicated,
+independently restricted SSH entry point if remote access is needed.
+
+The setup wizard offers this adapter after setup. To install it later from the
+checkout, run:
+
+```bash
+scripts/setup-mcp-observe.sh
+```
+
+The script asks before creating a private optional environment and downloading
+the pinned SDK. It also supports `--dry-run`; `--yes` skips the MCP setup
+prompt after you have reviewed the plan. Python 3.11 or newer with
+venv/ensurepip support is required. If Ubuntu lacks the matching package, such
+as `python3.14-venv`, setup asks separately before installing it with sudo.
+Declining leaves the system and MCP environment unchanged. To run the adapter
+directly:
+
+```bash
+~/.local/share/dominara-mcp/bin/python scripts/mcp-observe.py
+```
+
+Configure an MCP client to launch that final command with the checkout's
+absolute path. Keep stdout reserved for MCP protocol frames. Diagnostics are
+returned as stable error codes; raw command stderr is withheld.
+
+## Tool catalogue
+
+| Tool | Inputs | Output | Existing source |
+| --- | --- | --- | --- |
+| `module_catalog` | none | Module IDs, titles, summaries, kinds and dependencies | `modules/*/module.conf` |
+| `device_summary` | none | Allowlisted CPU, memory, storage and GPU facts | `scripts/probe.sh --facts` |
+| `module_status` | optional `module_id`, validated against manifests | Installed state and a normalized receipt source | `scripts/module.sh status` |
+| `service_status` | optional `module_id`, validated against manifests | Manifest-owned service IDs and fixed systemd states | `systemctl --user show` with unit IDs from manifests |
+| `service_log_summary` | `module_id`, `service_id`, `lines` (1–50) | One fixed redacted event label per journal entry, plus category counts; never raw journal text | `journalctl --user` with the service resolved from manifests |
+| `drift_status` | none | Overall healthy/drifted result only | Existing read-only `scripts/drift.sh` check |
+| `monitoring_health` | none | Readiness result and safe scrape job/health pairs | `scripts/monitoring.sh check` |
+| `backup_status` | none | Sanitized backup and restore-test state and timestamps | `scripts/backup.sh status` |
+| `configuration_check` | none | Validation result and setting count | `scripts/config.sh check` |
+
+Every tool advertises closed input and output JSON schemas; undeclared input
+fields and extra output fields are rejected. Success and error output shapes
+are discriminated by `ok`. The MCP SDK wraps the logical payload under
+`structuredContent.result`. The payload carries schema version `1`; errors use
+`{schema: 1, ok: false, error: {code: ...}}`. Codes include
+`INVALID_MODULE_ID`, `UNKNOWN_MODULE`,
+`INVALID_MANIFEST`, `MODULE_UNAVAILABLE`, `STATUS_UNAVAILABLE`,
+`INVALID_SERVICE_ID`, `INVALID_LINE_LIMIT`, `SERVICE_UNAVAILABLE`,
+`CHECK_FAILED`, `CHECK_INCOMPLETE`, `BACKUP_UNAVAILABLE`, `CONFIG_INVALID`,
+`CONFIG_CHECK_UNAVAILABLE`, `DRIFT_CHECK_UNAVAILABLE`, `TIMEOUT`, `COMMAND_UNAVAILABLE`, `PROBE_FAILED`,
+and output limit errors. Results are capped at 16 KiB while child stdout is
+read. Ordinary child commands have a ten-second deadline; drift has a
+120-second deadline. Commands receive no stdin, use fixed argument arrays,
+and run with a minimal environment plus the validated per-user runtime
+directory needed by systemd and rootless Podman. Their stderr and
+unrecognized output are never returned. The adapter has no arbitrary command,
+path, unit, or environment input and exposes no mutation tool.
+
+Journal contents are never returned: `service_log_summary` maps each bounded
+journal entry to a fixed event label and also returns category counts,
+following the existing redacted media log command. This keeps useful
+per-entry signal while withholding application text that can contain secrets or untrusted
+instructions. `drift_status` runs the existing read-only drift check with its
+configured SSH target and returns only its overall state; it never returns
+the report, diff, host, paths, or SSH diagnostics. The drift check uses
+temporary files and SSH to compare the configured server with this checkout,
+so it may take up to 120 seconds. The adapter reports monitoring failures as
+a generic error instead of inferring causes from human-readable output.
+
+## Validation
+
+Run the adapter contract tests with:
+
+```bash
+bash tests/local-ci.sh mcp-observe
+```
+
+They use synthetic command results and verify allowlisting, input rejection,
+response bounds, timeout behavior, redacted log labels, drift result
+normalization, and that no mutation command can be selected. No live server
+or SSH target is needed for the contract tests.
