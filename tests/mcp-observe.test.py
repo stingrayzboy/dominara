@@ -10,7 +10,7 @@ import types
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SOURCE = Path(__file__).resolve().parents[1] / "scripts" / "mcp-observe.py"
 spec = importlib.util.spec_from_file_location("mcp_observe", SOURCE)
@@ -22,6 +22,140 @@ diagnostics_spec = importlib.util.spec_from_file_location("dominara_diagnostics"
 diagnostics = importlib.util.module_from_spec(diagnostics_spec)
 assert diagnostics_spec.loader is not None
 diagnostics_spec.loader.exec_module(diagnostics)
+
+
+class AuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.now = [100.0]
+        self.revalidate = Mock(return_value=True)
+        self.action = Mock(return_value="done")
+        self.handler = observe.mcp_authorization.OperationHandler(self.revalidate, self.action)
+        self.policy = observe.mcp_authorization.AuthorizationPolicy(
+            execute_enabled=True, operation_handlers={"module.install": self.handler},
+            approval_ttl_seconds=30, approval_provider=lambda _principal, _operation: True,
+            clock=lambda: self.now[0]
+        )
+        self.principal = observe.mcp_authorization.Principal("unix-uid:1000", "session-a")
+        self.other_principal = observe.mcp_authorization.Principal("unix-uid:1001", "session-b")
+        self.other_session = observe.mcp_authorization.Principal("unix-uid:1000", "session-b")
+        self.operation = observe.mcp_authorization.Operation(
+            "module.install", "photos", {"profile": "default", "force": False}
+        )
+
+    def test_observe_and_plan_require_identity_and_execute_is_disabled_by_default(self):
+        policy = observe.mcp_authorization.AuthorizationPolicy()
+        policy.authorize(observe.mcp_authorization.Permission.OBSERVE, self.principal)
+        policy.authorize(observe.mcp_authorization.Permission.PLAN, self.principal)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUTH_IDENTITY_UNAVAILABLE"):
+            policy.authorize(observe.mcp_authorization.Permission.OBSERVE, None)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTE_DISABLED"):
+            policy.authorize(observe.mcp_authorization.Permission.EXECUTE, self.principal)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTE_DISABLED"):
+            policy.issue_approval(self.principal, self.operation)
+
+    def test_approval_requires_confirmation_and_is_bound_to_principal_session_and_parameters(self):
+        declining = observe.mcp_authorization.AuthorizationPolicy(
+            execute_enabled=True, operation_handlers={"module.install": self.handler},
+            approval_provider=lambda _principal, _operation: False,
+        )
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_REQUIRED"):
+            declining.issue_approval(self.principal, self.operation)
+        unavailable = observe.mcp_authorization.AuthorizationPolicy(
+            execute_enabled=True, operation_handlers={"module.install": self.handler},
+        )
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_UNAVAILABLE"):
+            unavailable.issue_approval(self.principal, self.operation)
+        failing_provider = observe.mcp_authorization.AuthorizationPolicy(
+            execute_enabled=True, operation_handlers={"module.install": self.handler},
+            approval_provider=lambda _principal, _operation: (_ for _ in ()).throw(RuntimeError("synthetic-secret")),
+        )
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_UNAVAILABLE") as denied:
+            failing_provider.issue_approval(self.principal, self.operation)
+        self.assertNotIn("synthetic-secret", str(denied.exception))
+        approval = self.policy.issue_approval(self.principal, self.operation)
+        changed = observe.mcp_authorization.Operation(
+            "module.install", "photos", {"profile": "default", "force": True}
+        )
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_WRONG_PRINCIPAL"):
+            self.policy.execute(self.other_principal, self.operation, approval)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_WRONG_PRINCIPAL"):
+            self.policy.execute(self.other_session, self.operation, approval)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_SCOPE_MISMATCH"):
+            self.policy.execute(self.principal, changed, approval)
+        self.action.side_effect = lambda operation: operation.parameters["profile"]
+        self.assertEqual(self.policy.execute(
+            self.principal, self.operation, approval,
+        ), "default")
+        bound_operation = self.action.call_args.args[0]
+        self.assertEqual(bound_operation.parameters, self.operation.parameters)
+        self.assertIsNot(bound_operation.parameters, self.operation.parameters)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_REPLAYED"):
+            self.policy.execute(self.principal, self.operation, approval)
+        self.action.assert_called_once()
+
+    def test_expired_revoked_and_failed_preconditions_never_call_action(self):
+        self.revalidate.reset_mock()
+        self.action.reset_mock()
+        policy = observe.mcp_authorization.AuthorizationPolicy(
+            execute_enabled=True, operation_handlers={"module.install": self.handler},
+            approval_ttl_seconds=30, approval_provider=lambda _principal, _operation: True,
+            clock=lambda: self.now[0],
+        )
+        expired = policy.issue_approval(self.principal, self.operation)
+        self.now[0] = 130.0
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_EXPIRED"):
+            policy.execute(self.principal, self.operation, expired)
+
+        self.now[0] = 131.0
+        revoked = policy.issue_approval(self.principal, self.operation)
+        policy.revoke(self.principal, revoked)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_REVOKED"):
+            policy.execute(self.principal, self.operation, revoked)
+
+        stale = policy.issue_approval(self.principal, self.operation)
+        self.revalidate.return_value = False
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "PRECONDITION_FAILED"):
+            policy.execute(self.principal, self.operation, stale)
+        self.action.assert_not_called()
+
+    def test_disabling_execute_revokes_all_issued_approvals(self):
+        approval = self.policy.issue_approval(self.principal, self.operation)
+        action = self.action
+        self.policy.disable_execution()
+        self.assertFalse(self.policy.execute_enabled)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTE_DISABLED"):
+            self.policy.execute(self.principal, self.operation, approval)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTE_DISABLED"):
+            self.policy.issue_approval(self.principal, self.operation)
+        action.assert_not_called()
+
+    def test_limits_unknown_operations_and_callback_errors_fail_safely(self):
+        with self.assertRaises(ValueError):
+            observe.mcp_authorization.AuthorizationPolicy(approval_ttl_seconds=301)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUTH_UNKNOWN_OPERATION"):
+            self.policy.issue_approval(
+                self.principal, observe.mcp_authorization.Operation("shell.run", "host", {}),
+            )
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUTH_INVALID_OPERATION"):
+            self.policy.issue_approval(
+                self.principal,
+                observe.mcp_authorization.Operation("module.install", "photos", {1: "ambiguous-key"}),
+            )
+        approval = self.policy.issue_approval(self.principal, self.operation)
+        self.revalidate.side_effect = lambda operation: operation.parameters.update({"force": True}) or True
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUTH_INVALID_OPERATION"):
+            self.policy.execute(self.principal, self.operation, approval)
+        approval = self.policy.issue_approval(self.principal, self.operation)
+        self.revalidate.side_effect = RuntimeError("synthetic-secret")
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "PRECONDITION_UNAVAILABLE"):
+            self.policy.execute(self.principal, self.operation, approval)
+        approval = self.policy.issue_approval(self.principal, self.operation)
+        self.revalidate.side_effect = None
+        self.revalidate.return_value = True
+        self.action.side_effect = RuntimeError("synthetic-secret")
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTION_FAILED") as raised:
+            self.policy.execute(self.principal, self.operation, approval)
+        self.assertNotIn("synthetic-secret", str(raised.exception))
 
 
 class ObserveTests(unittest.TestCase):
@@ -450,6 +584,7 @@ class ObserveTests(unittest.TestCase):
 
     def test_server_registers_only_the_read_only_catalogue(self):
         registered = []
+        registered_functions = {}
         instances = []
 
         class FakeSchemaModel:
@@ -477,6 +612,7 @@ class ObserveTests(unittest.TestCase):
                 self.assert_structured = options == {"structured_output": True}
                 def register(function):
                     registered.append(function.__name__)
+                    registered_functions[function.__name__] = function
                     self._tool_manager._tools[function.__name__] = FakeTool()
                     return function
                 return register
@@ -509,6 +645,36 @@ class ObserveTests(unittest.TestCase):
             self.assertEqual(tool.output_schema["additionalProperties"], False)
             self.assertEqual(tool.fn_metadata.output_model.model_config["extra"], "forbid")
         run.assert_not_called()
+
+        with patch.object(
+            observe, "_local_principal",
+            side_effect=observe.mcp_authorization.AuthorizationError("AUTH_IDENTITY_UNAVAILABLE"),
+        ), patch.object(observe, "_module_rows") as module_rows:
+            denied = registered_functions["module_catalog"]()
+        self.assertEqual(denied["error"]["code"], "AUTH_IDENTITY_UNAVAILABLE")
+        module_rows.assert_not_called()
+
+        class BrokenPolicy:
+            def authorize(self, _permission, _principal):
+                raise RuntimeError("synthetic-secret")
+
+        with patch.object(observe, "_AUTHORIZATION", BrokenPolicy()), patch.object(
+            observe, "_module_rows"
+        ) as module_rows:
+            denied = registered_functions["module_catalog"]()
+        self.assertEqual(denied["error"]["code"], "AUTH_STATE_UNAVAILABLE")
+        self.assertNotIn("synthetic-secret", str(denied))
+        module_rows.assert_not_called()
+
+    def test_execute_tool_cannot_be_registered_without_operation_bound_dispatch(self):
+        with self.assertRaisesRegex(RuntimeError, "Only OBSERVE tools"):
+            observe._register_tool(
+                Mock(), observe.module_catalog, observe.mcp_authorization.Permission.EXECUTE
+            )
+        with self.assertRaisesRegex(RuntimeError, "Only OBSERVE tools"):
+            observe._register_tool(
+                Mock(), observe.module_catalog, observe.mcp_authorization.Permission.PLAN
+            )
 
     def test_missing_mcp_sdk_fails_without_calling_dominara_commands(self):
         with patch.dict(sys.modules, {"mcp": None}), patch.object(observe, "_run") as run:
