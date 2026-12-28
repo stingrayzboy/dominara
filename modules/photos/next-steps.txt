@@ -4,3 +4,4 @@ WHY: Immich asks you to create its administrator the first time, in the browser.
 STEP: Open the address above and choose "Getting started". Create the administrator account with a strong password.
 STEP: Install the Immich app on each phone, enter the same address, sign in, and turn on backup so new photos are uploaded as they are taken.
 STEP: Keep your phone on your home Wi-Fi the first time: the first upload of a large library takes hours.
+STEP: Optional: if this server has Intel graphics, Immich can use Quick Sync for video transcoding and OpenVINO for search and face jobs. This may reduce CPU load, though other upload work can still use the CPU. See the Immich acceleration section in docs/HARDWARE_ACCELERATION.md in your Dominara checkout before enabling it.

@@ -187,7 +187,7 @@ hs_rules() {
       running) _rule ok huc "Intel's low-power video encoder is on." none ;;
       not_running)
         if [ -n "$INTEL_GEN" ] && [ "$INTEL_GEN" -ge 8 ]; then
-          _rule warn huc "Intel's low-power video encoder is off, and this processor supports it. Turning it on kept a real server about 8 degrees cooler while converting video. It needs one setting and a restart, which will be offered at the very end." "offer:huc-lowpower"
+          _rule warn huc "Intel's low-power video encoder is off, and this processor supports it. Turning it on kept a real server about 8 degrees cooler while converting video. The optional setup installs firmware, prepares the kernel, and needs a reboot." "offer:huc-lowpower"
         else _rule info huc "Intel's low-power video encoder is off, and this processor is too old to be sure it supports it, so it is left alone." none; fi ;;
       *) _rule info huc "I could not tell whether Intel's low-power video encoder is on (it takes administrator rights to look)." none ;;
     esac

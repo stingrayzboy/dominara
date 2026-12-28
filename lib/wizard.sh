@@ -5,7 +5,7 @@
 
 WIZ_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$WIZ_HERE/lib/profile.sh"
-WIZ_STATE_DIR="${HS_WIZARD_STATE_DIR:-$HOME/.config/homeserver}"; WIZ_OFFERS=""; WIZ_HW_ACCEPT=""; WIZ_VIRT=none; WIZ_HW_LOOKED=0
+WIZ_STATE_DIR="${HS_WIZARD_STATE_DIR:-$HOME/.config/homeserver}"; WIZ_OFFERS=""; WIZ_HW_ACCEPT=""; WIZ_VIRT=none; WIZ_HW_LOOKED=0; WIZ_HUC_UNKNOWN=0
 WIZ_QDIR="$WIZ_HERE/quadlet"; WIZ_UDIR="${HS_LC_UNITDIR:-$HOME/.config/containers/systemd}"
 WIZ_QR=1; WIZ_DRY=0; WIZ_YES=0; WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""
 
@@ -52,9 +52,14 @@ wiz_status() {
 
 # wiz_hardware: look at this computer and say what it means (the probe's decisions). Sets WIZ_REFUSED, WIZ_SETTINGS, WIZ_DROP.
 wiz_hardware() {
-  local facts decisions level id text effect mark
-  WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""; WIZ_OFFERS=""; WIZ_VIRT=none; WIZ_HW_LOOKED=1
+  local facts decisions level id text effect mark vendors gen node huc
+  WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""; WIZ_OFFERS=""; WIZ_VIRT=none; WIZ_HW_LOOKED=1; WIZ_HUC_UNKNOWN=0
   facts="$("$WIZ_HERE/scripts/probe.sh" --facts)"; decisions="$("$WIZ_HERE/scripts/probe.sh" --decide)"
+  vendors="$(printf '%s\n' "$facts" | sed -n 's/^GPU_VENDORS="\(.*\)"/\1/p' | head -1)"
+  gen="$(printf '%s\n' "$facts" | sed -n 's/^INTEL_GEN=//p' | head -1)"
+  node="$(printf '%s\n' "$facts" | sed -n 's/^GPU_RENDER_NODE=//p' | head -1)"
+  huc="$(printf '%s\n' "$facts" | sed -n 's/^HUC=//p' | head -1)"
+  if [ "$vendors" = intel ] && [ "$node" = yes ] && [ "$huc" = unknown ] && [ -n "$gen" ] && [ "$gen" -ge 8 ]; then WIZ_HUC_UNKNOWN=1; fi
   tui_say "I looked at this computer:"
   while IFS='|' read -r level id text effect; do
     [ -n "$level" ] || continue
@@ -157,6 +162,14 @@ wiz_prereq_run() {
   [ "$WIZ_GROUPS" = 0 ] || sudo usermod -aG render,video "$(id -un)" || tui_warn "I could not add you to the graphics groups: video will use the processor until you do."
   return 0
 }
+# wiz_immich_gpu_note IDS: point out the optional Intel acceleration path before Immich is installed.
+# This is informational only; enabling it remains a separate, explicit host configuration step.
+wiz_immich_gpu_note() {
+  case " $1 " in *" photos "*) ;; *) return 0 ;; esac
+  case " $WIZ_SETTINGS " in
+    *" HOST_GPU=intel "*) printf '%s' "Intel graphics are available: Immich can use Quick Sync for video transcoding and OpenVINO for search and face jobs, which may reduce CPU load. This is optional; see docs/HARDWARE_ACCELERATION.md. Other upload work can still use the CPU." ;;
+  esac
+}
 # wiz_ask_updates IDS: Jellyfin updating itself is a behaviour nobody asked for, so it is a question (at a keyboard) and the answer is the safe one, no, otherwise.
 # The answer is written to the wizard's own layer as UPDATE_UNITS (empty = nothing updates itself) and said on the review screen.
 WIZ_UPDATE_NOTE=""
@@ -175,17 +188,23 @@ wiz_ask_updates() {
 # wiz_review IDS: the plan in plain words; returns 0 if the person says go
 # ---- hardware offers: what this computer can do that the chosen modules would not use on their own ----------------------------------
 # The probe says what the hardware can do; the wizard OFFERS it (never silently). An offer is listed on the review screen, asked about at a keyboard
-# (default yes), and skipped with --yes or --dry-run (they say "offered, not done" and name the command for later). Today: the NVIDIA card for
-# Jellyfin (driver + container toolkit; needs a restart) and disk health for Grafana (a read-only exporter for the NVMe/SATA disks).
+# (default yes), and skipped with --yes or --dry-run (they say "offered, not done" and name the command for later). Today: NVIDIA for Jellyfin,
+# Intel GuC/HuC firmware for Jellyfin, and disk health for Grafana.
 wiz_hw_candidates() {
-  local ids=" $1 "; WIZ_HW_CAND=""
+  local ids=" $1 " pending_huc=0; WIZ_HW_CAND=""
+  [ -e "$WIZ_STATE_DIR/pending-hardware" ] && grep -qx intel-lowpower "$WIZ_STATE_DIR/pending-hardware" && pending_huc=1
   case " $WIZ_OFFERS " in *" nvidia "*) case "$ids" in *" media "*) WIZ_HW_CAND="$WIZ_HW_CAND nvidia" ;; esac ;; esac
+  if [ "$pending_huc" = 0 ]; then
+    case " $WIZ_OFFERS " in *" huc-lowpower "*) case "$ids" in *" media "*) WIZ_HW_CAND="$WIZ_HW_CAND intel-lowpower" ;; esac ;; esac
+    if [ "$WIZ_HUC_UNKNOWN" = 1 ]; then case "$ids" in *" media "*) WIZ_HW_CAND="$WIZ_HW_CAND intel-lowpower" ;; esac; fi
+  fi
   if [ "$WIZ_VIRT" = none ]; then case "$ids" in *" monitoring "*) [ -e "${HS_SMART_UNIT:-/etc/containers/systemd/smartctl-exporter.container}" ] || WIZ_HW_CAND="$WIZ_HW_CAND smart" ;; esac; fi
   WIZ_HW_CAND="${WIZ_HW_CAND# }"
 }
 wiz_hw_text() {
   case "$1" in
     nvidia) printf '%s' "use the NVIDIA graphics card for video in Jellyfin (installs NVIDIA's driver and container toolkit from NVIDIA's own package source; a restart is needed afterwards)" ;;
+    intel-lowpower) printf '%s' "check Intel HuC with administrator access and, if needed, install/update linux-firmware, enable GuC/HuC, and reboot when the server is idle" ;;
     smart) printf '%s' "show your disks' health in Grafana (a small read-only exporter container for the NVMe and SATA disks it finds)" ;;
   esac
 }
@@ -215,6 +234,19 @@ wiz_hw_run() {
           # a new driver only works after a restart; remember that, and finish the setup (Jellyfin, dashboards) by itself the next time
           if ! hs_nvidia_ready; then mkdir -p "$WIZ_STATE_DIR"; grep -qx nvidia "$WIZ_STATE_DIR/pending-hardware" 2>/dev/null || echo nvidia >> "$WIZ_STATE_DIR/pending-hardware"; fi
         else tui_warn "The NVIDIA setup did not finish. Your other choices are not affected. Try again later:  $(hs_brand_cmd) hardware"; fi ;;
+      intel-lowpower)
+        if "$WIZ_HERE/scripts/setup-intel-lowpower.sh" --check; then
+          tui_ok "Intel HuC firmware is already running. Test Jellyfin playback before enabling its low-power H.264 option."
+        else
+          local check_rc=$?
+          if [ "$check_rc" = 1 ]; then
+            tui_say "Preparing Intel's low-power encoder support ..."
+            if "$WIZ_HERE/scripts/setup-intel-lowpower.sh" --yes; then
+              mkdir -p "$WIZ_STATE_DIR"
+              grep -qx intel-lowpower "$WIZ_STATE_DIR/pending-hardware" 2>/dev/null || echo intel-lowpower >> "$WIZ_STATE_DIR/pending-hardware"
+            else tui_warn "Intel low-power setup did not finish. Your other choices are not affected. Try again later:  $(hs_brand_cmd) hardware"; fi
+          else tui_warn "I could not read Intel HuC status with administrator access, so setup was left alone. Try again later:  $(hs_brand_cmd) hardware"; fi
+        fi ;;
       smart)
         tui_say "Setting up disk health for Grafana ..."
         "$WIZ_HERE/scripts/setup-smart.sh" --yes || tui_warn "Disk health could not be set up. Your other choices are not affected. Try again later:  $(hs_brand_cmd) hardware" ;;
@@ -235,9 +267,19 @@ wiz_clear_stale_gpu() { wiz_stale_gpu || return 0; hs_wizard_unset host HOST_GPU
 # normal install for what is already installed (the engine skips what is done), which is where those steps live. It also repairs a server whose card is
 # ready but was left switched off by an older setup (the stale HOST_GPU="none" above).
 wiz_finish_hardware() {
-  local f="$WIZ_STATE_DIR/pending-hardware" id cont="" pend=0 stale=0 media=0
+  local f="$WIZ_STATE_DIR/pending-hardware" id cont="" pend=0 stale=0 media=0 hucpend=0
   [ -e "$f" ] && grep -qx nvidia "$f" && pend=1
-  [ -e "$f" ] && [ "$pend" = 0 ] && rm -f "$f"
+  [ -e "$f" ] && grep -qx intel-lowpower "$f" && hucpend=1
+  if [ "$hucpend" = 1 ] && "$WIZ_HERE/scripts/setup-intel-lowpower.sh" --verify; then
+    awk '$0 != "intel-lowpower"' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    [ -s "$f" ] || rm -f "$f"
+    hucpend=0
+    WIZ_HUC_UNKNOWN=0
+    tui_ok "Intel HuC firmware is running. VAAPI can use it; enable Jellyfin's Intel low-power H.264 option only after a test transcode succeeds. If playback fails, turn that option off again."
+  elif [ "$hucpend" = 1 ]; then
+    tui_warn "Intel low-power setup is waiting for a reboot. When the server is idle, run:  sudo reboot   Then run  $(hs_brand_cmd) hardware"
+  fi
+  [ -e "$f" ] && [ "$pend" = 0 ] && [ "$hucpend" = 0 ] && rm -f "$f"
   hs_nvidia_ready && wiz_stale_gpu && stale=1
   [ "$pend" = 1 ] || [ "$stale" = 1 ] || return 0
   if ! hs_nvidia_ready; then tui_warn "The NVIDIA setup is waiting for a restart:  sudo reboot   (then run  $(hs_brand_cmd)  again and it finishes by itself)"; return 0; fi
@@ -265,7 +307,7 @@ wiz_flow_hardware() {
 }
 
 wiz_review() {
-  local ids="$1" id ram=0 addr k p lines=() shown="" kv
+  local ids="$1" id ram=0 addr k p lines=() shown="" kv immich_gpu_note
   addr="$(wiz_addr)"
   wiz_ask_updates "$ids"
   wiz_hw_ask "$ids"
@@ -306,6 +348,8 @@ wiz_review() {
     for k in $MOD_PORTS; do p="${!k:-}"; [ -n "$p" ] && lines+=("      will be at http://$(hs_web_address "$k" "$addr"):$p"); done
   done
   for id in $WIZ_HW_ACCEPT; do lines+=("" "Also, because of this computer: $(wiz_hw_text "$id")"); done
+  immich_gpu_note="$(wiz_immich_gpu_note "$ids")"
+  [ -z "$immich_gpu_note" ] || lines+=("" "Optional for Immich: $immich_gpu_note")
   wiz_prereq "$ids"
   local pre=(); while IFS= read -r a; do [ -z "$a" ] || pre+=("$a"); done < <(wiz_prereq_lines)
   tui_box "This is what I will do" "${lines[@]}" "" "About $ram MB of memory in all. Nothing is installed until you say yes." ${WIZ_UPDATE_NOTE:+"$WIZ_UPDATE_NOTE"} ${pre[@]+"" "First, with your administrator password:" "${pre[@]}"}
