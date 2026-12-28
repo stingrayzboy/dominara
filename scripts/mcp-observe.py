@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import Any, Literal, NotRequired, TypedDict, cast
+from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -35,17 +35,21 @@ ErrorCode = Literal[
 ]
 
 
-class ErrorDetail(TypedDict):
+class StrictTypedDict(TypedDict):
+    __pydantic_config__ = {"extra": "forbid"}
+
+
+class ErrorDetail(StrictTypedDict):
     code: ErrorCode
 
 
-class ErrorResult(TypedDict):
+class ErrorResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[False]
     error: ErrorDetail
 
 
-class ModuleItem(TypedDict):
+class ModuleItem(StrictTypedDict):
     id: str
     title: str
     summary: str
@@ -53,13 +57,13 @@ class ModuleItem(TypedDict):
     requires: list[str]
 
 
-class CatalogResult(TypedDict):
+class CatalogResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     modules: list[ModuleItem]
 
 
-class StatusItem(TypedDict):
+class StatusItem(StrictTypedDict):
     id: str
     title: str
     kind: str
@@ -67,31 +71,31 @@ class StatusItem(TypedDict):
     receipt: str
 
 
-class StatusResult(TypedDict):
+class StatusResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     modules: list[StatusItem]
 
 
-class TargetItem(TypedDict):
+class TargetItem(StrictTypedDict):
     job: str
     health: Literal["up", "down", "unknown", "missing"]
 
 
-class MonitoringResult(TypedDict):
+class MonitoringResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     result: Literal["healthy"]
     targets: list[TargetItem]
 
 
-class DeviceResult(TypedDict):
+class DeviceResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     facts: "DeviceFacts"
 
 
-class DeviceFacts(TypedDict, total=False):
+class DeviceFacts(StrictTypedDict, total=False):
     arch: NotRequired[str]
     cpu_model: NotRequired[str]
     cpu_cores: NotRequired[str]
@@ -113,19 +117,28 @@ class DeviceFacts(TypedDict, total=False):
     pcie_x16_free: NotRequired[str]
 
 
-class ServiceItem(TypedDict):
+class ServiceItem(StrictTypedDict):
     module_id: str
     service_id: str
     state: Literal["active", "inactive", "failed", "activating", "deactivating", "unknown"]
 
 
-class ServiceResult(TypedDict):
+class ServiceResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     services: list[ServiceItem]
 
 
-class LogResult(TypedDict):
+class LogCategories(StrictTypedDict):
+    permission_denied: int
+    storage_full: int
+    port_conflict: int
+    error: int
+    lifecycle: int
+    other: int
+
+
+class LogResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     module_id: str
@@ -133,16 +146,16 @@ class LogResult(TypedDict):
     lines_examined: int
     truncated: bool
     events: list[Literal["permission_denied", "storage_full", "port_conflict", "error", "lifecycle", "other"]]
-    categories: dict[str, int]
+    categories: LogCategories
 
 
-class DriftResult(TypedDict):
+class DriftResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     result: Literal["healthy", "drifted"]
 
 
-class BackupResult(TypedDict):
+class BackupResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     result: Literal["healthy", "degraded"]
@@ -154,11 +167,22 @@ class BackupResult(TypedDict):
     restore_test: str
 
 
-class ConfigResult(TypedDict):
+class ConfigResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     valid: Literal[True]
     setting_count: int
+
+
+ModuleCatalogOutput = CatalogResult | ErrorResult
+DeviceSummaryOutput = DeviceResult | ErrorResult
+ModuleStatusOutput = StatusResult | ErrorResult
+ServiceStatusOutput = ServiceResult | ErrorResult
+ServiceLogOutput = LogResult | ErrorResult
+DriftStatusOutput = DriftResult | ErrorResult
+MonitoringHealthOutput = MonitoringResult | ErrorResult
+BackupStatusOutput = BackupResult | ErrorResult
+ConfigurationCheckOutput = ConfigResult | ErrorResult
 
 
 def _error(code: str) -> ErrorResult:
@@ -259,7 +283,7 @@ def _status_rows() -> dict[str, dict[str, str]]:
     return rows
 
 
-def module_catalog() -> CatalogResult | ErrorResult:
+def module_catalog() -> ModuleCatalogOutput:
     """List the supported module IDs and their non-sensitive manifest metadata."""
     try:
         modules = []
@@ -276,7 +300,7 @@ def module_catalog() -> CatalogResult | ErrorResult:
         return _error(exc.code)
 
 
-def device_summary() -> DeviceResult | ErrorResult:
+def device_summary() -> DeviceSummaryOutput:
     """Return allowlisted CPU, memory, storage and GPU facts from the host probe."""
     allowed = {
         "ARCH", "CPU_MODEL", "CPU_CORES", "INTEL_GEN", "MEM_MB", "MEM_AVAILABLE_MB",
@@ -300,7 +324,7 @@ def device_summary() -> DeviceResult | ErrorResult:
         return _error(exc.code)
 
 
-def module_status(module_id: str | None = None) -> StatusResult | ErrorResult:
+def module_status(module_id: str | None = None) -> ModuleStatusOutput:
     """Return module state from the existing read-only module status command."""
     try:
         if module_id is not None and (not isinstance(module_id, str) or not MODULE_RE.fullmatch(module_id)):
@@ -334,7 +358,7 @@ def _service_units(known: dict[str, dict[str, str]], module_id: str | None = Non
     return units
 
 
-def service_status(module_id: str | None = None) -> ServiceResult | ErrorResult:
+def service_status(module_id: str | None = None) -> ServiceStatusOutput:
     """List manifest-owned services and return their fixed systemd active states."""
     try:
         known = _module_rows()
@@ -359,7 +383,7 @@ def service_status(module_id: str | None = None) -> ServiceResult | ErrorResult:
         return _error(exc.code)
 
 
-def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> LogResult | ErrorResult:
+def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> ServiceLogOutput:
     """Return bounded fixed event labels without exposing journal text."""
     try:
         if not isinstance(lines, int) or isinstance(lines, bool) or not 1 <= lines <= 50:
@@ -405,7 +429,7 @@ def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> Log
         return _error(exc.code)
 
 
-def drift_status() -> DriftResult | ErrorResult:
+def drift_status() -> DriftStatusOutput:
     """Run the existing read-only drift check and return only its overall state."""
     try:
         rc, output = _run([str(SCRIPTS / "drift.sh")], timeout=120)
@@ -418,7 +442,7 @@ def drift_status() -> DriftResult | ErrorResult:
         return _error("DRIFT_CHECK_UNAVAILABLE" if exc.code == "OUTPUT_TOO_LARGE" else exc.code)
 
 
-def backup_status() -> BackupResult | ErrorResult:
+def backup_status() -> BackupStatusOutput:
     """Parse safe backup and restore facts from Dominara's read-only status command."""
     try:
         rc, output = _run([str(SCRIPTS / "backup.sh"), "status"])
@@ -463,7 +487,7 @@ def backup_status() -> BackupResult | ErrorResult:
         return _error(exc.code)
 
 
-def configuration_check() -> ConfigResult | ErrorResult:
+def configuration_check() -> ConfigurationCheckOutput:
     """Validate Dominara settings without returning values, paths or environment names."""
     try:
         rc, output = _run([str(SCRIPTS / "config.sh"), "check"])
@@ -477,7 +501,7 @@ def configuration_check() -> ConfigResult | ErrorResult:
         return _error(exc.code)
 
 
-def monitoring_health() -> MonitoringResult | ErrorResult:
+def monitoring_health() -> MonitoringHealthOutput:
     """Run Dominara's read-only monitoring readiness and scrape-target check."""
     try:
         rc, output = _run([str(SCRIPTS / "monitoring.sh"), "check"])
@@ -496,21 +520,42 @@ def monitoring_health() -> MonitoringResult | ErrorResult:
         return _error(exc.code)
 
 
+def _register_tool(server: Any, function: Any) -> None:
+    """Register a strict, structured tool with the pinned MCP SDK."""
+    server.tool(structured_output=True)(function)
+    try:
+        tool = server._tool_manager._tools[function.__name__]
+    except (AttributeError, KeyError) as exc:
+        raise RuntimeError("The pinned MCP SDK tool registry is unavailable.") from exc
+    tool.fn_metadata.arg_model.model_config["extra"] = "forbid"
+    tool.fn_metadata.arg_model.model_rebuild(force=True)
+    tool.parameters["additionalProperties"] = False
+    output_model = tool.fn_metadata.output_model
+    if output_model is None:
+        raise RuntimeError(f"The MCP SDK could not build an output schema for {function.__name__}.")
+    output_model.model_config["extra"] = "forbid"
+    tool.output_schema["additionalProperties"] = False
+
+
 def serve() -> None:
     try:
         from mcp.server import MCPServer
     except ImportError as exc:
         raise SystemExit("Install the optional pinned MCP dependency; see docs/MCP_OBSERVE.md.") from exc
+    from pydantic import Field
+
     server = MCPServer("Dominara read-only OBSERVE")
-    server.tool()(module_catalog)
-    server.tool()(device_summary)
-    server.tool()(module_status)
-    server.tool()(service_status)
-    server.tool()(service_log_summary)
-    server.tool()(drift_status)
-    server.tool()(monitoring_health)
-    server.tool()(backup_status)
-    server.tool()(configuration_check)
+    for function, success_type in (
+        (module_catalog, CatalogResult), (device_summary, DeviceResult),
+        (module_status, StatusResult), (service_status, ServiceResult),
+        (service_log_summary, LogResult), (drift_status, DriftResult),
+        (monitoring_health, MonitoringResult), (backup_status, BackupResult),
+        (configuration_check, ConfigResult),
+    ):
+        function.__annotations__["return"] = Annotated[
+            success_type | ErrorResult, Field(discriminator="ok")
+        ]
+        _register_tool(server, function)
     server.run(transport="stdio")
 
 

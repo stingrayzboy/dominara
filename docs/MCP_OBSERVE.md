@@ -50,7 +50,9 @@ returned as stable error codes; raw command stderr is withheld.
 | `backup_status` | none | Sanitized backup and restore-test state and timestamps | `scripts/backup.sh status` |
 | `configuration_check` | none | Validation result and setting count | `scripts/config.sh check` |
 
-Responses carry schema version `1`. Errors use `{schema: 1, ok: false,
+Every tool advertises closed input and output JSON schemas; undeclared input
+fields and extra output fields are rejected. Success and error output shapes
+are discriminated by `ok`. Responses carry schema version `1`. Errors use `{schema: 1, ok: false,
 error: {code: ...}}`; codes include `INVALID_MODULE_ID`, `UNKNOWN_MODULE`,
 `INVALID_MANIFEST`, `MODULE_UNAVAILABLE`, `STATUS_UNAVAILABLE`,
 `INVALID_SERVICE_ID`, `INVALID_LINE_LIMIT`, `SERVICE_UNAVAILABLE`,

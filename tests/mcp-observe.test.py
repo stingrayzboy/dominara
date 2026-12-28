@@ -195,13 +195,36 @@ Restore test: passed
 
     def test_server_registers_only_the_read_only_catalogue(self):
         registered = []
+        instances = []
+
+        class FakeSchemaModel:
+            def __init__(self):
+                self.model_config = {}
+                self.rebuilt = False
+
+            def model_rebuild(self, force=False):
+                self.rebuilt = force
+
+        class FakeTool:
+            def __init__(self):
+                self.parameters = {}
+                self.output_schema = {}
+                self.fn_metadata = types.SimpleNamespace(
+                    arg_model=FakeSchemaModel(), output_model=FakeSchemaModel()
+                )
 
         class FakeServer:
             def __init__(self, _name):
-                pass
+                self._tool_manager = types.SimpleNamespace(_tools={})
+                instances.append(self)
 
-            def tool(self):
-                return lambda function: registered.append(function.__name__)
+            def tool(self, **options):
+                self.assert_structured = options == {"structured_output": True}
+                def register(function):
+                    registered.append(function.__name__)
+                    self._tool_manager._tools[function.__name__] = FakeTool()
+                    return function
+                return register
 
             def run(self, transport):
                 self.assert_stdio = transport
@@ -211,13 +234,25 @@ Restore test: passed
         server_package.MCPServer = FakeServer
         mcp_package = types.ModuleType("mcp")
         mcp_package.server = server_package
-        with patch.dict(sys.modules, {"mcp": mcp_package, "mcp.server": server_package}), patch.object(observe, "_run") as run:
+        pydantic_package = types.ModuleType("pydantic")
+        pydantic_package.Field = lambda **kwargs: kwargs
+        with patch.dict(sys.modules, {
+            "mcp": mcp_package, "mcp.server": server_package, "pydantic": pydantic_package,
+        }), patch.object(observe, "_run") as run:
             with self.assertRaisesRegex(RuntimeError, "stop after registration"):
                 observe.serve()
         self.assertEqual(registered, [
             "module_catalog", "device_summary", "module_status", "service_status",
             "service_log_summary", "drift_status", "monitoring_health", "backup_status", "configuration_check",
         ])
+        server = instances[0]
+        self.assertTrue(server.assert_structured)
+        for tool in server._tool_manager._tools.values():
+            self.assertEqual(tool.parameters["additionalProperties"], False)
+            self.assertEqual(tool.fn_metadata.arg_model.model_config["extra"], "forbid")
+            self.assertTrue(tool.fn_metadata.arg_model.rebuilt)
+            self.assertEqual(tool.output_schema["additionalProperties"], False)
+            self.assertEqual(tool.fn_metadata.output_model.model_config["extra"], "forbid")
         run.assert_not_called()
 
     def test_missing_mcp_sdk_fails_without_calling_dominara_commands(self):
