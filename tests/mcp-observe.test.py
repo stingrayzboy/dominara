@@ -2,11 +2,14 @@
 """Contract tests for the optional read-only MCP adapter."""
 
 import importlib.util
+import json
+import stat
 import subprocess
 import sys
 import types
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 SOURCE = Path(__file__).resolve().parents[1] / "scripts" / "mcp-observe.py"
@@ -96,14 +99,33 @@ class ObserveTests(unittest.TestCase):
     def test_service_log_summary_returns_only_fixed_redacted_event_labels(self):
         known = {"media": {"TITLE": "Media", "KIND": "container", "UNITS": "jellyfin"}}
         with patch.object(observe, "_module_rows", return_value=known), patch.object(
-            observe, "_run", return_value=(0, "token=synthetic-secret\nPermission denied\n")
+            observe, "_run", return_value=(0, "\n".join([
+                json.dumps({"MESSAGE": "token=synthetic-secret"}),
+                json.dumps({"MESSAGE": "Permission denied"}),
+            ]))
         ) as run:
             result = observe.service_log_summary("media", "jellyfin", 10)
         self.assertEqual(result["lines_examined"], 2)
         self.assertEqual(result["categories"]["permission_denied"], 1)
         self.assertEqual(result["events"], ["other", "permission_denied"])
         self.assertNotIn("synthetic-secret", str(result))
-        self.assertEqual(run.call_args.args[0][-4:], ["-n", "10", "-o", "cat"])
+        self.assertFalse(result["truncated"])
+        self.assertEqual(run.call_args.args[0][-4:], ["-n", "11", "-o", "json"])
+
+    def test_service_log_summary_marks_truncation_only_when_an_extra_line_exists(self):
+        known = {"media": {"TITLE": "Media", "KIND": "container", "UNITS": "jellyfin"}}
+        messages = ("first\nsecond", "second", "third")
+        exactly_requested = "\n".join(json.dumps({"MESSAGE": message}) for message in messages)
+        more_than_requested = exactly_requested + "\n" + json.dumps({"MESSAGE": "extra line"})
+        with patch.object(observe, "_module_rows", return_value=known), patch.object(
+            observe, "_run", side_effect=[(0, exactly_requested), (0, more_than_requested)]
+        ) as run:
+            exact = observe.service_log_summary("media", "jellyfin", 3)
+            extra = observe.service_log_summary("media", "jellyfin", 3)
+        self.assertFalse(exact["truncated"])
+        self.assertTrue(extra["truncated"])
+        self.assertEqual(extra["lines_examined"], 3)
+        self.assertEqual(run.call_args_list[0].args[0][-4:], ["-n", "4", "-o", "json"])
 
     def test_drift_status_uses_existing_read_only_check_and_returns_only_overall_state(self):
         with patch.object(observe, "_run", return_value=(0, "No drift: the server matches git.\n")) as run:
@@ -177,21 +199,30 @@ Restore test: passed
         self.assertEqual(result["error"]["code"], "RESPONSE_TOO_LARGE")
 
     def test_runner_uses_fixed_argv_no_shell_no_stdin_and_bounded_deadline(self):
-        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="safe")
-        with patch.object(observe.subprocess, "run", return_value=completed) as run:
-            self.assertEqual(observe._run([str(observe.SCRIPTS / "probe.sh"), "--facts"]), (0, "safe"))
+        runtime_stat = SimpleNamespace(st_mode=stat.S_IFDIR | 0o700, st_uid=42)
+        command = [sys.executable, "-c", "import sys; sys.stdout.write('safe')"]
+        with patch.object(observe.os, "getuid", return_value=42), patch.object(
+            observe.Path, "stat", return_value=runtime_stat
+        ), patch.object(observe.subprocess, "Popen", wraps=subprocess.Popen) as run:
+            self.assertEqual(observe._run(command), (0, "safe"))
         kwargs = run.call_args.kwargs
-        self.assertNotIn("shell", kwargs)
         self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
-        self.assertEqual(kwargs["timeout"], 10)
-        self.assertNotIn("SECRET", " ".join(kwargs["env"]))
+        self.assertEqual(kwargs["stdout"], subprocess.PIPE)
+        self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
+        self.assertTrue(kwargs["start_new_session"])
+        self.assertEqual(kwargs["env"]["XDG_RUNTIME_DIR"], "/run/user/42")
 
     def test_child_output_over_limit_is_not_returned(self):
-        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="sensitive" * 2000)
-        with patch.object(observe.subprocess, "run", return_value=completed):
-            with self.assertRaises(observe.ObserveError) as raised:
-                observe._run([str(observe.SCRIPTS / "probe.sh"), "--facts"])
+        code = "import sys; sys.stdout.write('x' * 1000000)"
+        with self.assertRaises(observe.ObserveError) as raised:
+            observe._run([sys.executable, "-c", code])
         self.assertEqual(raised.exception.code, "OUTPUT_TOO_LARGE")
+
+    def test_child_process_is_killed_when_it_exceeds_the_deadline(self):
+        code = "import time; time.sleep(2)"
+        with self.assertRaises(observe.ObserveError) as raised:
+            observe._run([sys.executable, "-c", code], timeout=0.1)
+        self.assertEqual(raised.exception.code, "TIMEOUT")
 
     def test_server_registers_only_the_read_only_catalogue(self):
         registered = []

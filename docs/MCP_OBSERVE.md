@@ -44,7 +44,7 @@ returned as stable error codes; raw command stderr is withheld.
 | `device_summary` | none | Allowlisted CPU, memory, storage and GPU facts | `scripts/probe.sh --facts` |
 | `module_status` | optional `module_id`, validated against manifests | Installed state and a normalized receipt source | `scripts/module.sh status` |
 | `service_status` | optional `module_id`, validated against manifests | Manifest-owned service IDs and fixed systemd states | `systemctl --user show` with unit IDs from manifests |
-| `service_log_summary` | `module_id`, `service_id`, `lines` (1–50) | One fixed redacted event label per journal line, plus category counts; never raw journal text | `journalctl --user` with the service resolved from manifests |
+| `service_log_summary` | `module_id`, `service_id`, `lines` (1–50) | One fixed redacted event label per journal entry, plus category counts; never raw journal text | `journalctl --user` with the service resolved from manifests |
 | `drift_status` | none | Overall healthy/drifted result only | Existing read-only `scripts/drift.sh` check |
 | `monitoring_health` | none | Readiness result and safe scrape job/health pairs | `scripts/monitoring.sh check` |
 | `backup_status` | none | Sanitized backup and restore-test state and timestamps | `scripts/backup.sh status` |
@@ -52,22 +52,26 @@ returned as stable error codes; raw command stderr is withheld.
 
 Every tool advertises closed input and output JSON schemas; undeclared input
 fields and extra output fields are rejected. Success and error output shapes
-are discriminated by `ok`. Responses carry schema version `1`. Errors use `{schema: 1, ok: false,
-error: {code: ...}}`; codes include `INVALID_MODULE_ID`, `UNKNOWN_MODULE`,
+are discriminated by `ok`. The MCP SDK wraps the logical payload under
+`structuredContent.result`. The payload carries schema version `1`; errors use
+`{schema: 1, ok: false, error: {code: ...}}`. Codes include
+`INVALID_MODULE_ID`, `UNKNOWN_MODULE`,
 `INVALID_MANIFEST`, `MODULE_UNAVAILABLE`, `STATUS_UNAVAILABLE`,
 `INVALID_SERVICE_ID`, `INVALID_LINE_LIMIT`, `SERVICE_UNAVAILABLE`,
 `CHECK_FAILED`, `CHECK_INCOMPLETE`, `BACKUP_UNAVAILABLE`, `CONFIG_INVALID`,
 `CONFIG_CHECK_UNAVAILABLE`, `DRIFT_CHECK_UNAVAILABLE`, `TIMEOUT`, `COMMAND_UNAVAILABLE`, `PROBE_FAILED`,
-and output limit errors. Results are capped at 16 KiB.
-Child commands have a ten-second deadline, no stdin, fixed argument arrays,
-and a minimal environment. Their stderr and unrecognized output are never
-returned. The adapter has no arbitrary command, path, unit, or environment
-input and exposes no mutation tool.
+and output limit errors. Results are capped at 16 KiB while child stdout is
+read. Ordinary child commands have a ten-second deadline; drift has a
+120-second deadline. Commands receive no stdin, use fixed argument arrays,
+and run with a minimal environment plus the validated per-user runtime
+directory needed by systemd and rootless Podman. Their stderr and
+unrecognized output are never returned. The adapter has no arbitrary command,
+path, unit, or environment input and exposes no mutation tool.
 
 Journal contents are never returned: `service_log_summary` maps each bounded
-line to a fixed event label and also returns category counts, following the
-existing redacted media log command. This keeps useful per-line signal while
-withholding application text that can contain secrets or untrusted
+journal entry to a fixed event label and also returns category counts,
+following the existing redacted media log command. This keeps useful
+per-entry signal while withholding application text that can contain secrets or untrusted
 instructions. `drift_status` runs the existing read-only drift check with its
 configured SSH target and returns only its overall state; it never returns
 the report, diff, host, paths, or SSH diagnostics. The drift check uses

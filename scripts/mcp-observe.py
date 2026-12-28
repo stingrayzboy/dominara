@@ -3,9 +3,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import selectors
+import signal
+import stat
 import subprocess
+import time
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
@@ -199,34 +204,86 @@ def _bounded(value: dict[str, Any]) -> dict[str, Any]:
 
 
 def _run(args: list[str], timeout: int = REQUEST_TIMEOUT_SECONDS) -> tuple[int, str]:
-    """Run a fixed argv against this checkout; never invoke a shell."""
+    """Run a fixed argv with a hard stdout cap and deadline; never invoke a shell."""
     env = {
         "HOME": os.environ.get("HOME", ""),
         "PATH": os.defpath,
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
     }
+    runtime_dir = Path(f"/run/user/{os.getuid()}")
     try:
-        result = subprocess.run(
+        runtime_stat = runtime_dir.stat()
+        if (stat.S_ISDIR(runtime_stat.st_mode) and runtime_stat.st_uid == os.getuid()
+                and stat.S_IMODE(runtime_stat.st_mode) & 0o077 == 0):
+            env["XDG_RUNTIME_DIR"] = str(runtime_dir)
+    except OSError:
+        pass
+    try:
+        process = subprocess.Popen(
             args,
             cwd=ROOT,
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            timeout=timeout,
-            check=False,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            start_new_session=(os.name == "posix"),
         )
-    except subprocess.TimeoutExpired as exc:
-        raise ObserveError("TIMEOUT") from exc
     except OSError as exc:
         raise ObserveError("COMMAND_UNAVAILABLE") from exc
-    if len(result.stdout.encode("utf-8")) > MAX_RESPONSE_BYTES:
-        raise ObserveError("OUTPUT_TOO_LARGE")
-    return result.returncode, result.stdout
+
+    def stop_process() -> None:
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            elif process.poll() is None:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+    output = bytearray()
+    deadline = time.monotonic() + timeout
+    try:
+        if process.stdout is None:
+            raise ObserveError("COMMAND_UNAVAILABLE")
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ObserveError("TIMEOUT")
+                if not selector.select(remaining):
+                    raise ObserveError("TIMEOUT")
+                chunk = os.read(process.stdout.fileno(), min(4096, MAX_RESPONSE_BYTES + 1 - len(output)))
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if len(output) > MAX_RESPONSE_BYTES:
+                    raise ObserveError("OUTPUT_TOO_LARGE")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ObserveError("TIMEOUT")
+        returncode = process.wait(timeout=remaining)
+    except subprocess.TimeoutExpired as exc:
+        stop_process()
+        raise ObserveError("TIMEOUT") from exc
+    except ObserveError:
+        stop_process()
+        raise
+    except OSError as exc:
+        stop_process()
+        raise ObserveError("COMMAND_UNAVAILABLE") from exc
+    finally:
+        if process.stdout is not None:
+            process.stdout.close()
+        if process.poll() is None:
+            stop_process()
+    return returncode, output.decode("utf-8", errors="replace")
 
 
 def _manifest(module_id: str) -> dict[str, str]:
@@ -396,16 +453,22 @@ def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> Ser
             raise ObserveError("INVALID_SERVICE_ID")
         rc, output = _run([
             "journalctl", "--user", "--no-pager", "-u", f"{service_id}.service",
-            "-n", str(lines), "-o", "cat",
+            "-n", str(lines + 1), "-o", "json",
         ])
         if rc != 0:
             raise ObserveError("SERVICE_UNAVAILABLE")
-        rows = output.splitlines()[:lines]
+        try:
+            entries = [json.loads(row) for row in output.splitlines()]
+        except json.JSONDecodeError as exc:
+            raise ObserveError("SERVICE_UNAVAILABLE") from exc
+        truncated = len(entries) > lines
+        rows = entries[:lines]
         events: list[str] = []
         categories = {"permission_denied": 0, "storage_full": 0, "port_conflict": 0,
                       "error": 0, "lifecycle": 0, "other": 0}
-        for row in rows:
-            lower = row.lower()
+        for entry in rows:
+            message = entry.get("MESSAGE", "") if isinstance(entry, dict) else ""
+            lower = message.lower() if isinstance(message, str) else ""
             if "permission denied" in lower:
                 category = "permission_denied"
             elif "no space left" in lower:
@@ -422,7 +485,7 @@ def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> Ser
             events.append(category)
         return _bounded({
             "schema": 1, "ok": True, "module_id": module_id, "service_id": service_id,
-            "lines_examined": len(rows), "truncated": len(rows) == lines,
+            "lines_examined": len(rows), "truncated": truncated,
             "events": events, "categories": categories,
         })
     except ObserveError as exc:
