@@ -76,14 +76,15 @@ cannot run. Validate input and output against versioned schemas.
 | `service_log_excerpt` | Module-scoped journal query | Opt-in log access, scrubbed and bounded; no follow mode. |
 
 The first adapter implements `module_catalog`, `device_summary`,
-`module_status`, `service_status`, `service_log_summary`, `monitoring_health`,
-`backup_status`, and `configuration_check`. Log text is summarized into
-categories and never returned. Expand it only as existing command results can
-be bounded and represented safely. Resolve module IDs from
+`module_status`, `service_status`, `service_log_summary`, `drift_status`,
+`monitoring_health`, `backup_status`, and `configuration_check`. Log text is
+mapped to fixed redacted event labels and never returned. Drift returns only
+the overall result from the existing read-only check. Resolve module IDs from
 manifests and reject unknown fields, arbitrary commands, paths and unit names.
 Use a fixed executable, a minimal environment and no interactive input.
-Reserve stdout for protocol frames. Start with a 10-second request deadline,
-50 log lines and 16 KiB per response; cancel child processes on timeout.
+Reserve stdout for protocol frames. Use a 10-second request deadline (120
+seconds for drift), 50 log lines and 16 KiB per response; cancel child
+processes on timeout.
 Report truncation and timeouts explicitly. Never return raw stderr, keys,
 environment files or prompts. Treat log text as data, never as instructions.
 Some CLI verbs named `check` run inference or privileged tools; review each

@@ -93,7 +93,7 @@ class ObserveTests(unittest.TestCase):
         self.assertEqual(result["services"], [{"module_id": "media", "service_id": "jellyfin", "state": "active"}])
         self.assertEqual(run.call_args.args[0][-1], "jellyfin.service")
 
-    def test_service_log_summary_discards_log_text(self):
+    def test_service_log_summary_returns_only_fixed_redacted_event_labels(self):
         known = {"media": {"TITLE": "Media", "KIND": "container", "UNITS": "jellyfin"}}
         with patch.object(observe, "_module_rows", return_value=known), patch.object(
             observe, "_run", return_value=(0, "token=synthetic-secret\nPermission denied\n")
@@ -101,8 +101,30 @@ class ObserveTests(unittest.TestCase):
             result = observe.service_log_summary("media", "jellyfin", 10)
         self.assertEqual(result["lines_examined"], 2)
         self.assertEqual(result["categories"]["permission_denied"], 1)
+        self.assertEqual(result["events"], ["other", "permission_denied"])
         self.assertNotIn("synthetic-secret", str(result))
         self.assertEqual(run.call_args.args[0][-4:], ["-n", "10", "-o", "cat"])
+
+    def test_drift_status_uses_existing_read_only_check_and_returns_only_overall_state(self):
+        with patch.object(observe, "_run", return_value=(0, "No drift: the server matches git.\n")) as run:
+            result = observe.drift_status()
+        self.assertEqual(result, {"schema": 1, "ok": True, "result": "healthy"})
+        self.assertEqual(run.call_args.args[0], [str(observe.SCRIPTS / "drift.sh")])
+        self.assertEqual(run.call_args.kwargs["timeout"], 120)
+
+        with patch.object(observe, "_run", return_value=(1, "Drift found (✘ above). Secret values are masked.\n")):
+            result = observe.drift_status()
+        self.assertEqual(result["result"], "drifted")
+        self.assertNotIn("Secret values", str(result))
+
+    def test_drift_status_hides_diagnostics_and_maps_failures_to_stable_error(self):
+        with patch.object(observe, "_run", return_value=(1, "ssh error token=synthetic-secret")):
+            result = observe.drift_status()
+        self.assertEqual(result["error"]["code"], "DRIFT_CHECK_UNAVAILABLE")
+        self.assertNotIn("synthetic-secret", str(result))
+        with patch.object(observe, "_run", side_effect=observe.ObserveError("TIMEOUT")):
+            result = observe.drift_status()
+        self.assertEqual(result["error"]["code"], "TIMEOUT")
 
     def test_service_logs_reject_unlisted_service_and_unbounded_line_count(self):
         known = {"media": {"TITLE": "Media", "KIND": "container", "UNITS": "jellyfin"}}
@@ -194,7 +216,7 @@ Restore test: passed
                 observe.serve()
         self.assertEqual(registered, [
             "module_catalog", "device_summary", "module_status", "service_status",
-            "service_log_summary", "monitoring_health", "backup_status", "configuration_check",
+            "service_log_summary", "drift_status", "monitoring_health", "backup_status", "configuration_check",
         ])
         run.assert_not_called()
 

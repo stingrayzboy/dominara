@@ -31,7 +31,7 @@ ErrorCode = Literal[
     "STATUS_UNAVAILABLE", "CHECK_FAILED", "CHECK_INCOMPLETE", "TIMEOUT",
     "COMMAND_UNAVAILABLE", "PROBE_FAILED", "OUTPUT_TOO_LARGE", "RESPONSE_TOO_LARGE",
     "SERVICE_UNAVAILABLE", "INVALID_SERVICE_ID", "INVALID_LINE_LIMIT", "BACKUP_UNAVAILABLE", "CONFIG_INVALID",
-    "CONFIG_CHECK_UNAVAILABLE",
+    "CONFIG_CHECK_UNAVAILABLE", "DRIFT_CHECK_UNAVAILABLE",
 ]
 
 
@@ -132,7 +132,14 @@ class LogResult(TypedDict):
     service_id: str
     lines_examined: int
     truncated: bool
+    events: list[Literal["permission_denied", "storage_full", "port_conflict", "error", "lifecycle", "other"]]
     categories: dict[str, int]
+
+
+class DriftResult(TypedDict):
+    schema: Literal[1]
+    ok: Literal[True]
+    result: Literal["healthy", "drifted"]
 
 
 class BackupResult(TypedDict):
@@ -167,7 +174,7 @@ def _bounded(value: dict[str, Any]) -> dict[str, Any]:
     return _error("RESPONSE_TOO_LARGE")
 
 
-def _run(args: list[str]) -> tuple[int, str]:
+def _run(args: list[str], timeout: int = REQUEST_TIMEOUT_SECONDS) -> tuple[int, str]:
     """Run a fixed argv against this checkout; never invoke a shell."""
     env = {
         "HOME": os.environ.get("HOME", ""),
@@ -183,7 +190,7 @@ def _run(args: list[str]) -> tuple[int, str]:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            timeout=REQUEST_TIMEOUT_SECONDS,
+            timeout=timeout,
             check=False,
             text=True,
             encoding="utf-8",
@@ -353,7 +360,7 @@ def service_status(module_id: str | None = None) -> ServiceResult | ErrorResult:
 
 
 def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> LogResult | ErrorResult:
-    """Summarize bounded service journal events without returning their text."""
+    """Return bounded fixed event labels without exposing journal text."""
     try:
         if not isinstance(lines, int) or isinstance(lines, bool) or not 1 <= lines <= 50:
             raise ObserveError("INVALID_LINE_LIMIT")
@@ -370,6 +377,7 @@ def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> Log
         if rc != 0:
             raise ObserveError("SERVICE_UNAVAILABLE")
         rows = output.splitlines()[:lines]
+        events: list[str] = []
         categories = {"permission_denied": 0, "storage_full": 0, "port_conflict": 0,
                       "error": 0, "lifecycle": 0, "other": 0}
         for row in rows:
@@ -387,12 +395,27 @@ def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> Log
             else:
                 category = "other"
             categories[category] += 1
+            events.append(category)
         return _bounded({
             "schema": 1, "ok": True, "module_id": module_id, "service_id": service_id,
-            "lines_examined": len(rows), "truncated": len(rows) == lines, "categories": categories,
+            "lines_examined": len(rows), "truncated": len(rows) == lines,
+            "events": events, "categories": categories,
         })
     except ObserveError as exc:
         return _error(exc.code)
+
+
+def drift_status() -> DriftResult | ErrorResult:
+    """Run the existing read-only drift check and return only its overall state."""
+    try:
+        rc, output = _run([str(SCRIPTS / "drift.sh")], timeout=120)
+        if rc == 0 and "No drift: the server matches git." in output:
+            return {"schema": 1, "ok": True, "result": "healthy"}
+        if rc == 1 and "Drift found (✘ above)." in output:
+            return {"schema": 1, "ok": True, "result": "drifted"}
+        return _error("DRIFT_CHECK_UNAVAILABLE")
+    except ObserveError as exc:
+        return _error("DRIFT_CHECK_UNAVAILABLE" if exc.code == "OUTPUT_TOO_LARGE" else exc.code)
 
 
 def backup_status() -> BackupResult | ErrorResult:
@@ -484,6 +507,7 @@ def serve() -> None:
     server.tool()(module_status)
     server.tool()(service_status)
     server.tool()(service_log_summary)
+    server.tool()(drift_status)
     server.tool()(monitoring_health)
     server.tool()(backup_status)
     server.tool()(configuration_check)
