@@ -20,6 +20,28 @@ test_setup_refuses_to_take_over_an_unmarked_environment_folder() {
   assert_rc 1; assert_err "not a Dominara MCP environment"; assert_file_has "$target/keep.txt" "owner data"
 }
 
+test_setup_explains_missing_venv_support_before_changing_the_target() {
+  local target="$SB/mcp-observe-env"
+  cat > "$SB/bin/python3" <<'PY'
+#!/usr/bin/env bash
+case "$1" in
+  -c)
+    case "$2" in
+      *"sys.version_info >="*) exit 0 ;;
+      *"sys.version_info[:2]"*) echo "python3.14-venv"; exit 0 ;;
+    esac ;;
+  -m) [ "$2" = venv ] && exit 1 ;;
+esac
+exit 4
+PY
+  chmod +x "$SB/bin/python3"
+  run env HS_MCP_OBSERVE_ENV="$target" bash "$REPO/scripts/setup-mcp-observe.sh" --yes
+  assert_rc 1
+  assert_err "Python venv support (ensurepip) is missing"
+  assert_err "sudo apt install python3.14-venv"
+  assert_no_file "$target"
+}
+
 test_setup_yes_creates_a_private_environment_and_uses_the_pinned_requirements() {
   local target="$SB/mcp-observe-env"
   cat > "$SB/bin/python3" <<'PY'

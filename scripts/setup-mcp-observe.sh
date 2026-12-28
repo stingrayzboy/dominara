@@ -39,6 +39,18 @@ if [ "$yes" = 0 ]; then
   case "$answer" in y|Y|yes|YES) ;; *) echo "Nothing was changed."; exit 1 ;; esac
 fi
 
+probe_root="$(mktemp -d "${TMPDIR:-/tmp}/dominara-mcp-venv-check.XXXXXX")"
+trap 'rm -rf -- "$probe_root"' EXIT
+if ! python3 -m venv "$probe_root/venv" >/dev/null 2>&1; then
+  python_venv_package="$(python3 -c 'import sys; print("python%d.%d-venv" % sys.version_info[:2])')"
+  echo "setup-mcp-observe: Python venv support (ensurepip) is missing." >&2
+  echo "On Ubuntu, install the matching package with: sudo apt install $python_venv_package" >&2
+  echo "Then rerun scripts/setup-mcp-observe.sh. No changes were made to the MCP environment." >&2
+  exit 1
+fi
+rm -rf -- "$probe_root"
+trap - EXIT
+
 mkdir -p "$(dirname "$target")"
 if [ ! -e "$target" ]; then
   mkdir -m 700 "$target"

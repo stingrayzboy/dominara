@@ -25,8 +25,10 @@ scripts/setup-mcp-observe.sh
 
 The script asks before creating a private optional environment and downloading
 the pinned SDK. It also supports `--dry-run`; `--yes` skips the prompt after
-you have reviewed the plan. Python 3.11 or newer is required. To run the
-adapter directly:
+you have reviewed the plan. Python 3.11 or newer with venv/ensurepip support
+is required. Minimal Ubuntu installs may need the matching package, such as
+`python3.14-venv`; setup reports the package name if it is missing. To run
+the adapter directly:
 
 ```bash
 ~/.local/share/dominara-mcp/bin/python scripts/mcp-observe.py
