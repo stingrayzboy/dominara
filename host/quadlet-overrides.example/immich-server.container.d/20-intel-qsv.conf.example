@@ -1,0 +1,8 @@
+# Opt-in Intel Quick Sync access for Immich video transcoding.
+# Copy to ~/.config/containers/systemd/immich-server.container.d/20-qsv.conf
+# only on a host with a working Intel render device under /dev/dri.
+[Container]
+AddDevice=/dev/dri:/dev/dri
+GroupAdd=keep-groups
+Volume=%h/homeserver/appdata/immich/ffmpeg-hwaccel.json:/config/ffmpeg-hwaccel.json:ro,Z
+Environment=IMMICH_CONFIG_FILE=/config/ffmpeg-hwaccel.json

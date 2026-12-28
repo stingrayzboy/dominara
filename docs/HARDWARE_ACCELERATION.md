@@ -106,22 +106,54 @@ On my i5-8500T a single 1080p HEVC 10-bit stream transcoded for an Xbox pushed t
 sudo sh -c 'cat /sys/kernel/debug/dri/*/gt0/uc/huc_info'      # "status: RUNNING" means HuC is loaded
 ```
 
-If it says disabled (the default on this CPU generation), load Intel's HuC firmware (it is already in `linux-firmware`), rebuild, and reboot when the server is idle and cool:
+If the hardware probe finds an Intel GPU with HuC off, the setup wizard can offer to prepare it. You can also run `dominara hardware`. That opt-in action updates `linux-firmware`, adds an owned modprobe drop-in (it leaves an existing `i915` setting alone), rebuilds initramfs and GRUB, and asks you to reboot when the server is idle. It never reboots for you. After the reboot, run `dominara hardware` to verify HuC is running.
+
+For a manual setup on an Ubuntu host using the `i915` driver:
 
 ```bash
-echo "options i915 enable_guc=2" | sudo tee /etc/modprobe.d/i915.conf && sudo update-initramfs -u && sudo reboot
+sudo apt update && sudo apt install -y linux-firmware
+sudo mkdir -p /etc/modprobe.d
+sudo sh -c "echo 'options i915 enable_guc=2' >> /etc/modprobe.d/i915.conf"
+sudo update-initramfs -u && sudo update-grub
+sudo reboot
 ```
 
-Undo it with `sudo rm /etc/modprobe.d/i915.conf && sudo update-initramfs -u`. Then in Jellyfin (Dashboard, Playback, Transcoding) turn on **Enable Intel low-power H.264 hardware encoder** and **Throttle transcodes**. Prove it: a running transcode's command line shows `-low_power 1`.
+After reboot, check `sudo dmesg | grep -E 'i915|xe'` and read the GuC/HuC status under `/sys/kernel/debug/dri/*/gt*/uc/`. Then in Jellyfin (Dashboard, Playback, Transcoding) you can try **Enable Intel low-power H.264 hardware encoder** and **Throttle transcodes**. Prove it: a running transcode's command line shows `-low_power 1`.
+
+Low-power mode may expose different encoder rate-control support from regular VAAPI. If FFmpeg reports that VBR is unsupported and only CQP is available, turn the Jellyfin low-power option back off; regular VAAPI can remain enabled. Do not treat HuC `RUNNING` by itself as proof that Jellyfin playback works.
 
 **My result:** the same stream peaked at about **86 °C** instead of 96 to 100 °C, in short bursts. Lower the player's bitrate cap too (a 12 Mbit/s request is high for 1080p), and prefer direct play: a client that plays the file as it is makes no heat at all. Not every chip supports this; if the video fails after switching it on, switch it off again.
 
-## 5. Other apps that can use the GPU
+## 5. Immich: Intel video and machine-learning acceleration
 
-- **Immich video transcoding:** Administration, Settings, Video Transcoding, Hardware acceleration (QSV, NVENC, VAAPI or RKMPP). The device must be
-  mapped into the `immich-server` container the same way (a drop-in for that unit). Not enabled on my server.
-- **Immich machine learning (search and faces):** accelerated through a *different image variant* (CUDA for NVIDIA, OpenVINO for Intel, ROCm for AMD, plus
-  ARM variants), not a setting. My server runs the plain CPU image. See Immich's documentation before switching.
+These are two separate workloads. Quick Sync can move video transcodes off the CPU. OpenVINO can accelerate Smart Search and Facial Recognition;
+it does not accelerate video transcoding. Both are opt-in and require a working Intel render device on the host. The OpenVINO image can use more
+memory, and Immich describes machine-learning hardware acceleration as experimental.
+
+The repo has example drop-ins for the currently pinned Immich `v4.0.1` images:
+
+1. Copy `host/quadlet-overrides.example/immich-server.container.d/20-intel-qsv.conf.example` to
+   `~/.config/containers/systemd/immich-server.container.d/20-qsv.conf`.
+2. Copy `host/quadlet-overrides.example/immich-machine-learning.container.d/20-openvino.conf.example` to
+   `~/.config/containers/systemd/immich-machine-learning.container.d/20-openvino.conf`.
+3. Copy `host/quadlet-overrides.example/ffmpeg-hwaccel.json.example` to `~/homeserver/appdata/immich/ffmpeg-hwaccel.json`.
+   The config enables QSV and hardware decode. Immich reads this with `IMMICH_CONFIG_FILE`; only the specified FFmpeg keys are locked to this file.
+4. Reload and restart only the two affected services:
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user restart immich-machine-learning.service immich-server.service
+   ```
+5. Check that each container can see `/dev/dri/renderD128`, that the ML image ends in `v4.0.1-openvino`, and that both services are healthy.
+   During a real video transcode, inspect the FFmpeg log for QSV/hardware acceleration options and confirm it is not encoding with `libx264`.
+   During a Smart Search or Facial Recognition job, inspect ML logs for `OpenVINOExecutionProvider`. Grafana's general CPU panel can remain high
+   because other jobs and FFmpeg stages may still use CPU; service health alone does not prove GPU use.
+
+**Server check (28 December 2026):** both containers were healthy, the server API ping returned 200, and both containers could see the Intel render
+node. Immich logged a real video transcode with QSV-accelerated encoding and decoding. The OpenVINO image reports `OpenVINOExecutionProvider` as
+available; an ML inference job was not observed during this check, so actual OpenVINO inference remains unverified.
+
+Keep the ML image version aligned with `quadlet/immich-server.container` when upgrading Immich. To turn either feature off, remove only its
+corresponding drop-in; remove the FFmpeg config and `IMMICH_CONFIG_FILE` line together to return video transcoding to Immich's normal settings.
 
 ## 6. Without a GPU
 

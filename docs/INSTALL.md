@@ -38,7 +38,7 @@ Run `dominara` (or `~/.local/bin/dominara` if that folder isn't on your PATH yet
 
 ## Finish guided setup
 
-The wizard checks memory, disk, graphics, network and ports, then asks what you want to run. Review the selected modules, storage, memory and steps that require administrator access before confirming. A typical install took about 15 minutes after Ubuntu was ready, with up to roughly 7 GB of initial image downloads in the original setup; the selection and connection speed affect both.
+The wizard checks memory, disk, graphics, network and ports, then asks what you want to run. Review the selected modules, storage, memory and steps that require administrator access before confirming. On supported Intel systems it can offer to prepare GuC/HuC for Jellyfin's low-power H.264 encoder; this updates `linux-firmware`, configures the kernel, and asks you to reboot when the server is idle. This is optional, and setup never reboots the server automatically. A typical install took about 15 minutes after Ubuntu was ready, with up to roughly 7 GB of initial image downloads in the original setup; the selection and connection speed affect both.
 
 ![Guided setup reports memory, disk space, graphics and network on an existing server](images/installer-hardware-check.webp)
 
