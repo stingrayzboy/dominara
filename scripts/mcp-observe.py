@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import selectors
@@ -11,10 +12,15 @@ import signal
 import stat
 import subprocess
 import time
+import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+import diagnostics as shared_diagnostics
+
 SCRIPTS = ROOT / "scripts"
 MAX_RESPONSE_BYTES = 16 * 1024
 REQUEST_TIMEOUT_SECONDS = 10
@@ -23,6 +29,7 @@ UNIT_RE = re.compile(r"^[a-z0-9][a-z0-9@_.-]{0,127}$")
 MANIFEST_RE = re.compile(
     r'^(TITLE|SUMMARY|KIND|UNITS|REQUIRES)=(?:"([^"\\$`]*)"|([A-Za-z0-9._/:@%+,=~-]*))[ \t]*(?:#.*)?$'
 )
+_UNSET_TIMESTAMP = object()
 
 
 class ObserveError(Exception):
@@ -52,6 +59,7 @@ class ErrorResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[False]
     error: ErrorDetail
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class ModuleItem(StrictTypedDict):
@@ -66,6 +74,7 @@ class CatalogResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     modules: list[ModuleItem]
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class StatusItem(StrictTypedDict):
@@ -80,24 +89,58 @@ class StatusResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     modules: list[StatusItem]
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class TargetItem(StrictTypedDict):
     job: str
     health: Literal["up", "down", "unknown", "missing"]
+    observed_at: str | None
+    age_seconds: int | None
+    freshness: Literal["fresh", "stale", "unknown"]
 
 
 class MonitoringResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
-    result: Literal["healthy"]
+    result: Literal["healthy", "degraded", "partial", "unavailable"]
+    readiness: "MonitoringReadiness"
     targets: list[TargetItem]
+    truncated: bool
+    diagnostic: shared_diagnostics.DiagnosticResult
+
+
+class GpuReading(StrictTypedDict):
+    name: Literal["homeserver_nvidia_utilization_percent", "homeserver_gpu_frequency_mhz"]
+    value: float
+    source: Literal["nvidia.prom", "gpu.prom"]
+    observed_at: str | None
+    age_seconds: int | None
+    freshness: Literal["fresh", "stale", "unknown"]
+
+
+class GpuMetricsResult(StrictTypedDict):
+    schema: Literal[1]
+    ok: Literal[True]
+    result: Literal["degraded", "partial"]
+    readings: list[GpuReading]
+    unknown: list[str]
+    truncated: bool
+    diagnostic: shared_diagnostics.DiagnosticResult
+
+
+class MonitoringReadiness(StrictTypedDict):
+    prometheus: str
+    loki: str
+    alloy: str
+    grafana: str
 
 
 class DeviceResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     facts: "DeviceFacts"
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class DeviceFacts(StrictTypedDict, total=False):
@@ -110,6 +153,7 @@ class DeviceFacts(StrictTypedDict, total=False):
     disk_free_gb: NotRequired[str]
     virt: NotRequired[str]
     gpu_vendors: NotRequired[str]
+    gpu_render_node: NotRequired[str]
     nvidia_ready: NotRequired[str]
     huc: NotRequired[str]
     thermal_max_c: NotRequired[str]
@@ -132,6 +176,7 @@ class ServiceResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     services: list[ServiceItem]
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class LogCategories(StrictTypedDict):
@@ -152,12 +197,14 @@ class LogResult(StrictTypedDict):
     truncated: bool
     events: list[Literal["permission_denied", "storage_full", "port_conflict", "error", "lifecycle", "other"]]
     categories: LogCategories
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class DriftResult(StrictTypedDict):
     schema: Literal[1]
     ok: Literal[True]
     result: Literal["healthy", "drifted"]
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class BackupResult(StrictTypedDict):
@@ -170,6 +217,7 @@ class BackupResult(StrictTypedDict):
     last_restore_test: str
     last_successful_restore_test: str
     restore_test: str
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 class ConfigResult(StrictTypedDict):
@@ -177,6 +225,27 @@ class ConfigResult(StrictTypedDict):
     ok: Literal[True]
     valid: Literal[True]
     setting_count: int
+    diagnostic: shared_diagnostics.DiagnosticResult
+
+
+class AccelerationService(StrictTypedDict):
+    service_id: str
+    unit_state: Literal["active", "inactive", "failed", "activating", "deactivating", "unknown"]
+    render_device_access: Literal["visible", "not_visible", "not_applicable", "unknown"]
+    nvidia_device_access: Literal["visible", "not_visible", "not_applicable", "unknown"]
+    ffmpeg_hwaccels: list[str]
+
+
+class AccelerationResult(StrictTypedDict):
+    schema: Literal[1]
+    ok: Literal[True]
+    module_id: Literal["media", "photos"]
+    host_gpu_vendors: list[str]
+    intel_huc: Literal["running", "not_running", "unknown"]
+    nvidia_ready: Literal["yes", "no", "unknown"]
+    services: list[AccelerationService]
+    ml_execution_providers: list[str]
+    diagnostic: shared_diagnostics.DiagnosticResult
 
 
 ModuleCatalogOutput = CatalogResult | ErrorResult
@@ -186,12 +255,89 @@ ServiceStatusOutput = ServiceResult | ErrorResult
 ServiceLogOutput = LogResult | ErrorResult
 DriftStatusOutput = DriftResult | ErrorResult
 MonitoringHealthOutput = MonitoringResult | ErrorResult
+GpuMetricsOutput = GpuMetricsResult | ErrorResult
 BackupStatusOutput = BackupResult | ErrorResult
 ConfigurationCheckOutput = ConfigResult | ErrorResult
+HardwareAccelerationOutput = AccelerationResult | ErrorResult
 
 
-def _error(code: str) -> ErrorResult:
-    return {"schema": 1, "ok": False, "error": {"code": cast(ErrorCode, code)}}
+def _scope(
+    module_id: str | None = None,
+    service_id: str | None = None,
+    resource_ids: list[str] | None = None,
+    dependencies: list[str] | None = None,
+) -> shared_diagnostics.DiagnosticScope:
+    return {
+        "module_id": module_id,
+        "service_id": service_id,
+        "resource_ids": (resource_ids or [])[:shared_diagnostics.MAX_ITEMS],
+        "dependencies": (dependencies or [])[:shared_diagnostics.MAX_ITEMS],
+    }
+
+
+def _fact(
+    fact_id: str,
+    source: str,
+    name: str,
+    value: str | int | float | bool | None,
+    *,
+    observed_at: str | None | object = _UNSET_TIMESTAMP,
+    age_seconds: int | None = 0,
+    freshness: Literal["fresh", "stale", "unknown"] = "fresh",
+) -> shared_diagnostics.DiagnosticFact:
+    options = {"age_seconds": age_seconds, "freshness": freshness}
+    if observed_at is _UNSET_TIMESTAMP:
+        return shared_diagnostics.make_fact(fact_id, source, name, value, **options)
+    return shared_diagnostics.make_fact(fact_id, source, name, value, observed_at=cast(str | None, observed_at), **options)
+
+
+def _diagnostic(
+    result: Literal["healthy", "degraded", "partial", "unavailable"],
+    code: str,
+    *,
+    module_id: str | None = None,
+    service_id: str | None = None,
+    resource_ids: list[str] | None = None,
+    dependencies: list[str] | None = None,
+    facts: list[shared_diagnostics.DiagnosticFact] | None = None,
+    hypotheses: list[shared_diagnostics.DiagnosticHypothesis] | None = None,
+    recommendations: list[shared_diagnostics.DiagnosticRecommendation] | None = None,
+    unknown: list[str] | None = None,
+    redacted: bool = False,
+    truncated: bool = False,
+) -> shared_diagnostics.DiagnosticResult:
+    scope_overflow = (
+        len(resource_ids or []) > shared_diagnostics.MAX_ITEMS
+        or len(dependencies or []) > shared_diagnostics.MAX_ITEMS
+    )
+    unknown_items = list(unknown or [])
+    if scope_overflow:
+        unknown_items.append("Scope identifiers were capped at the diagnostic response limit.")
+    return shared_diagnostics.build_diagnostic(
+        result, code, scope=_scope(module_id, service_id, resource_ids, dependencies),
+        facts=facts, hypotheses=hypotheses, recommendations=recommendations,
+        unknown=unknown_items, redacted=redacted, truncated=truncated or scope_overflow,
+    )
+
+
+def _error(
+    code: str,
+    *,
+    module_id: str | None = None,
+    service_id: str | None = None,
+    result: Literal["degraded", "unavailable"] = "unavailable",
+) -> ErrorResult:
+    safe_code = cast(ErrorCode, code)
+    return {
+        "schema": 1,
+        "ok": False,
+        "error": {"code": safe_code},
+        "diagnostic": _diagnostic(
+            result, code, module_id=module_id, service_id=service_id,
+            unknown=["The requested check did not produce enough evidence for a conclusion."],
+            redacted=True,
+        ),
+    }
 
 
 def _bounded(value: dict[str, Any]) -> dict[str, Any]:
@@ -201,6 +347,11 @@ def _bounded(value: dict[str, Any]) -> dict[str, Any]:
     if len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) <= MAX_RESPONSE_BYTES:
         return value
     return _error("RESPONSE_TOO_LARGE")
+
+
+def _finish(value: dict[str, Any], diagnostic: shared_diagnostics.DiagnosticResult) -> dict[str, Any]:
+    value["diagnostic"] = diagnostic
+    return _bounded(value)
 
 
 def _run(args: list[str], timeout: int = REQUEST_TIMEOUT_SECONDS) -> tuple[int, str]:
@@ -321,20 +472,26 @@ def _module_rows() -> dict[str, dict[str, str]]:
 
 
 def _status_rows() -> dict[str, dict[str, str]]:
-    rc, output = _run([str(SCRIPTS / "module.sh"), "status"])
+    rc, output = _run([str(SCRIPTS / "module.sh"), "status", "--json"])
     if rc != 0:
         raise ObserveError("STATUS_UNAVAILABLE")
     known = _module_rows()
     rows: dict[str, dict[str, str]] = {}
-    for line in output.splitlines():
-        fields = line.split(None, 3)
-        if len(fields) < 3 or fields[0] not in known:
-            continue
-        if fields[1] not in {"running", "stopped", "partial", "installed", "found", "absent"}:
-            continue
-        if fields[2] not in {"-", "installer", "adopted", "inferred"}:
-            fields[2] = "unknown"
-        rows[fields[0]] = {"state": fields[1], "receipt": fields[2]}
+    try:
+        payload = json.loads(output)
+        if payload.get("schema") != 1 or payload.get("ok") is not True or not isinstance(payload.get("modules"), list):
+            raise ValueError
+        for item in payload["modules"]:
+            if not isinstance(item, dict) or item.get("id") not in known:
+                raise ValueError
+            state, receipt = item.get("state"), item.get("receipt")
+            if state not in {"running", "stopped", "partial", "installed", "found", "absent"}:
+                raise ValueError
+            if receipt not in {"-", "installer", "adopted", "inferred"}:
+                receipt = "unknown"
+            rows[item["id"]] = {"state": state, "receipt": receipt}
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise ObserveError("STATUS_UNAVAILABLE") from exc
     if set(rows) != set(known):
         raise ObserveError("STATUS_UNAVAILABLE")
     return rows
@@ -352,7 +509,14 @@ def module_catalog() -> ModuleCatalogOutput:
                 "kind": values["KIND"],
                 "requires": values.get("REQUIRES", "").split(),
             })
-        return _bounded({"schema": 1, "ok": True, "modules": modules})
+        return _finish(
+            {"schema": 1, "ok": True, "modules": modules},
+            _diagnostic(
+                "partial", "CATALOG_ONLY",
+                facts=[_fact("modules.count", "module.manifests", "module_count", len(modules))],
+                unknown=["The supported-module catalogue does not establish installed state or service health."],
+            ),
+        )
     except ObserveError as exc:
         return _error(exc.code)
 
@@ -361,7 +525,7 @@ def device_summary() -> DeviceSummaryOutput:
     """Return allowlisted CPU, memory, storage and GPU facts from the host probe."""
     allowed = {
         "ARCH", "CPU_MODEL", "CPU_CORES", "INTEL_GEN", "MEM_MB", "MEM_AVAILABLE_MB",
-        "DISK_FREE_GB", "VIRT", "GPU_VENDORS", "NVIDIA_READY", "HUC", "THERMAL_MAX_C",
+        "DISK_FREE_GB", "VIRT", "GPU_VENDORS", "GPU_RENDER_NODE", "NVIDIA_READY", "HUC", "THERMAL_MAX_C",
         "CHASSIS", "GPU_VRAM_MB", "NVIDIA_VRAM_MB", "NVIDIA_VRAM_FREE_MB", "RAM_SLOTS_FREE",
         "RAM_MAX_GB", "PCIE_X16_FREE",
     }
@@ -376,9 +540,168 @@ def device_summary() -> DeviceSummaryOutput:
                 facts[match.group(1).lower()] = match.group(2) if match.group(2) is not None else match.group(3)
         if not facts:
             raise ObserveError("PROBE_FAILED")
-        return _bounded({"schema": 1, "ok": True, "facts": facts})
+        diagnostic_facts = [
+            _fact(f"host.{name}", "host.probe", name, value)
+            for name, value in sorted(facts.items())
+        ]
+        return _finish(
+            {"schema": 1, "ok": True, "facts": facts},
+            _diagnostic(
+                "partial", "HOST_FACTS_COLLECTED", resource_ids=["host"], facts=diagnostic_facts,
+                unknown=["Hardware facts do not establish application or service readiness."],
+                redacted=True,
+            ),
+        )
     except ObserveError as exc:
         return _error(exc.code)
+
+
+def hardware_acceleration_status(module_id: Literal["media", "photos"]) -> HardwareAccelerationOutput:
+    """Check host GPU facts, container device visibility and available runtime backends."""
+    if module_id not in {"media", "photos"}:
+        return _error("INVALID_MODULE_ID")
+    host = device_summary()
+    if not host.get("ok"):
+        return cast(ErrorResult, host)
+    raw_vendors = host["facts"].get("gpu_vendors", "none")
+    vendors = [item for item in raw_vendors.split() if item in {"intel", "amd", "nvidia", "other"}]
+    render_value = host["facts"].get("gpu_render_node", "no")
+    render_host = render_value == "yes" or bool(re.fullmatch(r"/dev/dri/renderD[0-9]{3}", render_value))
+    intel_huc_value = host["facts"].get("huc", "unknown")
+    intel_huc: Literal["running", "not_running", "unknown"] = intel_huc_value if intel_huc_value in {"running", "not_running"} else "unknown"
+    nvidia_ready_value = host["facts"].get("nvidia_ready", "no")
+    nvidia_ready: Literal["yes", "no", "unknown"] = nvidia_ready_value if nvidia_ready_value in {"yes", "no"} else "unknown"
+    states_payload = service_status(module_id)
+    if not states_payload.get("ok"):
+        return cast(ErrorResult, states_payload)
+    state_by_service = {item["service_id"]: item["state"] for item in states_payload["services"]}
+    service_ids = ["jellyfin"] if module_id == "media" else ["immich-server", "immich-machine-learning"]
+    services: list[AccelerationService] = []
+    diagnostic_facts: list[shared_diagnostics.DiagnosticFact] = [
+        _fact("host.gpu.vendors", "host.probe", "gpu_vendors", ",".join(vendors) or "none"),
+        _fact("host.gpu.render_node", "host.probe", "render_node", render_host),
+        _fact("host.intel.huc", "host.probe", "huc_state", intel_huc),
+        _fact("host.nvidia.ready", "host.probe", "nvidia_container_ready", nvidia_ready),
+    ]
+    inaccessible: list[str] = []
+    backend_missing: list[str] = []
+    incomplete: list[str] = []
+    for service_id in service_ids:
+        raw_state = state_by_service.get(service_id, "unknown")
+        state: Literal["active", "inactive", "failed", "activating", "deactivating", "unknown"] = (
+            raw_state if raw_state in {"active", "inactive", "failed", "activating", "deactivating"} else "unknown"
+        )
+        render_access = "not_applicable" if not render_host else "unknown"
+        nvidia_access = "not_applicable" if "nvidia" not in vendors else "unknown"
+        backends: list[str] = []
+        if state == "active":
+            if render_host:
+                try:
+                    rc, _ = _run(["podman", "exec", service_id, "test", "-r", "/dev/dri/renderD128", "-a", "-w", "/dev/dri/renderD128"])
+                    render_access = "visible" if rc == 0 else "not_visible" if rc == 1 else "unknown"
+                except ObserveError:
+                    render_access = "unknown"
+            if "nvidia" in vendors:
+                try:
+                    rc, _ = _run(["podman", "exec", service_id, "test", "-r", "/dev/nvidia0", "-a", "-w", "/dev/nvidia0"])
+                    nvidia_access = "visible" if rc == 0 else "not_visible" if rc == 1 else "unknown"
+                except ObserveError:
+                    nvidia_access = "unknown"
+            ffmpeg = "/usr/lib/jellyfin-ffmpeg/ffmpeg" if service_id == "jellyfin" else "ffmpeg"
+            ffmpeg_output_valid = False
+            try:
+                rc, output = _run(["podman", "exec", service_id, ffmpeg, "-hide_banner", "-hwaccels"])
+            except ObserveError:
+                rc, output = 1, ""
+            if rc == 0:
+                allowlisted = {"vaapi", "qsv", "cuda", "nvenc", "nvdec", "opencl", "vulkan", "drm"}
+                after_header = False
+                for line in output.splitlines():
+                    if "Hardware acceleration methods:" in line:
+                        after_header = True
+                    elif after_header and line.strip() in allowlisted:
+                        backends.append(line.strip())
+                if not after_header:
+                    incomplete.append(service_id)
+                ffmpeg_output_valid = after_header
+            else:
+                incomplete.append(service_id)
+            if render_access == "not_visible" or nvidia_access == "not_visible":
+                inaccessible.append(service_id)
+            expected_backends = {"vaapi", "qsv"} if "intel" in vendors else {"vaapi"} if "amd" in vendors else set()
+            if "nvidia" in vendors:
+                expected_backends |= {"cuda", "nvenc"}
+            if expected_backends and ffmpeg_output_valid and not expected_backends.intersection(backends):
+                backend_missing.append(service_id)
+        else:
+            incomplete.append(service_id)
+        services.append({
+            "service_id": service_id, "unit_state": state,
+            "render_device_access": render_access, "nvidia_device_access": nvidia_access,
+            "ffmpeg_hwaccels": sorted(set(backends)),
+        })
+        diagnostic_facts.extend([
+            _fact(f"service.{service_id}.render_device", "podman.container", "render_device_access", render_access),
+            _fact(f"service.{service_id}.nvidia_device", "podman.container", "nvidia_device_access", nvidia_access),
+            _fact(f"service.{service_id}.ffmpeg_hwaccels", "container.ffmpeg", "available_hwaccels", ",".join(sorted(set(backends))) or "unknown"),
+        ])
+    providers: list[str] = []
+    providers_valid = False
+    if module_id == "photos" and state_by_service.get("immich-machine-learning") == "active":
+        try:
+            rc, output = _run([
+                "podman", "exec", "immich-machine-learning", "python3", "-c",
+                "import onnxruntime; print(','.join(sorted(onnxruntime.get_available_providers())))",
+            ])
+        except ObserveError:
+            rc, output = 1, ""
+        allowed_providers = {"CPUExecutionProvider", "OpenVINOExecutionProvider", "CUDAExecutionProvider",
+                             "ROCMExecutionProvider", "TensorrtExecutionProvider", "CoreMLExecutionProvider",
+                             "AzureExecutionProvider", "DmlExecutionProvider"}
+        if rc == 0:
+            raw_providers = output.strip().split(",") if output.strip() else []
+            providers = [item for item in raw_providers if item in allowed_providers]
+            if not raw_providers or len(providers) != len(raw_providers):
+                incomplete.append("immich-machine-learning")
+            else:
+                providers_valid = True
+        else:
+            incomplete.append("immich-machine-learning")
+        diagnostic_facts.append(_fact(
+            "service.immich-machine-learning.onnx_providers", "immich.onnxruntime", "available_execution_providers",
+            ",".join(providers) or "unknown",
+        ))
+        hardware_providers = {"OpenVINOExecutionProvider", "CUDAExecutionProvider", "ROCMExecutionProvider", "TensorrtExecutionProvider"}
+        if vendors and providers_valid and not hardware_providers.intersection(providers):
+            backend_missing.append("immich-machine-learning")
+    issues = sorted(set(inaccessible + backend_missing))
+    result = "degraded" if issues else "partial"
+    unknown = ["Available devices and runtime backends do not prove that an active job uses hardware acceleration."]
+    if incomplete:
+        unknown.append("Some service or runtime checks could not be collected: " + ", ".join(sorted(set(incomplete))[:shared_diagnostics.MAX_ITEMS]) + ".")
+    recommendations = []
+    if issues:
+        recommendations.append({
+            "kind": "next_check",
+            "statement": "Review the module's hardware acceleration guide, device drop-in and runtime backend before restarting the service.",
+            "evidence_fact_ids": [
+                fact_id
+                for service_id in issues
+                for fact_id in (f"service.{service_id}.render_device", f"service.{service_id}.nvidia_device",
+                                f"service.{service_id}.ffmpeg_hwaccels", "service.immich-machine-learning.onnx_providers")
+                if any(fact["id"] == fact_id for fact in diagnostic_facts)
+            ],
+        })
+    return _finish(
+        {"schema": 1, "ok": True, "module_id": module_id, "host_gpu_vendors": vendors,
+         "intel_huc": intel_huc, "nvidia_ready": nvidia_ready, "services": services,
+         "ml_execution_providers": providers},
+        _diagnostic(
+            result, "GPU_ACCELERATOR_UNAVAILABLE" if issues else "GPU_RUNTIME_EVIDENCE_COLLECTED",
+            module_id=module_id, resource_ids=[item["service_id"] for item in services],
+            facts=diagnostic_facts, recommendations=recommendations, unknown=unknown, redacted=True,
+        ),
+    )
 
 
 def module_status(module_id: str | None = None) -> ModuleStatusOutput:
@@ -392,7 +715,32 @@ def module_status(module_id: str | None = None) -> ModuleStatusOutput:
         states = _status_rows()
         ids = [module_id] if module_id else sorted(known)
         modules = [{"id": item, "title": known[item]["TITLE"], "kind": known[item]["KIND"], **states[item]} for item in ids]
-        return _bounded({"schema": 1, "ok": True, "modules": modules})
+        diagnostic_facts = [
+            _fact(f"module.{item['id']}.state", "module.lifecycle", "state", item["state"])
+            for item in modules
+        ]
+        diagnostic_facts.extend(
+            _fact(f"module.{item['id']}.receipt", "module.receipt", "receipt_source", item["receipt"])
+            for item in modules
+        )
+        dependencies = sorted({dep for item in ids for dep in known[item].get("REQUIRES", "").split()})
+        attention = [item for item in modules if item["state"] in {"stopped", "partial"}]
+        code = "MODULE_STATE_NOT_RUNNING" if attention else "MODULE_STATE_ONLY"
+        return _finish(
+            {"schema": 1, "ok": True, "modules": modules},
+            _diagnostic(
+                "degraded" if attention else "partial", code,
+                module_id=module_id, resource_ids=[item["id"] for item in modules[:shared_diagnostics.MAX_ITEMS]],
+                dependencies=dependencies,
+                facts=diagnostic_facts,
+                recommendations=([{
+                    "kind": "next_check",
+                    "statement": "Check manifest-owned service states for the affected module.",
+                    "evidence_fact_ids": [f"module.{item['id']}.state" for item in attention],
+                }] if attention else []),
+                unknown=["Lifecycle state does not establish application-level readiness."],
+            ),
+        )
     except ObserveError as exc:
         return _error(exc.code)
 
@@ -435,7 +783,29 @@ def service_status(module_id: str | None = None) -> ServiceStatusOutput:
                 if state not in {"active", "inactive", "failed", "activating", "deactivating"}:
                     state = "unknown"
             services.append({"module_id": owner, "service_id": service_id, "state": state})
-        return _bounded({"schema": 1, "ok": True, "services": services})
+        diagnostic_facts = [
+            _fact(f"service.{row['module_id']}.{row['service_id']}.state", "systemd.user", "active_state", row["state"])
+            for row in services
+        ]
+        failed = [row for row in services if row["state"] == "failed"]
+        dependencies = sorted({dep for owner, _service in _service_units(known, module_id)
+                               for dep in known[owner].get("REQUIRES", "").split()})
+        return _finish(
+            {"schema": 1, "ok": True, "services": services},
+            _diagnostic(
+                "degraded" if failed else "partial",
+                "SERVICE_UNIT_FAILED" if failed else "SERVICE_STATE_ONLY",
+                module_id=module_id, resource_ids=[row["service_id"] for row in services[:shared_diagnostics.MAX_ITEMS]],
+                dependencies=dependencies, facts=diagnostic_facts,
+                recommendations=([{
+                    "kind": "next_check",
+                    "statement": "Inspect the bounded service log summary for the failed unit.",
+                    "evidence_fact_ids": [f"service.{row['module_id']}.{row['service_id']}.state" for row in failed],
+                }] if failed else []),
+                unknown=["A systemd unit state does not establish application-level readiness."],
+                redacted=True,
+            ),
+        )
     except ObserveError as exc:
         return _error(exc.code)
 
@@ -483,11 +853,30 @@ def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> Ser
                 category = "other"
             categories[category] += 1
             events.append(category)
-        return _bounded({
+        log_facts = [
+            _fact(f"journal.category.{category}", "journal.user", category, count,
+                  age_seconds=None, freshness="unknown")
+            for category, count in categories.items()
+        ]
+        issues = [key for key in ("permission_denied", "storage_full", "port_conflict", "error") if categories[key]]
+        return _finish({
             "schema": 1, "ok": True, "module_id": module_id, "service_id": service_id,
             "lines_examined": len(rows), "truncated": truncated,
             "events": events, "categories": categories,
-        })
+        }, _diagnostic(
+            "degraded" if issues else "partial",
+            "SERVICE_LOG_ISSUES_OBSERVED" if issues else "SERVICE_LOG_SUMMARY_ONLY",
+            module_id=module_id, service_id=service_id,
+            facts=log_facts,
+            recommendations=([{
+                "kind": "next_check",
+                "statement": "Compare the redacted log categories with the current service state before choosing a repair.",
+                "evidence_fact_ids": [f"journal.category.{category}" for category in issues],
+            }] if issues else []),
+            unknown=["Raw journal text is withheld, so these categories do not establish a root cause.",
+                     "Log-entry age is not included in the source response."],
+            redacted=True, truncated=truncated,
+        ))
     except ObserveError as exc:
         return _error(exc.code)
 
@@ -495,11 +884,29 @@ def service_log_summary(module_id: str, service_id: str, lines: int = 20) -> Ser
 def drift_status() -> DriftStatusOutput:
     """Run the existing read-only drift check and return only its overall state."""
     try:
-        rc, output = _run([str(SCRIPTS / "drift.sh")], timeout=120)
-        if rc == 0 and "No drift: the server matches git." in output:
-            return {"schema": 1, "ok": True, "result": "healthy"}
-        if rc == 1 and "Drift found (✘ above)." in output:
-            return {"schema": 1, "ok": True, "result": "drifted"}
+        rc, output = _run([str(SCRIPTS / "drift.sh"), "--json"], timeout=120)
+        try:
+            source = json.loads(output)
+            if source.get("schema") != 1 or source.get("ok") is not True or source.get("result") not in {"healthy", "drifted"}:
+                raise ValueError
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            raise ObserveError("DRIFT_CHECK_UNAVAILABLE") from exc
+        if rc == 0 and source["result"] == "healthy":
+            return _finish(
+                {"schema": 1, "ok": True, "result": "healthy"},
+                _diagnostic("healthy", "NO_DRIFT", facts=[_fact("git.drift", "dominara.drift", "state", "healthy")]),
+            )
+        if rc == 1 and source["result"] == "drifted":
+            return _finish(
+                {"schema": 1, "ok": True, "result": "drifted"},
+                _diagnostic(
+                    "degraded", "CONFIG_DRIFT_DETECTED", facts=[_fact("git.drift", "dominara.drift", "state", "drifted")],
+                    recommendations=[{"kind": "next_check", "statement": "Review the read-only drift report before choosing any change.",
+                                      "evidence_fact_ids": ["git.drift"]}],
+                    unknown=["The report details, target identity, and changed paths are withheld."],
+                    redacted=True,
+                ),
+            )
         return _error("DRIFT_CHECK_UNAVAILABLE")
     except ObserveError as exc:
         return _error("DRIFT_CHECK_UNAVAILABLE" if exc.code == "OUTPUT_TOO_LARGE" else exc.code)
@@ -508,35 +915,37 @@ def drift_status() -> DriftStatusOutput:
 def backup_status() -> BackupStatusOutput:
     """Parse safe backup and restore facts from Dominara's read-only status command."""
     try:
-        rc, output = _run([str(SCRIPTS / "backup.sh"), "status"])
-        data: dict[str, str] = {}
-        for line in output.splitlines():
-            if line.startswith("Filesystem"):
-                data["drive"] = "available"
-            elif line == "Backup drive missing or unrecognized.":
-                data["drive"] = "missing"
-            elif line.startswith("Last backup status (0 OK, 1 failed, 2 warning): "):
-                data["last_backup_status"] = line.rsplit(" ", 1)[-1]
-            elif line.startswith("Last successful backup: "):
-                data["last_successful_backup"] = line.removeprefix("Last successful backup: ")
-            elif line.startswith("Last restore test: "):
-                data["last_restore_test"] = line.removeprefix("Last restore test: ")
-            elif line.startswith("Last successful restore test: "):
-                data["last_successful_restore_test"] = line.removeprefix("Last successful restore test: ")
-            elif line.startswith("Restore test: "):
-                data["restore_test"] = line.removeprefix("Restore test: ")
-        data.setdefault("drive", "unknown")
+        rc, output = _run([str(SCRIPTS / "backup.sh"), "status", "--json"])
+        try:
+            data = json.loads(output)
+            required = {"drive", "last_backup_status", "last_successful_backup", "last_restore_test",
+                        "last_successful_restore_test", "restore_test", "backup_age_seconds",
+                        "restore_age_seconds", "restore_success_age_seconds"}
+            if data.get("schema") != 1 or data.get("ok") is not True or not required.issubset(data):
+                raise ValueError
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            raise ObserveError("BACKUP_UNAVAILABLE") from exc
         if not {"last_backup_status", "last_successful_backup", "last_restore_test",
                 "last_successful_restore_test", "restore_test"}.issubset(data):
             raise ObserveError("BACKUP_UNAVAILABLE")
         if data["last_backup_status"] not in {"0", "1", "2", "unknown"}:
             raise ObserveError("BACKUP_UNAVAILABLE")
         for key in ("last_successful_backup", "last_restore_test", "last_successful_restore_test"):
-            if not re.fullmatch(r"unknown|\d{4}-\d{2}-\d{2}T[0-9:+.\-]+", data[key]):
+            if not re.fullmatch(r"unknown|\d{4}-\d{2}-\d{2}T[0-9:+.\-]+(?:Z|[+-]\d{2}:\d{2})", data[key]):
                 raise ObserveError("BACKUP_UNAVAILABLE")
-        if data["restore_test"] not in {"passed", "failed", "unverified or stale"}:
+        if data["restore_test"] not in {"passed", "failed", "unknown"}:
             raise ObserveError("BACKUP_UNAVAILABLE")
-        healthy = data["drive"] == "available" and data["last_backup_status"] == "0" and data["restore_test"] == "passed"
+        backup_age = data["backup_age_seconds"]
+        restore_age = data["restore_age_seconds"]
+        restore_success_age = data["restore_success_age_seconds"]
+        backup_freshness = "unknown" if backup_age is None else ("fresh" if backup_age <= 2 * 86400 else "stale")
+        restore_freshness = "unknown" if restore_age is None else ("fresh" if restore_age <= 8 * 86400 else "stale")
+        restore_success_freshness = "unknown" if restore_success_age is None else ("fresh" if restore_success_age <= 8 * 86400 else "stale")
+        healthy = (
+            data["drive"] == "available" and data["last_backup_status"] == "0"
+            and data["restore_test"] == "passed" and backup_freshness == "fresh"
+            and restore_freshness == "fresh" and restore_success_freshness == "fresh"
+        )
         result = {
             "schema": 1, "ok": True, "result": "healthy" if healthy else "degraded",
             "drive": data["drive"], "last_backup_status": data["last_backup_status"],
@@ -545,7 +954,43 @@ def backup_status() -> BackupStatusOutput:
             "last_successful_restore_test": data["last_successful_restore_test"],
             "restore_test": data["restore_test"],
         }
-        return _bounded(result)
+        diagnostic_facts = [
+            _fact("backup.drive", "backup.mount", "state", data["drive"]),
+            _fact("backup.last_status", "backup.metrics", "status", data["last_backup_status"],
+                  observed_at=None, age_seconds=None, freshness="unknown"),
+            _fact("backup.last_success", "backup.metrics", "last_successful_backup", data["last_successful_backup"],
+                  observed_at=data["last_successful_backup"] if data["last_successful_backup"] != "unknown" else None,
+                  age_seconds=backup_age, freshness=backup_freshness),
+            _fact("backup.restore_state", "backup.verify", "state", data["restore_test"],
+                  observed_at=data["last_restore_test"] if data["last_restore_test"] != "unknown" else None,
+                  age_seconds=restore_age, freshness=restore_freshness),
+            _fact("backup.restore_success", "backup.verify", "last_successful_restore_test", data["last_successful_restore_test"],
+                  observed_at=data["last_successful_restore_test"] if data["last_successful_restore_test"] != "unknown" else None,
+                  age_seconds=restore_success_age, freshness=restore_success_freshness),
+        ]
+        unknown = []
+        if backup_age is None:
+            unknown.append("Age of the last successful backup is unknown.")
+        if restore_age is None:
+            unknown.append("Age of the last restore test is unknown.")
+        if restore_success_age is None:
+            unknown.append("Age of the last successful restore test is unknown.")
+        recommendations = []
+        if not healthy:
+            recommendations.append({
+                "kind": "next_check",
+                "statement": "Review backup history and the mounted backup drive before queueing another job.",
+                "evidence_fact_ids": ["backup.drive", "backup.last_status", "backup.last_success", "backup.restore_state"],
+            })
+        return _finish(
+            result,
+            _diagnostic(
+                "healthy" if healthy else "degraded", "BACKUP_READY" if healthy else "BACKUP_DEGRADED",
+                module_id="backup", resource_ids=["backup-drive"], facts=diagnostic_facts,
+                recommendations=recommendations, unknown=unknown,
+                redacted=True,
+            ),
+        )
     except ObserveError as exc:
         return _error(exc.code)
 
@@ -553,32 +998,187 @@ def backup_status() -> BackupStatusOutput:
 def configuration_check() -> ConfigurationCheckOutput:
     """Validate Dominara settings without returning values, paths or environment names."""
     try:
-        rc, output = _run([str(SCRIPTS / "config.sh"), "check"])
+        rc, output = _run([str(SCRIPTS / "config.sh"), "check", "--json"])
         if rc != 0:
-            return _error("CONFIG_INVALID")
-        match = re.search(r"^config: ([0-9]+) settings, all valid$", output, re.MULTILINE)
-        if not match:
+            return _error("CONFIG_INVALID", module_id="config", result="degraded")
+        try:
+            source = json.loads(output)
+            count = source["setting_count"]
+            if source.get("schema") != 1 or source.get("ok") is not True or source.get("valid") is not True or not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                raise ValueError
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError):
             return _error("CONFIG_CHECK_UNAVAILABLE")
-        return _bounded({"schema": 1, "ok": True, "valid": True, "setting_count": int(match.group(1))})
+        return _finish(
+            {"schema": 1, "ok": True, "valid": True, "setting_count": count},
+            _diagnostic(
+                "healthy", "CONFIG_VALID", module_id="config",
+                facts=[_fact("config.validation", "dominara.config", "valid_setting_count", count)],
+                redacted=True,
+            ),
+        )
     except ObserveError as exc:
         return _error(exc.code)
+
+
+def gpu_metrics_status() -> GpuMetricsOutput:
+    """Report GPU metric freshness at the textfile collector, not just Prometheus scrape time."""
+    try:
+        rc, output = _run([str(SCRIPTS / "monitoring.sh"), "gpu", "--json"], timeout=15)
+        if rc != 0:
+            raise ObserveError("CHECK_INCOMPLETE")
+        try:
+            source = json.loads(output)
+            if (source.get("schema") != 1 or source.get("ok") is not True
+                    or source.get("result") not in {"partial", "degraded"}
+                    or not isinstance(source.get("readings"), list)
+                    or not isinstance(source.get("unknown"), list)
+                    or any(not isinstance(item, str) or not 1 <= len(item) <= 512 for item in source["unknown"])
+                    or not isinstance(source.get("truncated"), bool)):
+                raise ValueError
+            readings: list[GpuReading] = []
+            for item in source["readings"]:
+                if not isinstance(item, dict):
+                    raise ValueError
+                name, metric_source = item.get("name"), item.get("source")
+                if name not in {"homeserver_nvidia_utilization_percent", "homeserver_gpu_frequency_mhz"}:
+                    raise ValueError
+                expected_source = "nvidia.prom" if name.startswith("homeserver_nvidia_") else "gpu.prom"
+                if metric_source != expected_source:
+                    raise ValueError
+                value, age, observed_at, freshness = (item.get(key) for key in ("value", "age_seconds", "observed_at", "freshness"))
+                if (not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
+                        or age is not None and (not isinstance(age, int) or isinstance(age, bool) or age < 0)
+                        or observed_at is not None and not isinstance(observed_at, str)
+                        or freshness not in {"fresh", "stale", "unknown"}
+                        or (age is None or observed_at is None) and freshness != "unknown"
+                        or age is not None and freshness != ("stale" if age > 60 else "fresh")
+                        or observed_at is None and age is not None):
+                    raise ValueError
+                if observed_at is not None:
+                    parsed = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+                    if parsed.tzinfo is None:
+                        raise ValueError
+                readings.append({"name": name, "value": value, "source": metric_source,
+                                 "observed_at": observed_at, "age_seconds": age, "freshness": freshness})
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+            raise ObserveError("CHECK_INCOMPLETE") from exc
+        stale = any(item["freshness"] == "stale" for item in readings)
+        unknown_time = any(item["freshness"] == "unknown" for item in readings)
+        result = "degraded" if stale else "partial"
+        unknown = list(source["unknown"])
+        if unknown_time:
+            unknown.append("At least one GPU collector file timestamp is missing or in the future.")
+        facts = []
+        for index, item in enumerate(readings):
+            name = item["name"].removeprefix("homeserver_")
+            facts.append(_fact(
+                f"gpu.metric.{index}.{name}", "gpu.textfile", name, item["value"],
+                observed_at=item["observed_at"], age_seconds=item["age_seconds"], freshness=item["freshness"],
+            ))
+        recommendations = []
+        if stale or unknown_time:
+            recommendations.append({
+                "kind": "next_check",
+                "statement": "Check the GPU metrics collector timer and its latest run before trusting the current reading.",
+                "evidence_fact_ids": [fact["id"] for fact in facts if fact["freshness"] in {"stale", "unknown"}],
+            })
+        return _finish(
+            {"schema": 1, "ok": True, "result": result, "readings": readings,
+             "unknown": unknown, "truncated": source["truncated"]},
+            _diagnostic(
+                result, "GPU_COLLECTOR_STALE" if stale else "GPU_COLLECTOR_TIMESTAMP_UNKNOWN" if unknown_time else "GPU_COLLECTOR_STATUS_ONLY",
+                module_id="monitoring", resource_ids=["gpu-metrics"], facts=facts,
+                recommendations=recommendations, unknown=unknown, redacted=True, truncated=source["truncated"],
+            ),
+        )
+    except ObserveError as exc:
+        return _error(exc.code, module_id="monitoring")
 
 
 def monitoring_health() -> MonitoringHealthOutput:
     """Run Dominara's read-only monitoring readiness and scrape-target check."""
     try:
-        rc, output = _run([str(SCRIPTS / "monitoring.sh"), "check"])
-        # Preserve only safe fixed lines. Job and instance labels are from the
-        # installed monitoring configuration and may contain operator data.
-        if rc == 0 and "Prometheus, Loki and Alloy ready; Grafana database healthy." in output:
-            targets = []
-            for line in output.splitlines():
-                fields = line.split()
-                if len(fields) == 3 and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", fields[0]) and fields[2] in {"up", "down", "unknown", "missing"}:
-                    targets.append({"job": fields[0], "health": fields[2]})
-            return _bounded({"schema": 1, "ok": True, "result": "healthy", "targets": targets})
-        # Do not return CLI text: it can contain paths, labels or config details.
-        return _error("CHECK_FAILED" if rc else "CHECK_INCOMPLETE")
+        rc, output = _run([str(SCRIPTS / "monitoring.sh"), "check", "--json"])
+        try:
+            source = json.loads(output)
+            if (source.get("schema") != 1 or source.get("ok") is not True
+                    or source.get("result") not in {"healthy", "degraded", "partial", "unavailable"}
+                    or not isinstance(source.get("targets"), list) or not isinstance(source.get("readiness"), dict)
+                    or not isinstance(source.get("truncated"), bool)):
+                raise ValueError
+            readiness = source["readiness"]
+            if (set(readiness) != {"prometheus", "loki", "alloy", "grafana"}
+                    or readiness["prometheus"] not in {"ready", "unhealthy", "unavailable"}
+                    or readiness["loki"] not in {"000", "200", "204", "503"} and not re.fullmatch(r"[1-5][0-9]{2}", readiness["loki"])
+                    or readiness["alloy"] not in {"000", "200", "204", "503"} and not re.fullmatch(r"[1-5][0-9]{2}", readiness["alloy"])
+                    or readiness["grafana"] not in {"ok", "unhealthy", "unknown"}):
+                raise ValueError
+            targets = source["targets"]
+            for target in targets:
+                if (not isinstance(target, dict) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", target.get("job", ""))
+                        or target.get("health") not in {"up", "down", "unknown", "missing"}
+                        or (target.get("observed_at") is not None and not isinstance(target.get("observed_at"), str))
+                        or target.get("freshness") not in {"fresh", "stale", "unknown"}
+                        or (target.get("age_seconds") is not None and (not isinstance(target["age_seconds"], int) or isinstance(target["age_seconds"], bool) or target["age_seconds"] < 0))):
+                    raise ValueError
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            raise ObserveError("CHECK_INCOMPLETE") from exc
+        result = source["result"]
+        target_degraded = any(item["health"] in {"down", "missing"} or item["freshness"] == "stale" for item in targets)
+        target_unknown = any(item["health"] == "unknown" or item["freshness"] == "unknown" for item in targets)
+        readiness = source["readiness"]
+        readiness_degraded = (
+            readiness["prometheus"] == "unhealthy" or readiness["grafana"] == "unhealthy"
+            or any(value.isdigit() and value not in {"200", "204"} for value in (readiness["loki"], readiness["alloy"]))
+        )
+        readiness_unknown = (
+            readiness["prometheus"] == "unavailable" or readiness["grafana"] == "unknown"
+            or any(value == "000" for value in (readiness["loki"], readiness["alloy"]))
+        )
+        if target_degraded or readiness_degraded:
+            result = "degraded"
+        elif (target_unknown or readiness_unknown) and result == "healthy":
+            result = "partial"
+        diagnostic_facts = [
+            _fact(f"monitoring.readiness.{name}", "monitoring.readiness", "state", value,
+                  age_seconds=0, freshness="fresh")
+            for name, value in source["readiness"].items()
+            if name in {"prometheus", "loki", "alloy", "grafana"} and isinstance(value, str)
+        ]
+        for index, target in enumerate(targets):
+            fact = _fact(
+                f"prometheus.target.{target['job']}.{index}.health", "prometheus.targets", "health", target["health"],
+                observed_at=target["observed_at"], age_seconds=target["age_seconds"], freshness=target["freshness"],
+            )
+            fact["observed_at"] = target["observed_at"]
+            diagnostic_facts.append(fact)
+        unhealthy = [target for target in targets if target["health"] in {"down", "missing"} or target["freshness"] == "stale"]
+        diagnostic_result = result
+        unknown = ["Readiness and scrape state do not establish end-to-end log delivery or collector-file freshness."]
+        if target_unknown or readiness_unknown:
+            unknown.append("At least one readiness or scrape timestamp is unknown; healthy status is not established.")
+        recommendations = []
+        if unhealthy:
+            recommendations.append({
+                "kind": "next_check",
+                "statement": "Inspect the unhealthy or stale monitoring targets and their service readiness before changing configuration.",
+                "evidence_fact_ids": [
+                    f"prometheus.target.{item['job']}.{index}.health"
+                    for index, item in enumerate(targets) if item in unhealthy
+                ],
+            })
+        return _finish(
+            {"schema": 1, "ok": True, "result": result, "readiness": source["readiness"], "targets": targets,
+             "truncated": source["truncated"]},
+            _diagnostic(
+                diagnostic_result,
+                "MONITORING_HEALTHY" if result == "healthy" else "MONITORING_DEGRADED" if result == "degraded" else "MONITORING_UNAVAILABLE" if result == "unavailable" else "MONITORING_INCOMPLETE",
+                module_id="monitoring",
+                resource_ids=[target["job"] for target in targets[:shared_diagnostics.MAX_ITEMS]],
+                facts=diagnostic_facts, recommendations=recommendations, unknown=unknown, redacted=True,
+                truncated=source["truncated"],
+            ),
+        )
     except ObserveError as exc:
         return _error(exc.code)
 
@@ -610,9 +1210,11 @@ def serve() -> None:
     server = MCPServer("Dominara read-only OBSERVE")
     for function, success_type in (
         (module_catalog, CatalogResult), (device_summary, DeviceResult),
+        (hardware_acceleration_status, AccelerationResult),
         (module_status, StatusResult), (service_status, ServiceResult),
         (service_log_summary, LogResult), (drift_status, DriftResult),
-        (monitoring_health, MonitoringResult), (backup_status, BackupResult),
+        (monitoring_health, MonitoringResult), (gpu_metrics_status, GpuMetricsResult),
+        (backup_status, BackupResult),
         (configuration_check, ConfigResult),
     ):
         function.__annotations__["return"] = Annotated[

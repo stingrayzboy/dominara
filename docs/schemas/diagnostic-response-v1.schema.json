@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/stingrayzboy/dominara/blob/main/docs/schemas/diagnostic-response-v1.schema.json",
+  "title": "Dominara Diagnostic Response v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "result",
+    "code",
+    "observed_at",
+    "scope",
+    "facts",
+    "hypotheses",
+    "recommendations",
+    "unknown",
+    "redacted",
+    "truncated"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "result": {"enum": ["healthy", "degraded", "partial", "unavailable"]},
+    "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$"},
+    "observed_at": {"type": "string", "format": "date-time"},
+    "scope": {"$ref": "#/$defs/scope"},
+    "facts": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/fact"}},
+    "hypotheses": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/hypothesis"}},
+    "recommendations": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/recommendation"}},
+    "unknown": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 512}},
+    "redacted": {"type": "boolean"},
+    "truncated": {"type": "boolean"}
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._:@-]{0,127}$"},
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module_id", "service_id", "resource_ids", "dependencies"],
+      "properties": {
+        "module_id": {"oneOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "service_id": {"oneOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "resource_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/identifier"}},
+        "dependencies": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/identifier"}}
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source", "name", "value", "observed_at", "age_seconds", "freshness"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "source": {"$ref": "#/$defs/identifier"},
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "value": {"type": ["string", "integer", "number", "boolean", "null"], "maxLength": 512},
+        "observed_at": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]},
+        "age_seconds": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "freshness": {"enum": ["fresh", "stale", "unknown"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"age_seconds": {"type": "null"}}}, "then": {"properties": {"freshness": {"const": "unknown"}}}},
+        {"if": {"properties": {"observed_at": {"type": "null"}}}, "then": {"properties": {"age_seconds": {"type": "null"}, "freshness": {"const": "unknown"}}}}
+      ]
+    },
+    "hypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "statement", "supporting_fact_ids", "contradicting_fact_ids"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "statement": {"type": "string", "minLength": 1, "maxLength": 512},
+        "supporting_fact_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/identifier"}},
+        "contradicting_fact_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/identifier"}}
+      }
+    },
+    "recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "statement", "evidence_fact_ids"],
+      "properties": {
+        "kind": {"enum": ["next_check", "least_disruptive_action"]},
+        "statement": {"type": "string", "minLength": 1, "maxLength": 512},
+        "evidence_fact_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/identifier"}}
+      }
+    }
+  }
+}

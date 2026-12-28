@@ -24,6 +24,13 @@ test_backup_freshness_and_identity() {
   rm "$BACKUP_MOUNT/.homeserver-backup"
   backup_cli status; assert_rc 1; assert_out unrecognized
 }
+test_backup_status_json_is_structured_and_does_not_print_mount_paths() {
+  setup; local now; now="$(date +%s)"
+  printf 'homeserver_backup_last_run_status 0\nhomeserver_backup_last_success_timestamp_seconds %s\n' "$now" > "$BACKUP_PROM_DIR/backup.prom"
+  printf 'homeserver_backup_verify_status 0\nhomeserver_backup_verify_timestamp_seconds %s\n' "$now" > "$BACKUP_PROM_DIR/backup_verify.prom"
+  backup_cli status --json; assert_rc 0; assert_not_out "$BACKUP_MOUNT"
+  python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); assert d["schema"]==1 and d["ok"] is True and d["drive"]=="available" and d["restore_test"]=="passed" and d["backup_age_seconds"] is not None' <<< "$O"
+}
 test_restore_refuses_live_data_and_database_flags() {
   setup
   backup_cli restore latest "$HOME/new" --load; assert_rc 2

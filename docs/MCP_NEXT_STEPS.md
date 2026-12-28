@@ -35,35 +35,14 @@ credential handling and safety checks.
 
 ## 1. Define evidence before exposing tools (#59)
 
-Add structured output alongside the human display. Do not parse translated
-text or treat every nonzero exit as “service down”. Distinguish a completed
-check with an unhealthy result from an unavailable check or invalid request.
-For example, after a real restart Loki returned HTTP 503 while its scrape
-target was already up. A proposed response during that interval:
-
-```json
-{
-  "schema": 1,
-  "module": "monitoring",
-  "result": "degraded",
-  "code": "LOKI_NOT_READY",
-  "observed_at": "2026-12-16T10:00:00Z",
-  "facts": [
-    {"source": "prometheus.targets", "job": "loki", "health": "up", "age_seconds": 8},
-    {"source": "loki.ready", "http_status": 503, "age_seconds": 0}
-  ],
-  "hypotheses": ["Startup may still be in progress."],
-  "unknown": ["End-to-end log delivery"],
-  "next_check": "Recheck readiness after the startup interval.",
-  "redacted": false,
-  "truncated": false
-}
-```
-
-Record freshness at the source. A recently scraped but stale GPU collector
-file is not a fresh zero. Return `partial` with missing sources when evidence
-is incomplete, and a stable error such as `PERMISSION_DENIED` when a probe
-cannot run. Validate input and output against versioned schemas.
+The first versioned contract is implemented in
+[Diagnostic Responses](DIAGNOSTIC_RESPONSES.md) and
+the [Diagnostic Response v1 JSON Schema](schemas/diagnostic-response-v1.schema.json).
+The shared builder and validator live in `lib/diagnostics.py`; MCP payloads
+carry the same evidence envelope. The contract separates observations from
+hypotheses and recommendations, records freshness per fact, and represents
+stale, partial and unavailable data explicitly. It never turns an unavailable
+check into a service-down claim or treats an active unit as application-ready.
 
 ## 2. Deliver OBSERVE first (#58)
 

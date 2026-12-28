@@ -17,6 +17,10 @@
 # Not checked (they hold your data, not configuration): Grafana's own database, Prometheus and Loki data, media, photos.
 # Any differing text is shown with secret-looking values masked.
 set -euo pipefail
+json=0
+if [ "${1:-}" = --json ]; then json=1; shift; fi
+[ "$#" = 0 ] || { echo "usage: drift.sh [--json]" >&2; exit 2; }
+if [ "$json" = 1 ]; then exec 3>&1 1>/dev/null; fi
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load host services || exit 1   # the settings: scripts/config.sh show
 . "$(dirname "$0")/../lib/render.sh"
 HOST="$HOMESERVER"
@@ -220,5 +224,9 @@ while IFS='|' read -r kind text; do
 done < "$tmp/remote.out"
 
 echo
-if [ "$drift" = 0 ]; then echo "No drift: the server matches git."; else echo "Drift found (✘ above). Secret values in any diff are masked."; fi
+if [ "$json" = 1 ]; then
+  python3 -c 'import json,sys; drift=int(sys.argv[1]); print(json.dumps({"schema":1,"ok":True,"result":"drifted" if drift else "healthy"},separators=(",",":")))' "$drift" >&3
+else
+  if [ "$drift" = 0 ]; then echo "No drift: the server matches git."; else echo "Drift found (✘ above). Secret values in any diff are masked."; fi
+fi
 exit "$drift"

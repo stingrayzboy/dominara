@@ -24,6 +24,10 @@ test_status_on_a_server_built_the_readme_way_shows_four_running_modules() {
   for m in media photos files monitoring; do assert_eq 1 "$(printf '%s\n' "$O" | grep -c "^  $m .* running")" "$m running"; done
   assert_eq 6 "$(printf '%s\n' "$O" | grep -Ec '^  (settop|nas|console|remote|backup|homepage)[[:space:]]+absent')" "the system modules are not installed"; assert_not_out "not in SERVICES_ENABLED"
 }
+test_status_json_is_a_structured_machine_contract() {
+  setup; have jellyfin; mod status --json; assert_rc 0
+  python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); assert d["schema"]==1 and d["ok"] is True; media=next(x for x in d["modules"] if x["id"]=="media"); assert media["state"]=="running" and media["receipt"]=="-"' <<< "$O"
+}
 test_a_partly_installed_module_says_which_unit_is_missing_or_stopped() {
   setup; have prometheus; mod status; assert_out "partial"; assert_out "grafana: not installed"
   cp "$FAKE/quadlet/grafana.container" "$UD/"; mod status; assert_out "grafana: installed but not running"
