@@ -74,8 +74,10 @@ Optional manifest keys, read and validated by `lib/modules.sh`: `DISK_MB` (whole
 
 ### 10. MCP is an interface
 MCP exposes approved capabilities to agents; it does not host models, own the lifecycle or grant permission. The existing lifecycle engine stays the only way anything is installed, changed or removed.
-There is no MCP code in this repository yet. See [MCP next steps](MCP_NEXT_STEPS.md)
-for implementation choices, a first read-only milestone and the conditions for assisted repairs.
+The optional local stdio adapter exposes a small read-only tool set; it is
+not installed or started with Dominara. See [MCP OBSERVE](MCP_OBSERVE.md) for
+its authorization boundary and tool catalogue, and [MCP next steps](MCP_NEXT_STEPS.md)
+for later milestones and the conditions for assisted repairs.
 
 ## Runtime spike
 
@@ -134,5 +136,5 @@ This is one-run evidence on this card, not a quality benchmark or a broad perfor
 1. Repeat the 32k one-slot check on other machines and GPUs (including systems without an NVIDIA card) and watch memory and the other services during a long session. Additional parallel slots remain an opt-in for cards with enough VRAM for another KV cache, not the default. The `qwen3.5-9b-q4km` result above is for the RTX 3060 Ti; an 8B-class model may not fit on smaller cards.
 2. Run a real OpenCode session from another device against `ai-server:11434/v1` (streaming and a tool round trip) and a real Open WebUI conversation at the same time; verify the waiting client is queued cleanly and the other services stay healthy.
 3. Add the AI advice to the wizard (it exists as `scripts/probe.sh --ai` but no screen calls it yet), and compare a module's `RAM_MB`/`VRAM_MB`/`GPU` with the machine on the review screen.
-4. Structured diagnostics (#59) and bounded read-only MCP tools (#58) for a separately permissioned Homelab Copilot.
+4. Expand the initial read-only MCP tools (#58) and add structured diagnostic responses (#59) for a separately permissioned Homelab Copilot.
 5. NVIDIA CDI access was explicitly enabled and GPU inference verified on the gaming rig. No GPU is attached automatically on other machines. CPU inference, other GPUs and concurrent clients remain unvalidated.

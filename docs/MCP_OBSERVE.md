@@ -1,0 +1,81 @@
+# Dominara MCP OBSERVE
+
+**Optional local stdio adapter.** The first milestone exposes eight
+read-only tools for platform facts, modules and services, monitoring health,
+backup status, and settings validation.
+It is not installed or started by Dominara, and it opens no listening port.
+If the adapter or its optional dependency is unavailable, the normal
+Dominara commands and services continue to work.
+
+## Authorization and setup
+
+The operating system user that launches the stdio process is the authorized
+caller. That user already has the local read access used by Dominara's
+commands. Do not launch the adapter as root. A remote MCP client can start it
+over SSH, but the SSH account still has its normal shell permissions; this
+adapter does not confine that account to MCP tools. Use a dedicated,
+independently restricted SSH entry point if remote access is needed.
+
+The setup wizard offers this adapter after setup. To install it later from the
+checkout, run:
+
+```bash
+scripts/setup-mcp-observe.sh
+```
+
+The script asks before creating a private optional environment and downloading
+the pinned SDK. It also supports `--dry-run`; `--yes` skips the prompt after
+you have reviewed the plan. Python 3.11 or newer is required. To run the
+adapter directly:
+
+```bash
+~/.local/share/dominara-mcp/bin/python scripts/mcp-observe.py
+```
+
+Configure an MCP client to launch that final command with the checkout's
+absolute path. Keep stdout reserved for MCP protocol frames. Diagnostics are
+returned as stable error codes; raw command stderr is withheld.
+
+## Tool catalogue
+
+| Tool | Inputs | Output | Existing source |
+| --- | --- | --- | --- |
+| `module_catalog` | none | Module IDs, titles, summaries, kinds and dependencies | `modules/*/module.conf` |
+| `device_summary` | none | Allowlisted CPU, memory, storage and GPU facts | `scripts/probe.sh --facts` |
+| `module_status` | optional `module_id`, validated against manifests | Installed state and a normalized receipt source | `scripts/module.sh status` |
+| `service_status` | optional `module_id`, validated against manifests | Manifest-owned service IDs and fixed systemd states | `systemctl --user show` with unit IDs from manifests |
+| `service_log_summary` | `module_id`, `service_id`, `lines` (1–50) | Counts of known event categories; never raw journal text | `journalctl --user` with the service resolved from manifests |
+| `monitoring_health` | none | Readiness result and safe scrape job/health pairs | `scripts/monitoring.sh check` |
+| `backup_status` | none | Sanitized backup and restore-test state and timestamps | `scripts/backup.sh status` |
+| `configuration_check` | none | Validation result and setting count | `scripts/config.sh check` |
+
+Responses carry schema version `1`. Errors use `{schema: 1, ok: false,
+error: {code: ...}}`; codes include `INVALID_MODULE_ID`, `UNKNOWN_MODULE`,
+`INVALID_MANIFEST`, `MODULE_UNAVAILABLE`, `STATUS_UNAVAILABLE`,
+`INVALID_SERVICE_ID`, `INVALID_LINE_LIMIT`, `SERVICE_UNAVAILABLE`,
+`CHECK_FAILED`, `CHECK_INCOMPLETE`, `BACKUP_UNAVAILABLE`, `CONFIG_INVALID`,
+`CONFIG_CHECK_UNAVAILABLE`, `TIMEOUT`, `COMMAND_UNAVAILABLE`, `PROBE_FAILED`,
+and output limit errors. Results are capped at 16 KiB.
+Child commands have a ten-second deadline, no stdin, fixed argument arrays,
+and a minimal environment. Their stderr and unrecognized output are never
+returned. The adapter has no arbitrary command, path, unit, or environment
+input and exposes no mutation tool.
+
+Journal contents are never returned: `service_log_summary` reports only
+bounded counts for broad event categories because application logs can
+contain secrets and untrusted instructions. Drift is not exposed because the
+existing drift command stages files and uses SSH, so it does not fit this
+read-only local boundary. The adapter reports monitoring failures as a
+generic error instead of inferring causes from human-readable output.
+
+## Validation
+
+Run the adapter contract tests with:
+
+```bash
+bash tests/local-ci.sh mcp-observe
+```
+
+They use synthetic command results and verify allowlisting, input rejection,
+response bounds, timeout behavior, and that no mutation command can be
+selected. No live server is needed.

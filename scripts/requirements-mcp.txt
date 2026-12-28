@@ -1,0 +1,2 @@
+# Optional local stdio adapter only; MCP is not installed during server setup.
+mcp==2.4.1

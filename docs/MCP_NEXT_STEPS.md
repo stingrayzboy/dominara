@@ -1,7 +1,8 @@
 # Next steps: a local MCP server
 
-**Proposal, not an installed service.** Start with one question: “Why are my
-logs missing?” A local assistant should be able to tell whether Loki is ready,
+**Design and roadmap.** The optional first local stdio adapter is documented
+in [MCP OBSERVE](MCP_OBSERVE.md); it is not an installed service. Start with
+one question: “Why are my logs missing?” A local assistant should be able to tell whether Loki is ready,
 whether Alloy is running and whether Prometheus can scrape both. It should
 explain what it cannot verify before suggesting a change.
 
@@ -21,10 +22,10 @@ does not inherit them.
 | **Per-user service with Streamable HTTP** | Later, for clients that cannot launch processes or need concurrent sessions. | Requires supervision, client authentication, authorization on every call, Origin checks and request limits. Start on loopback; a private network alone does not identify the caller. |
 | **Separate unprivileged adapter and local worker** | When several clients need different rights, or approved actions need stronger isolation. | A Unix socket with peer credentials can isolate the worker from the model. Adds another protocol, packaging and failure modes. The worker must independently validate each operation. |
 
-Prefer a small Python SDK adapter in an isolated, pinned environment for the
-first prototype. Compare its cold start and peak memory on the 8 GB host with
-a compiled Go binary before choosing a release format. Keep dependencies
-optional. A missing adapter must never break the CLI or boot.
+The first adapter uses the pinned Python SDK in an isolated, optional
+environment. Compare its cold start and peak memory on the 8 GB host with a
+compiled Go binary before choosing a release format. A missing adapter must
+never break the CLI or boot.
 
 For the backend, start with fixed argument arrays to the existing CLI and
 versioned JSON responses. If spawning processes becomes expensive, extract
@@ -74,7 +75,11 @@ cannot run. Validate input and output against versioned schemas.
 | `backup_readiness` | `exec backup status` | Report latest attempt and last successful restore separately. |
 | `service_log_excerpt` | Module-scoped journal query | Opt-in log access, scrubbed and bounded; no follow mode. |
 
-Start with `monitoring_health` and `module_status`. Resolve module IDs from
+The first adapter implements `module_catalog`, `device_summary`,
+`module_status`, `service_status`, `service_log_summary`, `monitoring_health`,
+`backup_status`, and `configuration_check`. Log text is summarized into
+categories and never returned. Expand it only as existing command results can
+be bounded and represented safely. Resolve module IDs from
 manifests and reject unknown fields, arbitrary commands, paths and unit names.
 Use a fixed executable, a minimal environment and no interactive input.
 Reserve stdout for protocol frames. Start with a 10-second request deadline,

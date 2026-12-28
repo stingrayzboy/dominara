@@ -8,6 +8,7 @@ WIZ_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WIZ_STATE_DIR="${HS_WIZARD_STATE_DIR:-$HOME/.config/homeserver}"; WIZ_OFFERS=""; WIZ_HW_ACCEPT=""; WIZ_VIRT=none; WIZ_HW_LOOKED=0; WIZ_HUC_UNKNOWN=0
 WIZ_QDIR="$WIZ_HERE/quadlet"; WIZ_UDIR="${HS_LC_UNITDIR:-$HOME/.config/containers/systemd}"
 WIZ_QR=1; WIZ_DRY=0; WIZ_YES=0; WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""
+WIZ_MCP_OFFERED=0
 
 wiz_emoji() { case "$1" in media) printf '🎬' ;; photos) printf '📸' ;; files) printf '☁️' ;; monitoring) printf '📈' ;; settop) printf '📺' ;; nas) printf '📁' ;; console) printf '🖥️' ;; remote) printf '🌍' ;; backup) printf '🛟' ;; ai-server) printf '🧠' ;; ai-client) printf '💬' ;; *) printf '•' ;; esac; }
 # wiz_addr: this computer's address on the home network (not Podman's, Docker's or Tailscale's)
@@ -431,6 +432,7 @@ wiz_next() {
   tui_say "This list is saved in $file"
   [ -z "$NS_FIRST_TODO_URL" ] || { [ "$WIZ_QR" = 0 ] || { wiz_offer_qr; ns_qr "$NS_FIRST_TODO_URL"; }; }
   tui_say "See it again, with the ticks brought up to date:  $(hs_brand_cmd) next"
+  tui_say "Optional read-only assistant tools: scripts/setup-mcp-observe.sh (details: docs/MCP_OBSERVE.md)"
   # Ubuntu asks for a restart after it installs a new kernel; the services start again by themselves
   if [ -e "${HS_REBOOT_FILE:-/var/run/reboot-required}" ]; then
     tui_say ""; tui_warn "Ubuntu installed updates that need a restart (a new kernel). Restart when it suits you:  sudo reboot   (your services start again by themselves)"
@@ -441,7 +443,30 @@ wiz_next() {
     tui_say ""; tui_say "To type just  $HS_BRAND_COMMAND  in this terminal, run once:  export PATH=\"\$HOME/.local/bin:\$PATH\"   (a new terminal has it already)"
   fi
 }
-wiz_done() { echo; wiz_next; }
+# wiz_offer_mcp: optional local assistant tools; never install without a clear yes.
+wiz_offer_mcp() {
+  local env="${HS_MCP_OBSERVE_ENV:-$HOME/.local/share/dominara-mcp}"
+  [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ] && [ -t 1 ] || return 0
+  [ "$WIZ_MCP_OFFERED" = 0 ] || return 0
+  WIZ_MCP_OFFERED=1
+  if [ -x "$env/bin/python" ] && [ -f "$env/.dominara-mcp-observe" ]; then
+    tui_say "Optional MCP OBSERVE tools are already set up; see docs/MCP_OBSERVE.md to connect a client."
+    return 0
+  fi
+  echo
+  tui_box "Optional read-only AI assistant tools" \
+    "A compatible MCP client can ask Dominara about hardware, installed modules and monitoring health." \
+    "This sets up an isolated Python environment for the adapter. It does not install an AI model, open a port, or change your services." \
+    "You will still need to connect a compatible MCP client. See docs/MCP_OBSERVE.md for details." ""
+  if tui_yesno "Set up the optional MCP OBSERVE adapter now? It downloads a pinned Python package." n; then
+    if ! "$WIZ_HERE/scripts/setup-mcp-observe.sh" --yes; then
+      tui_warn "MCP OBSERVE setup did not finish. Your Dominara services were not changed. See docs/MCP_OBSERVE.md."
+    fi
+  else
+    tui_say "You can set it up later with scripts/setup-mcp-observe.sh from this checkout."
+  fi
+}
+wiz_done() { echo; wiz_next; wiz_offer_mcp; }
 # wiz_fresh_shell: a program cannot change the PATH of the terminal that started it, so when the short command is not usable yet, offer to open a fresh
 # shell with it ready (the old one is still underneath: exit returns to it). Only at a keyboard, never with --yes, --dry-run or --plain.
 wiz_fresh_shell() {
