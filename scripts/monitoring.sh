@@ -11,7 +11,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../lib/operations.sh"
 op_begin monitoring user default "$@"
-[ "$#" = 1 ] || { [ "$#" = 2 ] && [ "$1" = check ] && [ "$2" = --json ]; } || op_usage "Expected one monitoring command."
+[ "$#" = 1 ] || { [ "$#" = 2 ] && [ "$2" = --json ] && { [ "$1" = check ] || [ "$1" = gpu ]; }; } || op_usage "Expected one monitoring command."
 . "$here/../lib/config.sh" && hs_config_load monitoring network || exit 1
 . "$here/../lib/render.sh"
 home="$HOME/homelab/monitoring"
@@ -146,31 +146,47 @@ for alert in alerts:
   *) op_usage "Unknown monitoring command: $1" ;;
 esac
 encoded=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "($query) and on(job,instance) (up{job=\"node\"} == 1)")
+json=0; [ "${2:-}" != --json ] || json=1
 prom_get "/api/v1/query?query=$encoded" | python3 -c '
-import json, pathlib, sys, time
-samples = json.load(sys.stdin)["data"]["result"]
-if not samples:
-    sys.exit("No readings available.")
-failed = False
+import datetime, json, math, pathlib, sys, time
+payload=json.load(sys.stdin)
+samples=payload["data"]["result"]
+json_mode=sys.argv[2]=="1"
+readings=[]; failed=False; names={"homeserver_nvidia_utilization_percent","homeserver_gpu_frequency_mhz"}
 for sample in samples:
-    metric = sample["metric"]
-    name = metric["__name__"]
-    source = None
-    if name.startswith("homeserver_nvidia_"):
-        source = "nvidia.prom"
-    elif name.startswith("homeserver_gpu_"):
-        source = "gpu.prom"
-    # A successful scrape can repeatedly return the same stale textfile.
-    # Allow four cycles of the 15-second gpu-metrics timer.
-    if source:
-        try:
-            age = time.time() - (pathlib.Path(sys.argv[1]) / source).stat().st_mtime
-        except OSError:
-            age = None
-        if age is None or not 0 <= age <= 60:
-            print(name, "missing collector file" if age is None else "stale collector file", file=sys.stderr)
-            failed = True
-            continue
-    print(json.dumps(metric, sort_keys=True), sample["value"][1])
+    metric=sample.get("metric",{}); name=metric.get("__name__")
+    if name not in names: continue
+    try:
+        value=float(sample["value"][1])
+        if not math.isfinite(value): continue
+    except (KeyError,TypeError,ValueError): continue
+    source="nvidia.prom" if name.startswith("homeserver_nvidia_") else "gpu.prom"
+    try:
+        stat=(pathlib.Path(sys.argv[1])/source).stat()
+        raw_age=int(time.time()-stat.st_mtime)
+        age=raw_age if raw_age>=0 else None
+        observed=datetime.datetime.fromtimestamp(stat.st_mtime,datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z")
+        freshness="unknown" if age is None else "stale" if age>60 else "fresh"
+    except OSError:
+        age=None; observed=None; freshness="unknown"
+    readings.append({"name":name,"value":value,"source":source,"observed_at":observed,"age_seconds":age,"freshness":freshness,"metric":metric,"raw_value":sample["value"][1]})
+    if freshness in {"unknown","stale"}: failed=True
+if json_mode:
+    truncated=len(readings)>20
+    readings=readings[:20]
+    result="degraded" if any(x["freshness"]=="stale" for x in readings) else "partial"
+    if truncated: result="partial"
+    unknown=[]
+    if not readings: unknown.append("No GPU metric sample was available.")
+    unknown.append("GPU metrics do not establish whether an active service workload is using hardware acceleration.")
+    safe=[{key:item[key] for key in ("name","value","source","observed_at","age_seconds","freshness")} for item in readings]
+    print(json.dumps({"schema":1,"ok":True,"result":result,"readings":safe,"unknown":unknown,"truncated":truncated},separators=(",",":")))
+    sys.exit(0)
+if not samples: sys.exit("No readings available.")
+for item in readings:
+    if item["freshness"] in {"unknown","stale"}:
+        print(item["name"], "missing collector file" if item["freshness"]=="unknown" else "stale collector file", file=sys.stderr)
+        continue
+    print(json.dumps(item["metric"],sort_keys=True), item["raw_value"])
 sys.exit(int(failed))
-' "$home/textfile"
+' "$home/textfile" "$json"

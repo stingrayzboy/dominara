@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import selectors
@@ -12,6 +13,7 @@ import stat
 import subprocess
 import time
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
@@ -104,6 +106,25 @@ class MonitoringResult(StrictTypedDict):
     result: Literal["healthy", "degraded", "partial", "unavailable"]
     readiness: "MonitoringReadiness"
     targets: list[TargetItem]
+    truncated: bool
+    diagnostic: shared_diagnostics.DiagnosticResult
+
+
+class GpuReading(StrictTypedDict):
+    name: Literal["homeserver_nvidia_utilization_percent", "homeserver_gpu_frequency_mhz"]
+    value: float
+    source: Literal["nvidia.prom", "gpu.prom"]
+    observed_at: str | None
+    age_seconds: int | None
+    freshness: Literal["fresh", "stale", "unknown"]
+
+
+class GpuMetricsResult(StrictTypedDict):
+    schema: Literal[1]
+    ok: Literal[True]
+    result: Literal["degraded", "partial"]
+    readings: list[GpuReading]
+    unknown: list[str]
     truncated: bool
     diagnostic: shared_diagnostics.DiagnosticResult
 
@@ -234,6 +255,7 @@ ServiceStatusOutput = ServiceResult | ErrorResult
 ServiceLogOutput = LogResult | ErrorResult
 DriftStatusOutput = DriftResult | ErrorResult
 MonitoringHealthOutput = MonitoringResult | ErrorResult
+GpuMetricsOutput = GpuMetricsResult | ErrorResult
 BackupStatusOutput = BackupResult | ErrorResult
 ConfigurationCheckOutput = ConfigResult | ErrorResult
 HardwareAccelerationOutput = AccelerationResult | ErrorResult
@@ -998,6 +1020,81 @@ def configuration_check() -> ConfigurationCheckOutput:
         return _error(exc.code)
 
 
+def gpu_metrics_status() -> GpuMetricsOutput:
+    """Report GPU metric freshness at the textfile collector, not just Prometheus scrape time."""
+    try:
+        rc, output = _run([str(SCRIPTS / "monitoring.sh"), "gpu", "--json"], timeout=15)
+        if rc != 0:
+            raise ObserveError("CHECK_INCOMPLETE")
+        try:
+            source = json.loads(output)
+            if (source.get("schema") != 1 or source.get("ok") is not True
+                    or source.get("result") not in {"partial", "degraded"}
+                    or not isinstance(source.get("readings"), list)
+                    or not isinstance(source.get("unknown"), list)
+                    or any(not isinstance(item, str) or not 1 <= len(item) <= 512 for item in source["unknown"])
+                    or not isinstance(source.get("truncated"), bool)):
+                raise ValueError
+            readings: list[GpuReading] = []
+            for item in source["readings"]:
+                if not isinstance(item, dict):
+                    raise ValueError
+                name, metric_source = item.get("name"), item.get("source")
+                if name not in {"homeserver_nvidia_utilization_percent", "homeserver_gpu_frequency_mhz"}:
+                    raise ValueError
+                expected_source = "nvidia.prom" if name.startswith("homeserver_nvidia_") else "gpu.prom"
+                if metric_source != expected_source:
+                    raise ValueError
+                value, age, observed_at, freshness = (item.get(key) for key in ("value", "age_seconds", "observed_at", "freshness"))
+                if (not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
+                        or age is not None and (not isinstance(age, int) or isinstance(age, bool) or age < 0)
+                        or observed_at is not None and not isinstance(observed_at, str)
+                        or freshness not in {"fresh", "stale", "unknown"}
+                        or (age is None or observed_at is None) and freshness != "unknown"
+                        or age is not None and freshness != ("stale" if age > 60 else "fresh")
+                        or observed_at is None and age is not None):
+                    raise ValueError
+                if observed_at is not None:
+                    parsed = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+                    if parsed.tzinfo is None:
+                        raise ValueError
+                readings.append({"name": name, "value": value, "source": metric_source,
+                                 "observed_at": observed_at, "age_seconds": age, "freshness": freshness})
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+            raise ObserveError("CHECK_INCOMPLETE") from exc
+        stale = any(item["freshness"] == "stale" for item in readings)
+        unknown_time = any(item["freshness"] == "unknown" for item in readings)
+        result = "degraded" if stale else "partial"
+        unknown = list(source["unknown"])
+        if unknown_time:
+            unknown.append("At least one GPU collector file timestamp is missing or in the future.")
+        facts = []
+        for index, item in enumerate(readings):
+            name = item["name"].removeprefix("homeserver_")
+            facts.append(_fact(
+                f"gpu.metric.{index}.{name}", "gpu.textfile", name, item["value"],
+                observed_at=item["observed_at"], age_seconds=item["age_seconds"], freshness=item["freshness"],
+            ))
+        recommendations = []
+        if stale or unknown_time:
+            recommendations.append({
+                "kind": "next_check",
+                "statement": "Check the GPU metrics collector timer and its latest run before trusting the current reading.",
+                "evidence_fact_ids": [fact["id"] for fact in facts if fact["freshness"] in {"stale", "unknown"}],
+            })
+        return _finish(
+            {"schema": 1, "ok": True, "result": result, "readings": readings,
+             "unknown": unknown, "truncated": source["truncated"]},
+            _diagnostic(
+                result, "GPU_COLLECTOR_STALE" if stale else "GPU_COLLECTOR_TIMESTAMP_UNKNOWN" if unknown_time else "GPU_COLLECTOR_STATUS_ONLY",
+                module_id="monitoring", resource_ids=["gpu-metrics"], facts=facts,
+                recommendations=recommendations, unknown=unknown, redacted=True, truncated=source["truncated"],
+            ),
+        )
+    except ObserveError as exc:
+        return _error(exc.code, module_id="monitoring")
+
+
 def monitoring_health() -> MonitoringHealthOutput:
     """Run Dominara's read-only monitoring readiness and scrape-target check."""
     try:
@@ -1116,7 +1213,8 @@ def serve() -> None:
         (hardware_acceleration_status, AccelerationResult),
         (module_status, StatusResult), (service_status, ServiceResult),
         (service_log_summary, LogResult), (drift_status, DriftResult),
-        (monitoring_health, MonitoringResult), (backup_status, BackupResult),
+        (monitoring_health, MonitoringResult), (gpu_metrics_status, GpuMetricsResult),
+        (backup_status, BackupResult),
         (configuration_check, ConfigResult),
     ):
         function.__annotations__["return"] = Annotated[

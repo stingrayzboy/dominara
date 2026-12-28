@@ -247,6 +247,31 @@ class ObserveTests(unittest.TestCase):
         self.assertIsNone(target_fact["observed_at"])
         self.assertEqual(target_fact["freshness"], "unknown")
 
+    def test_gpu_metrics_status_preserves_stale_textfile_age_and_redacts_labels(self):
+        output = json.dumps({"schema": 1, "ok": True, "result": "degraded",
+                             "readings": [{"name": "homeserver_gpu_frequency_mhz", "value": 900.0,
+                                           "source": "gpu.prom", "observed_at": "2026-12-28T10:00:00Z",
+                                           "age_seconds": 300, "freshness": "stale"}],
+                             "unknown": ["GPU metrics do not establish whether an active service workload is using hardware acceleration."],
+                             "truncated": False})
+        with patch.object(observe, "_run", return_value=(0, output)) as run:
+            result = observe.gpu_metrics_status()
+        self.assertEqual(result["result"], "degraded")
+        self.assertEqual(result["diagnostic"]["facts"][0]["source"], "gpu.textfile")
+        self.assertEqual(result["diagnostic"]["facts"][0]["freshness"], "stale")
+        self.assertTrue(result["diagnostic"]["recommendations"])
+        self.assertEqual(run.call_args.args[0][-2:], ["gpu", "--json"])
+
+    def test_gpu_metrics_status_rejects_contradictory_freshness(self):
+        output = json.dumps({"schema": 1, "ok": True, "result": "partial",
+                             "readings": [{"name": "homeserver_gpu_frequency_mhz", "value": 900.0,
+                                           "source": "gpu.prom", "observed_at": "2026-12-28T10:00:00Z",
+                                           "age_seconds": 300, "freshness": "fresh"}],
+                             "unknown": [], "truncated": False})
+        with patch.object(observe, "_run", return_value=(0, output)):
+            result = observe.gpu_metrics_status()
+        self.assertEqual(result["error"]["code"], "CHECK_INCOMPLETE")
+
     def test_monitoring_failure_does_not_return_raw_output(self):
         with patch.object(observe, "_run", return_value=(1, "token=synthetic-secret")):
             result = observe.monitoring_health()
@@ -473,7 +498,7 @@ class ObserveTests(unittest.TestCase):
                 observe.serve()
         self.assertEqual(registered, [
             "module_catalog", "device_summary", "hardware_acceleration_status", "module_status", "service_status",
-            "service_log_summary", "drift_status", "monitoring_health", "backup_status", "configuration_check",
+            "service_log_summary", "drift_status", "monitoring_health", "gpu_metrics_status", "backup_status", "configuration_check",
         ])
         server = instances[0]
         self.assertTrue(server.assert_structured)

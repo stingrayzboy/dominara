@@ -51,6 +51,7 @@ returned as stable error codes; raw command stderr is withheld.
 | `service_log_summary` | `module_id`, `service_id`, `lines` (1–50) | One fixed redacted event label per journal entry, plus category counts; never raw journal text | `journalctl --user` with the service resolved from manifests |
 | `drift_status` | none | Overall healthy/drifted result only | Existing read-only `scripts/drift.sh` check |
 | `monitoring_health` | none | Readiness result and safe scrape job/health pairs | `scripts/monitoring.sh check` |
+| `gpu_metrics_status` | none | GPU readings with freshness from the source textfile collector, not only Prometheus scrape age | `scripts/monitoring.sh gpu` |
 | `backup_status` | none | Sanitized backup and restore-test state and timestamps | `scripts/backup.sh status` |
 | `configuration_check` | none | Validation result and setting count | `scripts/config.sh check` |
 
@@ -99,6 +100,12 @@ can observe them. It reports `partial` when these checks succeed because
 configuration and runtime availability do not prove that a current Jellyfin
 transcode or Immich inference job is using the accelerator. It does not read
 media paths, image metadata, account settings or raw process command lines.
+
+`gpu_metrics_status` checks the mtime of the GPU textfile collector itself.
+This distinguishes a fresh Prometheus scrape of an old collector file from a
+fresh GPU reading. Missing timestamps remain unknown, stale files return a
+degraded result, and fresh metrics still do not prove that an application
+workload is using the GPU.
 
 ## Validation
 

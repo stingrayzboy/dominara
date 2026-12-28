@@ -80,6 +80,16 @@ test_unknown_reading_is_not_zero() {
   touch "$dir/gpu.prom"
   monitor gpu; assert_rc 0; assert_out card0; assert_out '} 0'
 }
+test_gpu_json_reports_textfile_freshness_separately_from_prometheus() {
+  stub podman 'echo "{\"data\":{\"result\":[{\"metric\":{\"__name__\":\"homeserver_gpu_frequency_mhz\",\"card\":\"private-card-label\"},\"value\":[1,\"900\"]}]}}"'
+  local dir="$HOME/homelab/monitoring/textfile"
+  mkdir -p "$dir"; touch -d '5 minutes ago' "$dir/gpu.prom"
+  monitor gpu --json; assert_rc 0; assert_not_out private-card-label
+  python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); assert d["result"]=="degraded" and d["readings"][0]["freshness"]=="stale" and d["readings"][0]["source"]=="gpu.prom"' <<< "$O"
+  touch "$dir/gpu.prom"
+  monitor gpu --json; assert_rc 0
+  python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); assert d["result"]=="partial" and d["readings"][0]["freshness"]=="fresh" and "do not establish" in d["unknown"][-1]' <<< "$O"
+}
 test_provisioned_dashboards_use_local_files() {
   local dir="$HOME/homelab/monitoring/grafana-provisioning/dashboards"
   mkdir -p "$dir"
