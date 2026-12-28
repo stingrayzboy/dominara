@@ -7,6 +7,12 @@ test_observe_contracts_pass_with_synthetic_command_results() {
   assert_err "OK"
 }
 
+test_mcp_authorization_boundary_fails_closed() {
+  run python3 -I "$TESTS_DIR/mcp-observe.test.py" AuthorizationTests
+  assert_rc 0
+  assert_err "OK"
+}
+
 test_setup_preview_does_not_create_the_environment() {
   local target="$SB/mcp-observe-env"
   run env HS_MCP_OBSERVE_ENV="$target" bash "$REPO/scripts/setup-mcp-observe.sh" --dry-run

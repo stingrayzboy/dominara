@@ -7,19 +7,22 @@ import json
 import math
 import os
 import re
+import secrets
 import selectors
 import signal
 import stat
 import subprocess
-import time
 import sys
+import time
 from datetime import datetime
+from functools import wraps
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
 import diagnostics as shared_diagnostics
+import mcp_authorization
 
 SCRIPTS = ROOT / "scripts"
 MAX_RESPONSE_BYTES = 16 * 1024
@@ -44,7 +47,15 @@ ErrorCode = Literal[
     "COMMAND_UNAVAILABLE", "PROBE_FAILED", "OUTPUT_TOO_LARGE", "RESPONSE_TOO_LARGE",
     "SERVICE_UNAVAILABLE", "INVALID_SERVICE_ID", "INVALID_LINE_LIMIT", "BACKUP_UNAVAILABLE", "CONFIG_INVALID",
     "CONFIG_CHECK_UNAVAILABLE", "DRIFT_CHECK_UNAVAILABLE",
+    "AUTH_IDENTITY_UNAVAILABLE", "AUTH_UNKNOWN_OPERATION", "AUTH_INVALID_OPERATION",
+    "EXECUTE_DISABLED", "APPROVAL_REQUIRED", "APPROVAL_INVALID", "APPROVAL_EXPIRED",
+    "APPROVAL_REPLAYED", "APPROVAL_WRONG_PRINCIPAL", "APPROVAL_SCOPE_MISMATCH",
+    "APPROVAL_REVOKED", "PRECONDITION_UNAVAILABLE", "PRECONDITION_FAILED",
+    "APPROVAL_UNAVAILABLE", "AUTH_STATE_UNAVAILABLE", "EXECUTION_FAILED",
 ]
+
+_MCP_SESSION_ID = secrets.token_urlsafe(24)
+_AUTHORIZATION = mcp_authorization.AuthorizationPolicy(execute_enabled=False)
 
 
 class StrictTypedDict(TypedDict):
@@ -1183,11 +1194,37 @@ def monitoring_health() -> MonitoringHealthOutput:
         return _error(exc.code)
 
 
-def _register_tool(server: Any, function: Any) -> None:
-    """Register a strict, structured tool with the pinned MCP SDK."""
-    server.tool(structured_output=True)(function)
+def _local_principal() -> mcp_authorization.Principal:
     try:
-        tool = server._tool_manager._tools[function.__name__]
+        uid = os.getuid()
+    except (AttributeError, OSError) as exc:
+        raise mcp_authorization.AuthorizationError("AUTH_IDENTITY_UNAVAILABLE") from exc
+    return mcp_authorization.local_principal(_MCP_SESSION_ID, uid)
+
+
+def _authorized_tool(function: Any, permission: mcp_authorization.Permission) -> Any:
+    """Apply the server-side policy before every MCP handler invocation."""
+    @wraps(function)
+    def invoke(*args: Any, **kwargs: Any) -> Any:
+        try:
+            _AUTHORIZATION.authorize(permission, _local_principal())
+        except mcp_authorization.AuthorizationError as exc:
+            return _error(exc.code)
+        except Exception:
+            return _error("AUTH_STATE_UNAVAILABLE")
+        return function(*args, **kwargs)
+
+    return invoke
+
+
+def _register_tool(server: Any, function: Any, permission: mcp_authorization.Permission) -> None:
+    """Register a strict, structured tool with the pinned MCP SDK."""
+    if permission is not mcp_authorization.Permission.OBSERVE:
+        raise RuntimeError("Only OBSERVE tools can use direct registration; PLAN and EXECUTE need dedicated handlers.")
+    registered = _authorized_tool(function, permission)
+    server.tool(structured_output=True)(registered)
+    try:
+        tool = server._tool_manager._tools[registered.__name__]
     except (AttributeError, KeyError) as exc:
         raise RuntimeError("The pinned MCP SDK tool registry is unavailable.") from exc
     tool.fn_metadata.arg_model.model_config["extra"] = "forbid"
@@ -1195,7 +1232,7 @@ def _register_tool(server: Any, function: Any) -> None:
     tool.parameters["additionalProperties"] = False
     output_model = tool.fn_metadata.output_model
     if output_model is None:
-        raise RuntimeError(f"The MCP SDK could not build an output schema for {function.__name__}.")
+        raise RuntimeError(f"The MCP SDK could not build an output schema for {registered.__name__}.")
     output_model.model_config["extra"] = "forbid"
     tool.output_schema["additionalProperties"] = False
 
@@ -1220,7 +1257,7 @@ def serve() -> None:
         function.__annotations__["return"] = Annotated[
             success_type | ErrorResult, Field(discriminator="ok")
         ]
-        _register_tool(server, function)
+        _register_tool(server, function, mcp_authorization.Permission.OBSERVE)
     server.run(transport="stdio")
 
 

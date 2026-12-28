@@ -1,6 +1,6 @@
 # Dominara MCP OBSERVE
 
-**Optional local stdio adapter.** The first milestone exposes nine
+**Optional local stdio adapter.** The current milestone exposes eleven
 read-only tools for platform facts, modules and services, monitoring health,
 backup status, and settings validation.
 It is not installed or started by Dominara, and it opens no listening port.
@@ -9,12 +9,35 @@ Dominara commands and services continue to work.
 
 ## Authorization and setup
 
-The operating system user that launches the stdio process is the authorized
-caller. That user already has the local read access used by Dominara's
-commands. Do not launch the adapter as root. A remote MCP client can start it
-over SSH, but the SSH account still has its normal shell permissions; this
-adapter does not confine that account to MCP tools. Use a dedicated,
-independently restricted SSH entry point if remote access is needed.
+The application policy identifies a local caller by the operating-system UID
+and a random ID created for that MCP server process. If either identity value
+is unavailable, tool calls fail closed. Do not launch the adapter as root. A
+remote MCP client can start it over SSH, but the SSH account still has its
+normal shell permissions; this adapter does not confine that account to MCP
+tools. Use a dedicated, independently restricted SSH entry point if remote
+access is needed.
+
+Every registered tool passes through the application authorization gate.
+Current tools are explicitly registered as `OBSERVE`. The policy also defines
+`PLAN`, which is non-mutating, and `EXECUTE`, which is disabled by default.
+Only `OBSERVE` tools can use the direct registration path. `PLAN` requires a
+dedicated non-mutating planner handler, and `EXECUTE` requires the
+operation-bound executor. Neither is registered today. There is no MCP
+approval tool, so a client cannot grant itself permission by sending a
+parameter or prompt.
+
+The dependency-free policy in `lib/mcp_authorization.py` binds approval to
+the local UID, server process session, normalized operation name, target, and
+canonical validated parameters. A trusted control plane must obtain explicit
+human confirmation before recording approval; the approval identifier is
+random, expires after 60 seconds by default (maximum 300), and can be revoked.
+Execution consumes approval before revalidating preconditions and invoking
+the operation. Changed parameters, another principal or session, expiry,
+replay, revocation, unavailable identity, or failed preconditions are refused
+with stable codes. Approval state is held in memory; a server restart drops
+all outstanding approvals. Disabling EXECUTE revokes every outstanding
+approval on that policy instance. The current OBSERVE adapter has no trusted
+approval UI or EXECUTE operation, and does not enable this path.
 
 The setup wizard offers this adapter after setup. To install it later from the
 checkout, run:
@@ -65,7 +88,13 @@ are discriminated by `ok`. The MCP SDK wraps the logical payload under
 `INVALID_SERVICE_ID`, `INVALID_LINE_LIMIT`, `SERVICE_UNAVAILABLE`,
 `CHECK_FAILED`, `CHECK_INCOMPLETE`, `BACKUP_UNAVAILABLE`, `CONFIG_INVALID`,
 `CONFIG_CHECK_UNAVAILABLE`, `DRIFT_CHECK_UNAVAILABLE`, `TIMEOUT`, `COMMAND_UNAVAILABLE`, `PROBE_FAILED`,
-and output limit errors. Results are capped at 16 KiB while child stdout is
+`AUTH_IDENTITY_UNAVAILABLE`, `AUTH_UNKNOWN_OPERATION`,
+`AUTH_INVALID_OPERATION`, `AUTH_STATE_UNAVAILABLE`, `EXECUTE_DISABLED`,
+`APPROVAL_REQUIRED`, `APPROVAL_UNAVAILABLE`, `APPROVAL_INVALID`,
+`APPROVAL_EXPIRED`, `APPROVAL_REPLAYED`, `APPROVAL_WRONG_PRINCIPAL`,
+`APPROVAL_SCOPE_MISMATCH`, `APPROVAL_REVOKED`, `PRECONDITION_UNAVAILABLE`,
+`PRECONDITION_FAILED`, `EXECUTION_FAILED`, and output limit errors. Results
+are capped at 16 KiB while child stdout is
 read. Ordinary child commands have a ten-second deadline; drift has a
 120-second deadline. Commands receive no stdin, use fixed argument arrays,
 and run with a minimal environment plus the validated per-user runtime
