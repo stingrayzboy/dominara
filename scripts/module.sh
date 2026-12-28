@@ -25,17 +25,18 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; }
 case "${1:-}" in -h|--help) usage; exit 0 ;; list|status|adopt|receipt|select|install|repair|remove) cmd="$1"; shift ;; "") usage; exit 2 ;; *) echo "unknown command: $1 (try --help)" >&2; exit 2 ;; esac
-qdir="$here/../quadlet"; udir="$HOME/.config/containers/systemd"; dry=0; sizes=0; source_word=inferred; clear=0; refresh=0; keep=0; del=0; yes=0; all=0; forget=0
+qdir="$here/../quadlet"; udir="$HOME/.config/containers/systemd"; dry=0; sizes=0; json=0; source_word=inferred; clear=0; refresh=0; keep=0; del=0; yes=0; all=0; forget=0
 confirm_del=""; copy_to=""; ids=(); pass=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --) shift; pass=("$@"); break ;;
-    --dry-run) dry=1 ;; --sizes) sizes=1 ;; --clear) clear=1 ;; --refresh) refresh=1 ;; --keep-data) keep=1 ;; --delete-data) del=1 ;; --yes) yes=1 ;; --all) all=1 ;; --forget) forget=1 ;; --remove-packages) export LC_REMOVE_PACKAGES=1 ;; --allow-disconnect) export LC_ALLOW_CUT=1 ;; --autoremove) export LC_AUTOREMOVE=1 ;;
+    --dry-run) dry=1 ;; --sizes) sizes=1 ;; --json) json=1 ;; --clear) clear=1 ;; --refresh) refresh=1 ;; --keep-data) keep=1 ;; --delete-data) del=1 ;; --yes) yes=1 ;; --all) all=1 ;; --forget) forget=1 ;; --remove-packages) export LC_REMOVE_PACKAGES=1 ;; --allow-disconnect) export LC_ALLOW_CUT=1 ;; --autoremove) export LC_AUTOREMOVE=1 ;;
     --confirm-delete) confirm_del="$confirm_del $2"; shift ;; --copy-to) copy_to="$2"; shift ;; --units) qdir="$2"; shift ;; --installed) udir="$2"; shift ;; --source) source_word="$2"; shift ;;
     -*) echo "unknown option: $1 (try --help)" >&2; exit 2 ;; *) ids+=("$1") ;;
   esac; shift
 done
 export HS_LC_UNITDIR="$udir"
+if [ "$json" = 1 ] && [ "$cmd" != status ]; then echo "--json is only supported by module.sh status" >&2; exit 2; fi
 : "${HS_INSTALLERS:=$here}"   # where the system modules' installer scripts are (tests point this at harmless stand-ins)
 # shellcheck source=../lib/config.sh
 . "$here/../lib/config.sh" && hs_config_load services || exit 1
@@ -99,7 +100,17 @@ list)
   done ;;
 
 status)
+  [ "$json" = 0 ] || [ "$sizes" = 0 ] || { echo "--json cannot be combined with --sizes" >&2; exit 2; }
   active="$(hs_mod_active "$qdir" "$SERVICES_ENABLED $(hs_optional_units "$here/.." | tr '\n' ' ')" | tr '\n' ' ')"
+  if [ "$json" = 1 ]; then
+    rows=()
+    for id in $all_ids; do
+      hs_mod_read "$id"; st="$(hs_mod_state "$qdir" "$udir" "$id")"; rc="$(hs_receipt_get "$id" SOURCE)"; [ -n "$rc" ] || rc="-"
+      rows+=("$id" "$MOD_TITLE" "$MOD_KIND" "$st" "$rc")
+    done
+    python3 -c 'import json,sys; a=sys.argv[1:]; rows=[dict(id=a[i],title=a[i+1],kind=a[i+2],state=a[i+3],receipt=a[i+4]) for i in range(0,len(a),5)]; print(json.dumps({"schema":1,"ok":True,"modules":rows},separators=(",",":")))' "${rows[@]}"
+    exit 0
+  fi
   echo "Modules on this server"
   printf '  %-11s %-10s %-10s %s\n' "module" "state" "receipt" "what it is"
   for id in $all_ids; do

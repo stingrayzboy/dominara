@@ -17,9 +17,109 @@ spec = importlib.util.spec_from_file_location("mcp_observe", SOURCE)
 observe = importlib.util.module_from_spec(spec)
 assert spec.loader is not None
 spec.loader.exec_module(observe)
+DIAGNOSTICS_SOURCE = Path(__file__).resolve().parents[1] / "lib" / "diagnostics.py"
+diagnostics_spec = importlib.util.spec_from_file_location("dominara_diagnostics", DIAGNOSTICS_SOURCE)
+diagnostics = importlib.util.module_from_spec(diagnostics_spec)
+assert diagnostics_spec.loader is not None
+diagnostics_spec.loader.exec_module(diagnostics)
 
 
 class ObserveTests(unittest.TestCase):
+    def test_shared_diagnostic_contract_builds_provenance_and_evidence_links(self):
+        stamp = "2026-12-28T10:00:00Z"
+        fact = diagnostics.make_fact(
+            "loki.ready", "loki.readiness", "http_status", 503,
+            observed_at=stamp, age_seconds=0, freshness="fresh",
+        )
+        result = diagnostics.build_diagnostic(
+            "partial", "READINESS_INCOMPLETE", observed_at=stamp,
+            scope={"module_id": "monitoring", "service_id": None,
+                   "resource_ids": ["loki"], "dependencies": ["prometheus"]},
+            facts=[fact],
+            hypotheses=[{"id": "startup", "statement": "Loki may still be starting.",
+                         "supporting_fact_ids": ["loki.ready"], "contradicting_fact_ids": []}],
+            recommendations=[{"kind": "next_check", "statement": "Recheck readiness after startup.",
+                              "evidence_fact_ids": ["loki.ready"]}],
+            unknown=["End-to-end log delivery was not checked."],
+        )
+        diagnostics.validate_diagnostic(result)
+        self.assertEqual(result["facts"][0]["source"], "loki.readiness")
+        self.assertEqual(result["hypotheses"][0]["supporting_fact_ids"], ["loki.ready"])
+        self.assertEqual(result["result"], "partial")
+
+    def test_shared_diagnostic_contract_marks_stale_and_redacted_data_explicitly(self):
+        stamp = "2026-12-20T10:00:00Z"
+        fact = diagnostics.make_fact(
+            "backup.last_success", "backup.metrics", "last_successful_backup", stamp,
+            observed_at=stamp, age_seconds=8 * 86400, freshness="stale",
+        )
+        result = diagnostics.build_diagnostic(
+            "degraded", "BACKUP_STALE", facts=[fact], redacted=True, truncated=True,
+            unknown=["The backup failure log text was withheld."],
+        )
+        self.assertEqual(result["facts"][0]["freshness"], "stale")
+        self.assertTrue(result["redacted"])
+        self.assertTrue(result["truncated"])
+
+    def test_shared_diagnostic_contract_rejects_malformed_and_unlinked_evidence(self):
+        base = diagnostics.build_diagnostic("partial", "STATUS_UNKNOWN")
+        malformed = dict(base)
+        del malformed["unknown"]
+        with self.assertRaises(diagnostics.DiagnosticValidationError):
+            diagnostics.validate_diagnostic(malformed)
+        malformed = dict(base)
+        malformed["hypotheses"] = [{"id": "cause", "statement": "Possible cause.",
+                                    "supporting_fact_ids": ["missing"], "contradicting_fact_ids": []}]
+        with self.assertRaises(diagnostics.DiagnosticValidationError):
+            diagnostics.validate_diagnostic(malformed)
+
+    def test_shared_diagnostic_contract_rejects_timezone_free_and_inconsistent_freshness(self):
+        fact = diagnostics.make_fact("svc.state", "systemd.user", "active_state", "active")
+        fact["observed_at"] = "2026-12-28T10:00:00"
+        with self.assertRaises(diagnostics.DiagnosticValidationError):
+            diagnostics.build_diagnostic("partial", "STATUS_UNKNOWN", facts=[fact])
+
+    def test_shared_diagnostic_contract_allows_unknown_source_timestamp_only_with_unknown_age(self):
+        fact = diagnostics.make_fact("target.scrape", "prometheus.targets", "health", "unknown",
+                                     observed_at=None, age_seconds=None, freshness="unknown")
+        result = diagnostics.build_diagnostic("partial", "SCRAPE_TIME_UNKNOWN", facts=[fact])
+        self.assertIsNone(result["facts"][0]["observed_at"])
+        fact["freshness"] = "fresh"
+        with self.assertRaises(diagnostics.DiagnosticValidationError):
+            diagnostics.build_diagnostic("partial", "SCRAPE_TIME_UNKNOWN", facts=[fact])
+        fact["observed_at"] = "2026-12-28T10:00:00Z"
+        fact["freshness"] = "fresh"
+        with self.assertRaises(diagnostics.DiagnosticValidationError):
+            diagnostics.build_diagnostic("partial", "STATUS_UNKNOWN", facts=[fact])
+
+    def test_shared_diagnostic_contract_never_calls_stale_facts_healthy(self):
+        stale = diagnostics.make_fact(
+            "backup.last_success", "backup.metrics", "last_successful_backup", "old",
+            observed_at="2026-12-20T10:00:00Z", age_seconds=8 * 86400, freshness="stale",
+        )
+        with self.assertRaises(diagnostics.DiagnosticValidationError):
+            diagnostics.build_diagnostic("healthy", "BACKUP_READY", facts=[stale])
+
+    def test_shared_diagnostic_contract_returns_bounded_truncated_envelope(self):
+        facts = [diagnostics.make_fact(
+            f"resource.{index}", "host.probe", "detail", "x" * 500,
+            freshness="fresh", age_seconds=0,
+        ) for index in range(20)]
+        result = diagnostics.build_diagnostic("partial", "FACTS_COLLECTED", facts=facts)
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["code"], "DIAGNOSTIC_TRUNCATED")
+        self.assertLessEqual(len(json.dumps(result, separators=(",", ":")).encode()), diagnostics.MAX_DIAGNOSTIC_BYTES)
+
+    def test_published_json_schema_matches_shared_python_contract_shape(self):
+        schema_path = Path(__file__).resolve().parents[1] / "docs" / "schemas" / "diagnostic-response-v1.schema.json"
+        schema = json.loads(schema_path.read_text())
+        self.assertEqual(set(schema["required"]), set(diagnostics.DiagnosticResult.__annotations__))
+        self.assertEqual(set(schema["properties"]), set(schema["required"]))
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(schema["properties"]["schema_version"], {"const": diagnostics.SCHEMA_VERSION})
+        fact_schema = schema["$defs"]["fact"]
+        self.assertEqual(len(fact_schema["allOf"]), 2)
+
     def test_module_status_rejects_arbitrary_ids_before_running_command(self):
         with patch.object(observe, "_run") as run:
             result = observe.module_status("../../etc/passwd")
@@ -36,6 +136,8 @@ class ObserveTests(unittest.TestCase):
             "TITLE": "Media", "SUMMARY": "Stream local media", "KIND": "container", "REQUIRES": ""}}):
             result = observe.module_catalog()
         self.assertEqual(result["modules"][0]["summary"], "Stream local media")
+        self.assertEqual(result["diagnostic"]["code"], "CATALOG_ONLY")
+        self.assertEqual(result["diagnostic"]["result"], "partial")
 
     def test_checked_in_manifests_produce_a_catalog(self):
         result = observe.module_catalog()
@@ -46,45 +148,109 @@ class ObserveTests(unittest.TestCase):
         output = 'ARCH="x86_64"\nMEM_MB=16384\nSERIAL="synthetic-secret"\nGPU_RENDER_NODE=/dev/dri/renderD128\n'
         with patch.object(observe, "_run", return_value=(0, output)) as run:
             result = observe.device_summary()
-        self.assertEqual(result["facts"], {"arch": "x86_64", "mem_mb": "16384"})
+        self.assertEqual(result["facts"], {"arch": "x86_64", "mem_mb": "16384", "gpu_render_node": "/dev/dri/renderD128"})
         self.assertNotIn("synthetic-secret", str(result))
         self.assertEqual(run.call_args.args[0][-1:], ["--facts"])
+
+    def test_hardware_acceleration_reports_jellyfin_device_visibility_without_claiming_active_use(self):
+        host = 'GPU_VENDORS="intel"\nGPU_RENDER_NODE=yes\nHUC=running\nNVIDIA_READY=no\n'
+        units = {"ok": True, "services": [{"service_id": "jellyfin", "state": "active"}]}
+        with patch.object(observe, "_run", side_effect=[(0, host), (0, ""), (0, "Hardware acceleration methods:\nvaapi\nqsv\n")]) as run, \
+                patch.object(observe, "service_status", return_value=units):
+            result = observe.hardware_acceleration_status("media")
+        self.assertEqual(result["module_id"], "media")
+        self.assertEqual(result["services"][0]["render_device_access"], "visible")
+        self.assertEqual(result["services"][0]["ffmpeg_hwaccels"], ["qsv", "vaapi"])
+        self.assertEqual(result["diagnostic"]["result"], "partial")
+        self.assertIn("do not prove", result["diagnostic"]["unknown"][0])
+        self.assertEqual(run.call_args_list[1].args[0], ["podman", "exec", "jellyfin", "test", "-r", "/dev/dri/renderD128", "-a", "-w", "/dev/dri/renderD128"])
+
+    def test_hardware_acceleration_marks_immich_container_without_gpu_device_degraded(self):
+        host = 'GPU_VENDORS="intel"\nGPU_RENDER_NODE=yes\nHUC=not_running\nNVIDIA_READY=no\n'
+        units = {"ok": True, "services": [{"service_id": "immich-server", "state": "active"},
+                                           {"service_id": "immich-machine-learning", "state": "active"}]}
+        responses = [(0, host), (0, ""), (0, "Hardware acceleration methods:\nqsv\n"),
+                     (1, ""), (0, "Hardware acceleration methods:\n"), (0, "CPUExecutionProvider,OpenVINOExecutionProvider\n")]
+        with patch.object(observe, "_run", side_effect=responses), patch.object(observe, "service_status", return_value=units):
+            result = observe.hardware_acceleration_status("photos")
+        self.assertEqual(result["diagnostic"]["result"], "degraded")
+        self.assertEqual(result["services"][1]["render_device_access"], "not_visible")
+        self.assertEqual(result["ml_execution_providers"], ["CPUExecutionProvider", "OpenVINOExecutionProvider"])
+
+    def test_hardware_acceleration_marks_malformed_successful_probe_incomplete(self):
+        host = 'GPU_VENDORS="intel"\nGPU_RENDER_NODE=yes\nHUC=unknown\nNVIDIA_READY=no\n'
+        units = {"ok": True, "services": [{"service_id": "jellyfin", "state": "active"}]}
+        with patch.object(observe, "_run", side_effect=[(0, host), (0, ""), (0, "unexpected output")]), \
+                patch.object(observe, "service_status", return_value=units):
+            result = observe.hardware_acceleration_status("media")
+        self.assertEqual(result["diagnostic"]["result"], "partial")
+        self.assertTrue(any("could not be collected" in item for item in result["diagnostic"]["unknown"]))
 
     def test_probe_failure_returns_stable_error_without_output(self):
         with patch.object(observe, "_run", return_value=(1, "synthetic-secret")):
             result = observe.device_summary()
         self.assertEqual(result["error"]["code"], "PROBE_FAILED")
+        self.assertEqual(result["diagnostic"]["result"], "unavailable")
+        self.assertTrue(result["diagnostic"]["redacted"])
         self.assertNotIn("synthetic-secret", str(result))
 
     def test_status_uses_only_fixed_read_only_command_and_normalizes_rows(self):
         known = {"media": {"TITLE": "Media", "KIND": "container"}}
-        output = "Modules on this server\n  module      state      receipt    what it is\n  media       running    installer  Media\n"
+        output = json.dumps({"schema": 1, "ok": True, "modules": [{"id": "media", "state": "running", "receipt": "installer"}]})
         with patch.object(observe, "_module_rows", return_value=known), patch.object(observe, "_run", return_value=(0, output)) as run:
             result = observe.module_status("media")
         self.assertEqual(result["modules"][0]["state"], "running")
-        self.assertEqual(run.call_args.args[0][-1:], ["status"])
+        self.assertEqual(run.call_args.args[0][-2:], ["status", "--json"])
         self.assertEqual(run.call_args.args[0][0], str(observe.SCRIPTS / "module.sh"))
 
     def test_incomplete_status_is_stable_error_without_cli_text(self):
         known = {"media": {"TITLE": "Media", "KIND": "container"}}
         with patch.object(observe, "_module_rows", return_value=known), patch.object(observe, "_run", return_value=(1, "secret diagnostic")):
             result = observe.module_status("media")
-        self.assertEqual(result, {"schema": 1, "ok": False, "error": {"code": "STATUS_UNAVAILABLE"}})
+        self.assertEqual(result["error"]["code"], "STATUS_UNAVAILABLE")
+        self.assertEqual(result["diagnostic"]["result"], "unavailable")
+        self.assertEqual(result["diagnostic"]["code"], "STATUS_UNAVAILABLE")
         self.assertNotIn("secret", str(result))
 
     def test_monitoring_health_only_returns_allowlisted_target_fields(self):
-        output = "Prometheus, Loki and Alloy ready; Grafana database healthy.\nnode 192.0.2.1:9100 up\n"
+        output = json.dumps({"schema": 1, "ok": True, "result": "healthy",
+                             "readiness": {"prometheus": "ready", "loki": "200", "alloy": "200", "grafana": "ok"},
+                             "targets": [{"job": "node", "health": "up", "observed_at": "2026-12-28T10:00:00Z", "age_seconds": 2, "freshness": "fresh"}], "truncated": False})
         with patch.object(observe, "_run", return_value=(0, output)) as run:
             result = observe.monitoring_health()
         self.assertEqual(result["result"], "healthy")
-        self.assertEqual(result["targets"], [{"job": "node", "health": "up"}])
+        self.assertEqual(result["targets"], [{"job": "node", "health": "up", "observed_at": "2026-12-28T10:00:00Z", "age_seconds": 2, "freshness": "fresh"}])
+        self.assertEqual(result["diagnostic"]["result"], "healthy")
+        self.assertEqual(result["diagnostic"]["facts"][0]["source"], "monitoring.readiness")
+        self.assertEqual(result["diagnostic"]["facts"][1]["freshness"], "fresh")
         self.assertNotIn("192.0.2.1", str(result))
-        self.assertEqual(run.call_args.args[0][-1:], ["check"])
+        self.assertEqual(run.call_args.args[0][-2:], ["check", "--json"])
+
+    def test_monitoring_loki_503_is_degraded_even_with_up_target(self):
+        output = json.dumps({"schema": 1, "ok": True, "result": "degraded",
+                             "readiness": {"prometheus": "ready", "loki": "503", "alloy": "200", "grafana": "ok"},
+                             "targets": [{"job": "node", "health": "up", "observed_at": "2026-12-28T10:00:00Z", "age_seconds": 3, "freshness": "fresh"}], "truncated": False})
+        with patch.object(observe, "_run", return_value=(0, output)):
+            result = observe.monitoring_health()
+        self.assertEqual(result["result"], "degraded")
+        self.assertEqual(result["diagnostic"]["result"], "degraded")
+
+    def test_monitoring_unknown_scrape_time_cannot_be_healthy_and_keeps_source_time_unknown(self):
+        output = json.dumps({"schema": 1, "ok": True, "result": "healthy",
+                             "readiness": {"prometheus": "ready", "loki": "200", "alloy": "200", "grafana": "ok"},
+                             "targets": [{"job": "node", "health": "up", "observed_at": None,
+                                          "age_seconds": None, "freshness": "unknown"}], "truncated": False})
+        with patch.object(observe, "_run", return_value=(0, output)):
+            result = observe.monitoring_health()
+        self.assertEqual(result["result"], "partial")
+        target_fact = result["diagnostic"]["facts"][-1]
+        self.assertIsNone(target_fact["observed_at"])
+        self.assertEqual(target_fact["freshness"], "unknown")
 
     def test_monitoring_failure_does_not_return_raw_output(self):
         with patch.object(observe, "_run", return_value=(1, "token=synthetic-secret")):
             result = observe.monitoring_health()
-        self.assertEqual(result["error"]["code"], "CHECK_FAILED")
+        self.assertEqual(result["error"]["code"], "CHECK_INCOMPLETE")
         self.assertNotIn("synthetic-secret", str(result))
 
     def test_service_status_only_queries_manifest_units(self):
@@ -94,7 +260,21 @@ class ObserveTests(unittest.TestCase):
         ) as run:
             result = observe.service_status("media")
         self.assertEqual(result["services"], [{"module_id": "media", "service_id": "jellyfin", "state": "active"}])
+        self.assertEqual(result["diagnostic"]["result"], "partial")
+        self.assertEqual(result["diagnostic"]["facts"][0]["source"], "systemd.user")
+        self.assertIn("application-level readiness", result["diagnostic"]["unknown"][0])
         self.assertEqual(run.call_args.args[0][-1], "jellyfin.service")
+
+    def test_failed_service_state_is_degraded_and_recommends_a_bounded_next_check(self):
+        known = {"media": {"TITLE": "Media", "KIND": "container", "UNITS": "jellyfin"}}
+        with patch.object(observe, "_module_rows", return_value=known), patch.object(
+            observe, "_run", return_value=(0, "LoadState=loaded\nActiveState=failed\n")
+        ):
+            result = observe.service_status("media")
+        diagnostic = result["diagnostic"]
+        self.assertEqual(diagnostic["result"], "degraded")
+        self.assertEqual(diagnostic["code"], "SERVICE_UNIT_FAILED")
+        self.assertEqual(diagnostic["recommendations"][0]["evidence_fact_ids"], ["service.media.jellyfin.state"])
 
     def test_service_log_summary_returns_only_fixed_redacted_event_labels(self):
         known = {"media": {"TITLE": "Media", "KIND": "container", "UNITS": "jellyfin"}}
@@ -110,6 +290,8 @@ class ObserveTests(unittest.TestCase):
         self.assertEqual(result["events"], ["other", "permission_denied"])
         self.assertNotIn("synthetic-secret", str(result))
         self.assertFalse(result["truncated"])
+        self.assertTrue(result["diagnostic"]["redacted"])
+        self.assertIn("root cause", result["diagnostic"]["unknown"][0])
         self.assertEqual(run.call_args.args[0][-4:], ["-n", "11", "-o", "json"])
 
     def test_service_log_summary_marks_truncation_only_when_an_extra_line_exists(self):
@@ -124,19 +306,22 @@ class ObserveTests(unittest.TestCase):
             extra = observe.service_log_summary("media", "jellyfin", 3)
         self.assertFalse(exact["truncated"])
         self.assertTrue(extra["truncated"])
+        self.assertTrue(extra["diagnostic"]["truncated"])
         self.assertEqual(extra["lines_examined"], 3)
         self.assertEqual(run.call_args_list[0].args[0][-4:], ["-n", "4", "-o", "json"])
 
     def test_drift_status_uses_existing_read_only_check_and_returns_only_overall_state(self):
-        with patch.object(observe, "_run", return_value=(0, "No drift: the server matches git.\n")) as run:
+        with patch.object(observe, "_run", return_value=(0, json.dumps({"schema": 1, "ok": True, "result": "healthy"}))) as run:
             result = observe.drift_status()
-        self.assertEqual(result, {"schema": 1, "ok": True, "result": "healthy"})
-        self.assertEqual(run.call_args.args[0], [str(observe.SCRIPTS / "drift.sh")])
+        self.assertEqual((result["schema"], result["ok"], result["result"]), (1, True, "healthy"))
+        self.assertEqual(result["diagnostic"]["code"], "NO_DRIFT")
+        self.assertEqual(run.call_args.args[0], [str(observe.SCRIPTS / "drift.sh"), "--json"])
         self.assertEqual(run.call_args.kwargs["timeout"], 120)
 
-        with patch.object(observe, "_run", return_value=(1, "Drift found (✘ above). Secret values are masked.\n")):
+        with patch.object(observe, "_run", return_value=(1, json.dumps({"schema": 1, "ok": True, "result": "drifted"}))):
             result = observe.drift_status()
         self.assertEqual(result["result"], "drifted")
+        self.assertEqual(result["diagnostic"]["result"], "degraded")
         self.assertNotIn("Secret values", str(result))
 
     def test_drift_status_hides_diagnostics_and_maps_failures_to_stable_error(self):
@@ -156,20 +341,32 @@ class ObserveTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_backup_status_returns_only_allowlisted_values(self):
-        output = """Filesystem Size Used Avail Use% Mounted on
-/dev/synthetic 10G 1G 9G 10% /mnt/backup
-Last backup status (0 OK, 1 failed, 2 warning): 0
-Last successful backup: 2026-12-28T10:00:00+00:00
-Last restore test: 2026-12-27T10:00:00+00:00
-Last successful restore test: 2026-12-27T10:00:00+00:00
-Restore test: passed
-"""
+        output = json.dumps({"schema": 1, "ok": True, "drive": "available", "last_backup_status": "0",
+                             "last_successful_backup": "2026-12-28T10:00:00Z", "last_restore_test": "2026-12-27T10:00:00Z",
+                             "last_successful_restore_test": "2026-12-27T10:00:00Z", "restore_test": "passed",
+                             "backup_age_seconds": 60, "restore_age_seconds": 3600, "restore_success_age_seconds": 3600})
         with patch.object(observe, "_run", return_value=(0, output)) as run:
             result = observe.backup_status()
         self.assertEqual(result["result"], "healthy")
+        self.assertEqual(result["diagnostic"]["result"], "healthy")
         self.assertEqual(result["drive"], "available")
         self.assertNotIn("/mnt/backup", str(result))
-        self.assertEqual(run.call_args.args[0][-1:], ["status"])
+        self.assertEqual(run.call_args.args[0][-2:], ["status", "--json"])
+
+    def test_backup_status_does_not_claim_healthy_when_last_success_is_stale(self):
+        output = json.dumps({"schema": 1, "ok": True, "drive": "available", "last_backup_status": "0",
+                             "last_successful_backup": "2020-01-01T00:00:00Z", "last_restore_test": "2020-01-01T00:00:00Z",
+                             "last_successful_restore_test": "2020-01-01T00:00:00Z", "restore_test": "passed",
+                             "backup_age_seconds": 220000000, "restore_age_seconds": 220000000, "restore_success_age_seconds": 220000000})
+        with patch.object(observe, "_run", return_value=(0, output)):
+            result = observe.backup_status()
+        self.assertEqual(result["result"], "degraded")
+        stale = [fact for fact in result["diagnostic"]["facts"] if fact["id"] == "backup.last_success"][0]
+        self.assertEqual(stale["freshness"], "stale")
+        self.assertGreater(stale["age_seconds"], 2 * 86400)
+        status_fact = [fact for fact in result["diagnostic"]["facts"] if fact["id"] == "backup.last_status"][0]
+        self.assertEqual(status_fact["freshness"], "unknown")
+        self.assertIsNone(status_fact["observed_at"])
 
     def test_backup_failure_and_config_failure_do_not_return_raw_text(self):
         with patch.object(observe, "_run", return_value=(1, "password=synthetic-secret")):
@@ -180,13 +377,15 @@ Restore test: passed
         self.assertNotIn("synthetic-secret", str(backup) + str(config))
 
     def test_config_check_returns_only_validation_and_count(self):
-        output = "config: 47 settings, all valid\n  in use: /private/path\n  from the environment: API_TOKEN\n"
+        output = json.dumps({"schema": 1, "ok": True, "valid": True, "setting_count": 47})
         with patch.object(observe, "_run", return_value=(0, output)) as run:
             result = observe.configuration_check()
-        self.assertEqual(result, {"schema": 1, "ok": True, "valid": True, "setting_count": 47})
+        self.assertEqual((result["schema"], result["ok"], result["valid"], result["setting_count"]), (1, True, True, 47))
+        self.assertEqual(result["diagnostic"]["result"], "healthy")
+        self.assertEqual(result["diagnostic"]["code"], "CONFIG_VALID")
         self.assertNotIn("/private/path", str(result))
         self.assertNotIn("API_TOKEN", str(result))
-        self.assertEqual(run.call_args.args[0][-1:], ["check"])
+        self.assertEqual(run.call_args.args[0][-2:], ["check", "--json"])
 
     def test_timeout_and_missing_command_have_stable_errors(self):
         with patch.object(observe, "_run", side_effect=observe.ObserveError("TIMEOUT")):
@@ -273,7 +472,7 @@ Restore test: passed
             with self.assertRaisesRegex(RuntimeError, "stop after registration"):
                 observe.serve()
         self.assertEqual(registered, [
-            "module_catalog", "device_summary", "module_status", "service_status",
+            "module_catalog", "device_summary", "hardware_acceleration_status", "module_status", "service_status",
             "service_log_summary", "drift_status", "monitoring_health", "backup_status", "configuration_check",
         ])
         server = instances[0]

@@ -11,7 +11,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../lib/operations.sh"
 op_begin monitoring user default "$@"
-[ "$#" = 1 ] || op_usage "Expected one monitoring command."
+[ "$#" = 1 ] || { [ "$#" = 2 ] && [ "$1" = check ] && [ "$2" = --json ]; } || op_usage "Expected one monitoring command."
 . "$here/../lib/config.sh" && hs_config_load monitoring network || exit 1
 . "$here/../lib/render.sh"
 home="$HOME/homelab/monitoring"
@@ -34,6 +34,66 @@ for path in files:
 PY
     ;;
   check|targets)
+    if [ "$1" = check ] && [ "${2:-}" = --json ]; then
+      smart=optional
+      if [ -f "${HS_LC_SYSROOT:-}/etc/containers/systemd/smartctl-exporter.container" ]; then smart=configured; fi
+      config="$home/prometheus/prometheus.yml"
+      [ -e "$config" ] || config="$here/../monitoring/prometheus.yml"
+      jobs="$(awk '$1=="-" && $2=="job_name:" {print $3}' "$here/../monitoring/prometheus.yml" "$config")"
+      prom_headers="$(timeout 12 podman exec prometheus wget -q -S -T 10 -O /dev/null http://127.0.0.1:9090/-/ready 2>&1 || true)"
+      prom_code="$(printf '%s\n' "$prom_headers" | sed -nE 's/^[[:space:]]*HTTP\/[0-9.]+[[:space:]]+([0-9]{3}).*/\1/p' | tail -1)"
+      case "$prom_code" in 2??) prometheus=ready ;; '') prometheus=unavailable ;; *) prometheus=unhealthy ;; esac
+      loki="$(curl -q -sS -o /dev/null -w '%{http_code}' --noproxy '*' --max-time 10 "http://$(hs_bind_host EXPOSE_LOKI):3100/ready" 2>/dev/null || echo 000)"
+      alloy="$(curl -q -sS -o /dev/null -w '%{http_code}' --noproxy '*' --max-time 10 "http://$(hs_bind_host EXPOSE_ALLOY):12345/-/ready" 2>/dev/null || echo 000)"
+      grafana_raw="$(curl -q -sS -w '\n%{http_code}' --noproxy '*' --max-time 10 "http://$(hs_bind_host EXPOSE_GRAFANA):$PORT_GRAFANA/api/health" 2>/dev/null || true)"
+      grafana="$(GRAFANA_RAW="$grafana_raw" python3 -c 'import json,os; raw=os.environ["GRAFANA_RAW"]; body,_,code=raw.rpartition("\n"); print("unknown" if code=="000" or not code else "unhealthy" if not code.startswith("2") else "ok" if json.loads(body).get("database")=="ok" else "unhealthy")' 2>/dev/null || echo unknown)"
+      target_json=''
+      if target_json="$(prom_get "/api/v1/targets?state=active" 2>/dev/null)"; then target_available=true; else target_available=false; fi
+      target_file="$(mktemp)"; trap 'rm -f "$target_file"' EXIT
+      printf '%s' "$target_json" > "$target_file"
+      python3 - "$prometheus" "$loki" "$alloy" "$grafana" "$smart" "$jobs" "$target_available" "$SCRAPE_INTERVAL" "$target_file" <<'PY'
+import datetime, json, sys, time
+import re
+prometheus, loki, alloy, grafana, smart, jobs, target_available, interval, target_file = sys.argv[1:]
+unit_seconds={"s":1,"m":60,"h":3600,"d":86400,"w":604800,"y":31536000}
+match=re.fullmatch(r"([0-9]+)([smhdwy])", interval)
+stale_after=max(60,4*int(match.group(1))*unit_seconds[match.group(2)]) if match else 60
+targets=[]; target_json_ok=False
+try:
+    with open(target_file, encoding="utf-8") as stream: payload=json.load(stream)
+    if payload.get("status","success")=="success" and isinstance(payload.get("data",{}).get("activeTargets"),list):
+        target_json_ok=True
+        expected=set(jobs.split())
+        if smart=="optional": expected.discard("smartctl")
+        else: expected.add("smartctl")
+        for item in payload["data"]["activeTargets"]:
+            labels=item.get("labels",{}); job=labels.get("job")
+            if not isinstance(job,str) or not job.replace("_", "").replace("-", "").isalnum(): continue
+            expected.discard(job)
+            health=item.get("health") if item.get("health") in {"up","down","unknown"} else "unknown"
+            raw_time=item.get("lastScrape")
+            observed_at=None
+            try:
+                observed=datetime.datetime.fromisoformat(raw_time.replace("Z","+00:00")).timestamp()
+                observed_at=datetime.datetime.fromtimestamp(observed,datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z")
+                raw_age=int(time.time()-observed)
+                age=raw_age if raw_age>=0 else None
+                freshness="unknown" if age is None else "stale" if age>stale_after else "fresh"
+            except (AttributeError,TypeError,ValueError): age=None; freshness="unknown"
+            targets.append({"job":job,"health":health,"observed_at":observed_at,"age_seconds":age,"freshness":freshness})
+        targets.extend({"job":job,"health":"missing","observed_at":None,"age_seconds":None,"freshness":"unknown"} for job in sorted(expected))
+except (json.JSONDecodeError, TypeError, AttributeError): pass
+statuses={"prometheus":prometheus,"loki":loki,"alloy":alloy,"grafana":grafana}
+known_bad=(prometheus=="unhealthy" or any(x.isdigit() and x not in {"200","204"} for x in (loki,alloy)) or grafana=="unhealthy" or any(t["health"] in {"down","missing"} or t["freshness"]=="stale" for t in targets))
+available=sum((prometheus=="ready",loki in {"200","204"},alloy in {"200","204"},grafana=="ok",target_json_ok))
+truncated=len(targets)>20
+targets=targets[:20]
+partial=not target_json_ok or grafana=="unknown" or prometheus=="unavailable" or any(x=="000" for x in (loki,alloy)) or any(t["health"]=="unknown" or t["freshness"]=="unknown" for t in targets) or truncated
+result="degraded" if known_bad else "unavailable" if available==0 else "partial" if partial else "healthy"
+print(json.dumps({"schema":1,"ok":True,"result":result,"readiness":statuses,"targets":targets,"truncated":truncated},separators=(",",":")))
+PY
+      exit 0
+    fi
     if [ "$1" = check ]; then
       prom_get /-/ready >/dev/null || op_error "Prometheus is not ready."
       get "http://$(hs_bind_host EXPOSE_LOKI):3100/ready" >/dev/null || op_error "Loki is not ready."

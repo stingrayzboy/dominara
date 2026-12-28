@@ -48,9 +48,35 @@ report() {
   systemctl --user list-timers --all --no-pager "${timers[@]}"
   return "$bad"
 }
+status_json() {
+  local drive=missing status last verified stamp success now
+  now="$(date +%s)"
+  if mountpoint -q "$BACKUP_MOUNT" && [ -f "$BACKUP_MOUNT/.homeserver-backup" ]; then drive=available; fi
+  status="$(metric backup backup_last_run_status)"; last="$(metric backup backup_last_success_timestamp_seconds)"
+  verified="$(metric backup_verify backup_verify_status)"; stamp="$(metric backup_verify backup_verify_timestamp_seconds)"
+  success="$(metric backup_verify backup_verify_last_success_timestamp_seconds)"
+  if [ "$verified" = 0 ]; then success="$stamp"
+  elif [ -r "$BACKUP_STATE/last_verify_success" ]; then success="$(cat "$BACKUP_STATE/last_verify_success")"; fi
+  python3 - "$drive" "${status:-unknown}" "${last:-unknown}" "${stamp:-unknown}" "${success:-unknown}" "$verified" "$now" <<'PY'
+import datetime, json, re, sys
+drive, status, last, stamp, success, verified, now = sys.argv[1:]
+def iso(value):
+    if not re.fullmatch(r"[1-9][0-9]{0,10}", value): return "unknown"
+    return datetime.datetime.fromtimestamp(int(value), datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+def age(value):
+    return max(0, int(now) - int(value)) if re.fullmatch(r"[1-9][0-9]{0,10}", value) and int(value) <= int(now) else None
+restore = "passed" if verified == "0" else "failed" if verified == "1" else "unknown"
+print(json.dumps({"schema":1,"ok":True,"drive":drive,"last_backup_status":status,
+    "last_successful_backup":iso(last),"last_restore_test":iso(stamp),
+    "last_successful_restore_test":iso(success),"restore_test":restore,
+    "backup_age_seconds":age(last),"restore_age_seconds":age(stamp),
+    "restore_success_age_seconds":age(success)},separators=(",",":")))
+PY
+}
 verb="$1"; shift
 case "$verb" in
   status|history|schedule|snapshots)
+    if [ "$verb" = status ] && [ "${1:-}" = --json ] && [ "$#" = 1 ]; then status_json; exit 0; fi
     [ "$#" = 0 ] || op_usage "$verb takes no arguments"
     case "$verb" in
       status) report ;;

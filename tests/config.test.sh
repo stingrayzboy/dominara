@@ -206,6 +206,10 @@ test_check_says_all_is_well_and_names_the_files_in_use() {
   cfgenv; ex 'A=1 # int'; mach 'A=2'; run bash "$TOOL" check; assert_rc 0; assert_out "config: 1 settings, all valid"; assert_out "in use: $SB/machine/t.conf"
   export A=5; run bash "$TOOL" check; assert_out "from the environment: A"
 }
+test_check_json_is_structured_and_omits_paths_and_values() {
+  cfgenv; ex 'A=1 # int'; mach 'A=2'; run bash "$TOOL" check --json; assert_rc 0
+  python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); assert d=={"schema":1,"ok":True,"valid":True,"setting_count":1}' <<< "$O"
+}
 test_check_names_the_file_and_line_of_a_mistake() { cfgenv; ex 'A=1 # int'; mach '' 'A=oops'; run bash "$TOOL" check; assert_rc 1; assert_err "$SB/machine/t.conf:2: A=oops must be a whole number"; }
 test_show_prints_every_setting_with_where_it_came_from() {
   cfgenv; ex 'A=1 # int' 'B=1 # int'; mach 'B=2'; run bash "$TOOL" show; assert_rc 0; assert_out "(default)"; assert_out "(machine $SB/machine/t.conf)"

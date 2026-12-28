@@ -53,6 +53,14 @@ test_optional_target_and_required_target_failures() {
   TARGETS="$node,$rest,${node/node/smartctl}"
   monitor check; assert_rc 0
 }
+test_json_health_distinguishes_loki_failure_from_a_live_scrape_target() {
+  local now; now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  export TARGETS="{\"labels\":{\"job\":\"node\"},\"health\":\"up\",\"lastScrape\":\"$now\"}"
+  stub podman 'case "$*" in *targets*) printf "{\"data\":{\"activeTargets\":[%s]}}" "$TARGETS" ;; esac'
+  stub curl 'case "$*" in *:3100/ready*) printf 503 ;; *:12345/-/ready*) printf 200 ;; */api/health*) echo "{\"database\":\"ok\"}" ;; esac'
+  monitor check --json; assert_rc 0
+  python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); assert d["result"]=="degraded" and d["readiness"]["loki"]=="503" and d["targets"][0]["health"]=="up"' <<< "$O"
+}
 test_a_scrapable_service_may_not_be_ready() {
   stub podman 'exit 0'
   stub curl 'case "$*" in *:3100/ready) exit 22 ;; esac'

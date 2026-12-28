@@ -45,6 +45,7 @@ returned as stable error codes; raw command stderr is withheld.
 | --- | --- | --- | --- |
 | `module_catalog` | none | Module IDs, titles, summaries, kinds and dependencies | `modules/*/module.conf` |
 | `device_summary` | none | Allowlisted CPU, memory, storage and GPU facts | `scripts/probe.sh --facts` |
+| `hardware_acceleration_status` | `module_id` (`media` or `photos`) | Host GPU facts, container device visibility, FFmpeg hardware backends, and Immich ML execution providers when available | Host probe, manifest-owned service state and fixed read-only Podman probes |
 | `module_status` | optional `module_id`, validated against manifests | Installed state and a normalized receipt source | `scripts/module.sh status` |
 | `service_status` | optional `module_id`, validated against manifests | Manifest-owned service IDs and fixed systemd states | `systemctl --user show` with unit IDs from manifests |
 | `service_log_summary` | `module_id`, `service_id`, `lines` (1–50) | One fixed redacted event label per journal entry, plus category counts; never raw journal text | `journalctl --user` with the service resolved from manifests |
@@ -71,6 +72,14 @@ directory needed by systemd and rootless Podman. Their stderr and
 unrecognized output are never returned. The adapter has no arbitrary command,
 path, unit, or environment input and exposes no mutation tool.
 
+Every tool payload also carries a `diagnostic` object using the shared,
+MCP-independent [Diagnostic Response v1 contract](DIAGNOSTIC_RESPONSES.md).
+Its `result` describes only the checks represented by the evidence; `ok`
+continues to describe whether the tool call produced a payload. A `partial`
+module or systemd state is not upgraded to healthy application readiness.
+Backup health includes source freshness, and unavailable checks use stable
+codes without claiming that a service is down.
+
 Journal contents are never returned: `service_log_summary` maps each bounded
 journal entry to a fixed event label and also returns category counts,
 following the existing redacted media log command. This keeps useful
@@ -81,6 +90,15 @@ the report, diff, host, paths, or SSH diagnostics. The drift check uses
 temporary files and SSH to compare the configured server with this checkout,
 so it may take up to 120 seconds. The adapter reports monitoring failures as
 a generic error instead of inferring causes from human-readable output.
+
+`hardware_acceleration_status` can show that the host exposes Intel, AMD or
+NVIDIA hardware, whether the relevant active container can read its device,
+and which FFmpeg or ONNX Runtime backends are available inside that container.
+It includes Intel HuC state and NVIDIA container readiness when the host probe
+can observe them. It reports `partial` when these checks succeed because
+configuration and runtime availability do not prove that a current Jellyfin
+transcode or Immich inference job is using the accelerator. It does not read
+media paths, image metadata, account settings or raw process command lines.
 
 ## Validation
 

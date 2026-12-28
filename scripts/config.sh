@@ -16,7 +16,14 @@ case "$cmd" in check|show|get) ;; *) echo "unknown command: $cmd (try --help)" >
 hs_config_load || exit 1
 case "$cmd" in
   check)
+    [ "$#" -le 1 ] || { echo "usage: config.sh check [--json]" >&2; exit 2; }
+    json=0
+    if [ "${1:-}" = --json ]; then json=1; elif [ "$#" -gt 0 ]; then echo "usage: config.sh check [--json]" >&2; exit 2; fi
     n=$(hs_config_keys | wc -l | tr -d ' ')
+    if [ "$json" = 1 ]; then
+      python3 -c 'import json,sys; print(json.dumps({"schema":1,"ok":True,"valid":True,"setting_count":int(sys.argv[1])}, separators=(",",":")))' "$n"
+      exit 0
+    fi
     if [ -n "$HS_CFG_WARNINGS" ]; then printf '%s' "$HS_CFG_WARNINGS" | sed 's/^/config: warning: /' >&2; fi
     echo "config: $n settings, all valid"
     for g in $HS_CFG_GROUPS; do
