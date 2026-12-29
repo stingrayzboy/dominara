@@ -13,6 +13,20 @@ test_mcp_authorization_boundary_fails_closed() {
   assert_err "OK"
 }
 
+test_mcp_audit_records_are_private_and_tamper_evident() {
+  run python3 -I "$TESTS_DIR/mcp-observe.test.py" AuditWriterTests
+  assert_rc 0; assert_err "OK"
+}
+
+test_mcp_execution_refuses_when_audit_or_verification_is_unavailable() {
+  run python3 -I "$TESTS_DIR/mcp-observe.test.py" \
+    AuthorizationTests.test_mutation_requires_audit_and_audit_failure_prevents_execution
+  assert_rc 0; assert_err "OK"
+  run python3 -I "$TESTS_DIR/mcp-observe.test.py" \
+    AuthorizationTests.test_verification_failure_is_recorded_after_action_without_claiming_success
+  assert_rc 0; assert_err "OK"
+}
+
 test_setup_preview_does_not_create_the_environment() {
   local target="$SB/mcp-observe-env"
   run env HS_MCP_OBSERVE_ENV="$target" bash "$REPO/scripts/setup-mcp-observe.sh" --dry-run
