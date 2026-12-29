@@ -91,16 +91,73 @@ the pinned SDK. It also supports `--dry-run`; `--yes` skips the MCP setup
 prompt after you have reviewed the plan. Python 3.11 or newer with
 venv/ensurepip support is required. If Ubuntu lacks the matching package, such
 as `python3.14-venv`, setup asks separately before installing it with sudo.
-Declining leaves the system and MCP environment unchanged. To run the adapter
-directly:
+Declining leaves the system and MCP environment unchanged. Configure the MCP
+client to use the checkout's `scripts/mcp-observe-launch.sh` as its command.
+The launcher uses the private environment created by setup and starts a
+transient user scope with a 512 MiB memory maximum, swap disabled for that
+scope, a 100% CPU quota (one core) and a 32-task limit. The scope is collected
+when the client disconnects or the process exits. Launch fails if the
+environment, systemd user runtime or `systemd-run` is unavailable.
+
+The adapter caps serialized tool arguments at 16 KiB, handler concurrency at
+four requests and each encoded tool response at 16 KiB. Ordinary child
+commands have a 10-second deadline; drift commands can run for up to 120
+seconds. Each child deadline is clamped to the remaining 120-second child
+execution budget measured from handler entry. This budget is enforced when a
+handler starts child commands; it does not forcibly preempt synchronous Python
+work or cancel a request while a stdio session remains connected. Child stdout
+is bounded while it is read, and timed-out child processes are terminated.
+The MCP SDK parses a stdio JSON-RPC frame before the tool argument cap runs,
+so the frame itself is protected by the process memory scope rather than a
+pre-parse byte limit. These bounds apply to this MCP process and its children;
+they do not set limits on other Dominara services.
+
+For a manual foreground run without the cgroup scope:
 
 ```bash
 ~/.local/share/dominara-mcp/bin/python scripts/mcp-observe.py
 ```
 
-Configure an MCP client to launch that final command with the checkout's
-absolute path. Keep stdout reserved for MCP protocol frames. Diagnostics are
-returned as stable error codes; raw command stderr is withheld.
+Keep stdout reserved for MCP protocol frames. Diagnostics are returned as
+stable error codes; raw command stderr is withheld.
+
+## Resource measurement
+
+The owner-selected test bench ran Ubuntu 26.04.1 LTS on an AMD Ryzen 7 5800X
+8-core CPU with 16 GB installed RAM (15.0 GiB visible to Ubuntu) and 4 GiB
+swap, using cgroup v2. This is not an 8 GiB physical host. The MCP process
+was limited to 512 MiB with swap disabled, one CPU, and 32 tasks; the
+measurements below validate that scope and adapter workload only. They do not
+establish compatibility with an untested 8 GiB physical system.
+
+One run measured cgroup counters after one second idle, then made four
+concurrent `device_summary` requests; all four read-only requests succeeded.
+A separate live call with a 17,000-character `module_status` argument returned
+`REQUEST_TOO_LARGE`.
+
+| Measurement | Result |
+| --- | ---: |
+| Idle `MemoryCurrent` | 64.1 MiB |
+| `MemoryCurrent` after four requests | 66.6 MiB |
+| `MemoryPeak` during the run | 119.2 MiB |
+| `MemoryMax` / `MemorySwapMax` | 512 MiB / 0 |
+| CPU quota | 1 core |
+| CPU time for the request batch | 1.034 seconds over 4.421 seconds wall time |
+| Tasks current / maximum | 6 / 32 |
+
+A separate 512 MiB no-swap scope attempting a 640 MiB allocation terminated
+with exit status 137. Closing the stdio session after canceling a read-only
+request collected its MCP scope; this verifies disconnect cleanup, not
+in-session request cancellation. Killing one uniquely named MCP scope caused
+the client to observe a disconnect; a fresh session then succeeded. A hash
+of running user services and rootless containers was identical before and
+after these checks, and `dominara version` still succeeded after the adapter
+stopped. In a later repeated batch, `device_summary` calls hit the configured
+child `TIMEOUT`; a subsequent fresh batch succeeded. The scope is transient
+and leaves no persistent service unit.
+
+This was one measurement run on the selected test bench. It did not test a
+physical 8 GiB host or an OOM inside the normal 512 MiB MCP scope.
 
 ## Tool catalogue
 
@@ -138,7 +195,9 @@ are discriminated by `ok`. The MCP SDK wraps the logical payload under
 `PLAN_PRECONDITION_UNAVAILABLE`, `PLAN_INVALID_REQUEST`, and output limit errors. Results
 are capped at 16 KiB while child stdout is
 read. Ordinary child commands have a ten-second deadline; drift has a
-120-second deadline. Commands receive no stdin, use fixed argument arrays,
+120-second deadline, with each child clamped to the remaining 120-second
+child execution budget for its handler. This does not forcibly preempt
+synchronous Python work. Commands receive no stdin, use fixed argument arrays,
 and run with a minimal environment plus the validated per-user runtime
 directory needed by systemd and rootless Podman. Their stderr and
 unrecognized output are never returned. The adapter has no arbitrary command,

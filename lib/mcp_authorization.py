@@ -210,7 +210,7 @@ class AuthorizationPolicy:
 
     def disable_execution(self) -> None:
         """Permanently revoke EXECUTE for this policy instance and all its approvals."""
-        request_id = secrets.token_urlsafe(18)
+        request_id = "request-" + secrets.token_urlsafe(18)
         with self._lock:
             self._execute_enabled = False
             approvals = list(self._approvals.items())
@@ -258,7 +258,7 @@ class AuthorizationPolicy:
         operation: Operation,
     ) -> str:
         """Record consent through the trusted provider, never from an MCP argument."""
-        request_id = secrets.token_urlsafe(18)
+        request_id = "request-" + secrets.token_urlsafe(18)
         owner: Principal | None = None
         bound_operation: Operation | None = None
         approval_id: str | None = None
@@ -284,7 +284,7 @@ class AuthorizationPolicy:
                 raise AuthorizationError("APPROVAL_REQUIRED")
             if self._operation_fingerprint(bound_operation) != fingerprint:
                 raise AuthorizationError("AUTH_INVALID_OPERATION")
-            approval_id = secrets.token_urlsafe(32)
+            approval_id = "approval-" + secrets.token_urlsafe(32)
             with self._lock:
                 now = self._clock()
                 self._approvals = {
@@ -318,7 +318,7 @@ class AuthorizationPolicy:
             raise
 
     def revoke(self, principal: Principal | None, approval_id: str) -> None:
-        request_id = secrets.token_urlsafe(18)
+        request_id = "request-" + secrets.token_urlsafe(18)
         owner: Principal | None = None
         try:
             owner = self._validate_principal(principal)
@@ -351,7 +351,7 @@ class AuthorizationPolicy:
         approval_id: str | None,
     ) -> Any:
         """Consume exact consent, recheck preconditions, then call the operation."""
-        request_id = secrets.token_urlsafe(18)
+        request_id = "request-" + secrets.token_urlsafe(18)
         owner: Principal | None = None
         bound_operation: Operation | None = operation if isinstance(operation, Operation) else None
         started = False

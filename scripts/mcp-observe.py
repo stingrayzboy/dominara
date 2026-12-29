@@ -15,6 +15,7 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from functools import wraps
@@ -29,7 +30,12 @@ import mcp_authorization
 
 SCRIPTS = ROOT / "scripts"
 MAX_RESPONSE_BYTES = 16 * 1024
+MAX_REQUEST_BYTES = 16 * 1024
+MAX_CONCURRENT_REQUESTS = 4
 REQUEST_TIMEOUT_SECONDS = 10
+MAX_TOOL_SECONDS = 120
+_REQUEST_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+_TOOL_CONTEXT = threading.local()
 MODULE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 UNIT_RE = re.compile(r"^[a-z0-9][a-z0-9@_.-]{0,127}$")
 # These commands route restart through lib/operations.sh before any module
@@ -60,9 +66,10 @@ ErrorCode = Literal[
     "APPROVAL_UNAVAILABLE", "AUTH_STATE_UNAVAILABLE", "EXECUTION_FAILED", "VERIFICATION_FAILED",
     "AUDIT_UNAVAILABLE",
     "PLAN_UNSUPPORTED_OPERATION", "PLAN_PRECONDITION_UNAVAILABLE", "PLAN_INVALID_REQUEST",
+    "CONCURRENCY_LIMIT", "REQUEST_TOO_LARGE",
 ]
 
-_MCP_SESSION_ID = secrets.token_urlsafe(24)
+_MCP_SESSION_ID = "session-" + secrets.token_urlsafe(24)
 _AUDIT = mcp_audit.AuditWriter()
 _AUTHORIZATION = mcp_authorization.AuthorizationPolicy(
     execute_enabled=False, audit_sink=_AUDIT.append,
@@ -433,6 +440,12 @@ def _finish(value: dict[str, Any], diagnostic: shared_diagnostics.DiagnosticResu
 
 def _run(args: list[str], timeout: int = REQUEST_TIMEOUT_SECONDS) -> tuple[int, str]:
     """Run a fixed argv with a hard stdout cap and deadline; never invoke a shell."""
+    tool_deadline = getattr(_TOOL_CONTEXT, "deadline", None)
+    if tool_deadline is not None:
+        remaining = tool_deadline - time.monotonic()
+        if remaining <= 0:
+            raise ObserveError("TIMEOUT")
+        timeout = min(timeout, remaining)
     env = {
         "HOME": os.environ.get("HOME", ""),
         "PATH": os.defpath,
@@ -1537,10 +1550,34 @@ def _local_principal() -> mcp_authorization.Principal:
 
 
 def _authorized_tool(function: Any, permission: mcp_authorization.Permission) -> Any:
-    """Apply the server-side policy before every MCP handler invocation."""
+    """Apply resource bounds and the audit policy before every MCP handler."""
     @wraps(function)
     def invoke(*args: Any, **kwargs: Any) -> Any:
-        request_id = secrets.token_urlsafe(18)
+        try:
+            request_bytes = json.dumps(
+                {"args": args, "kwargs": kwargs}, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError):
+            return _error("REQUEST_TOO_LARGE")
+        if len(request_bytes) > MAX_REQUEST_BYTES:
+            return _error("REQUEST_TOO_LARGE")
+        if not _REQUEST_SEMAPHORE.acquire(blocking=False):
+            return _error("CONCURRENCY_LIMIT")
+
+        previous_deadline = getattr(_TOOL_CONTEXT, "deadline", None)
+        _TOOL_CONTEXT.deadline = time.monotonic() + MAX_TOOL_SECONDS
+        try:
+            return _audited_invoke(*args, **kwargs)
+        finally:
+            if previous_deadline is None:
+                del _TOOL_CONTEXT.deadline
+            else:
+                _TOOL_CONTEXT.deadline = previous_deadline
+            _REQUEST_SEMAPHORE.release()
+
+    def _audited_invoke(*args: Any, **kwargs: Any) -> Any:
+        request_id = "request-" + secrets.token_urlsafe(18)
         principal: mcp_authorization.Principal | None = None
         try:
             parameters = dict(inspect.signature(function).bind(*args, **kwargs).arguments)
@@ -1605,6 +1642,8 @@ def _authorized_tool(function: Any, permission: mcp_authorization.Permission) ->
             except mcp_audit.AuditError:
                 return _error("AUDIT_UNAVAILABLE")
             return _error("CHECK_FAILED")
+        if isinstance(result, dict):
+            result = _bounded(result)
         extra: dict[str, Any] = {}
         plan = result.get("plan") if isinstance(result, dict) else None
         plan_id = plan.get("plan_id") if isinstance(plan, dict) else None
@@ -1635,7 +1674,6 @@ def _authorized_tool(function: Any, permission: mcp_authorization.Permission) ->
         return result
 
     return invoke
-
 
 def _register_tool(server: Any, function: Any, permission: mcp_authorization.Permission) -> None:
     """Register a strict, structured tool with the pinned MCP SDK."""
