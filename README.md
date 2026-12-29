@@ -68,6 +68,7 @@ Each row is a module you can choose in setup or add later.
 | Check whether my hardware has been tried | [Hardware profiles and compatibility](docs/HARDWARE_PROFILES.md) |
 | Set up hardware video transcoding | [Hardware acceleration](docs/HARDWARE_ACCELERATION.md) |
 | Find the code, run tests or submit a change | [Contributing](CONTRIBUTING.md) |
+| Evaluate MCP agent behavior with safe synthetic scenarios | [MCP agent-readiness benchmark](docs/MCP_READINESS_BENCHMARK.md) and its [baseline](docs/MCP_READINESS_BASELINE.md) |
 | Work on the project with a coding agent | [Agent instructions](AGENTS.md) |
 
 ## Explore the repository

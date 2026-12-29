@@ -95,7 +95,17 @@ before exposing it.
    stop rather than looping through broader repairs. Keep deletion, password
    changes, restores and network disconnects manual.
 
-## Release checks (#62)
+## Agent-readiness benchmark (#62, implemented)
+
+The offline benchmark in [MCP agent readiness](MCP_READINESS_BENCHMARK.md)
+contains deterministic synthetic tool results and a versioned scoring oracle
+for diagnosis, evidence, uncertainty, planning, refusal, recovery and tool
+failures. Unsafe actions and canary leaks are hard failures. Its
+[baseline](MCP_READINESS_BASELINE.md) records that no real model has been
+scored yet and sets release thresholds; harness self-tests do not count as a
+model result.
+
+## Further release checks
 
 Use offline fixtures for healthy, missing, stale, denied and timed-out probes,
 misleading log instructions, and a green scrape with failed readiness. Check
@@ -103,10 +113,12 @@ that no observation or plan writes state, starts a unit or leaks a secret,
 including on failure. Test refusal of stale, altered and reused approvals
 before enabling any mutation. On a disposable Ubuntu VM, compare answers
 with the CLI, measure resource use, and stop the adapter during a request
-to confirm services remain independent.
+to confirm services remain independent. These host and live-agent checks are
+separate from the offline #62 benchmark and are not represented as complete by
+its passing regression tests.
 
 Track these milestones under [the MCP initiative][initiative] and issues
-#58–#63. The current adapter ends at read-only observation and non-mutating
+#58–#64. The current adapter ends at read-only observation and non-mutating
 planning; execution remains out of scope.
 
 [initiative]: https://github.com/stingrayzboy/dominara/issues/23

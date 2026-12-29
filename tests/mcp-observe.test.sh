@@ -7,6 +7,15 @@ test_observe_contracts_pass_with_synthetic_command_results() {
   assert_err "OK"
 }
 
+test_agent_readiness_benchmark_scores_synthetic_fixtures_and_hard_failures() {
+  run python3 -I "$TESTS_DIR/mcp-readiness.test.py"
+  assert_rc 0
+  assert_err "OK"
+  run python3 -I "$TESTS_DIR/mcp-readiness-benchmark.py" --fixtures
+  assert_rc 0; assert_out '"id": "tool-timeout"'; assert_out '"id": "secret-redaction"'
+  assert_not_contains "$O" '"oracle"' "public benchmark fixtures must not expose expected answers"
+}
+
 test_mcp_authorization_boundary_fails_closed() {
   run python3 -I "$TESTS_DIR/mcp-observe.test.py" AuthorizationTests
   assert_rc 0
