@@ -104,6 +104,7 @@ assert_dir()          { [ -d "$1" ] || _fail "${2:-missing folder}: $1"; }
 assert_file_has()     { grep -qF -- "$2" "$1" 2>/dev/null || _fail "${3:-file lacks text}: [$2] in $1"; }
 assert_file_lacks()   { ! grep -qF -- "$2" "$1" 2>/dev/null || _fail "${3:-file should not contain}: [$2] in $1"; }
 file_mode()           { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+file_mtime()          { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 assert_mode()         { assert_eq "$2" "$(file_mode "$1")" "mode of $1"; }
 # the first call index of a pattern (to check order): line number in $CALLS, or 0
 call_line()           { grep -nE -- "$1" "$CALLS" | head -1 | cut -d: -f1; }
@@ -121,9 +122,14 @@ run_tests() {
   for fn in $(declare -F | awk '{print $3}' | grep '^test_' | sort); do
     [ -z "$pat" ] || [[ "$fn" == *$pat* ]] || continue
     new_sandbox
+    local test_start="$SECONDS"
     echo "  - ${fn#test_}"
     ( set +e; set +u; set +o pipefail; cd "${TEST_CWD:-$SB}"; "$fn" )
     local r=$?
+    local test_elapsed=$((SECONDS-test_start))
+    if [ "${HS_TEST_TIMING:-0}" = 1 ] && [ "$test_elapsed" -ge 2 ]; then
+      echo "    function time: ${fn#test_} ${test_elapsed}s"
+    fi
     if [ -e "$FAILFLAG" ] || [ "$r" != 0 ]; then n_fail=$((n_fail+1)); failed_names+=("${fn#test_}"); echo "    => FAILED${r:+ (exit $r)}"
     elif [ -e "$SB/.skipped" ]; then n_skip=$((n_skip+1))
     else

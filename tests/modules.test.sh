@@ -115,7 +115,8 @@ test_an_installer_receipt_knows_which_packages_it_added_and_which_were_already_t
 }
 test_writing_a_receipt_is_idempotent_and_notices_a_change() {
   setup; world; have jellyfin; mx "hs_receipt_write quadlet $UD media installer"; assert_eq written "$O"; assert_file "$HOME/.config/homeserver/receipts/media.receipt"; assert_file_has "$HOME/.config/homeserver/receipts/media.receipt" "RECORDED_AT="
-  local t; t=$(stat -c %Y "$HOME/.config/homeserver/receipts/media.receipt"); sleep 1; mx "hs_receipt_write quadlet $UD media installer"; assert_eq unchanged "$O"; assert_eq "$t" "$(stat -c %Y "$HOME/.config/homeserver/receipts/media.receipt")" "an unchanged receipt was rewritten"
+  local receipt="$HOME/.config/homeserver/receipts/media.receipt" t; touch -t 200001010000 "$receipt"; t=$(file_mtime "$receipt")
+  mx "hs_receipt_write quadlet $UD media installer"; assert_eq unchanged "$O"; assert_eq "$t" "$(file_mtime "$receipt")" "an unchanged receipt was rewritten"
   mkdir -p "$HOME/homeserver/media/tv"; mx "hs_receipt_write quadlet $UD media installer"; assert_eq written "$O"
 }
 test_a_receipt_can_be_read_back() {

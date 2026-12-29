@@ -42,6 +42,7 @@ use [local Podman CI](#local-ci-on-macos-podman) for all unit tests.
 tests/run.sh                  # everything
 tests/run.sh secrets backup   # only tests/secrets.test.sh and tests/backup.test.sh
 tests/run.sh -v               # also show each test's output (default: only failures are shown)
+tests/run.sh -j 4 --timing    # show file times and tests taking at least two seconds
 ```
 
 Most tests need **Linux** (the scripts use GNU tools, `systemd` and `/sys`). On another system those tests print `SKIP`; the checks that

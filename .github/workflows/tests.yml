@@ -29,4 +29,4 @@ jobs:
           git bundle create "$RUNNER_TEMP/source.bundle" HEAD
           tar -C "$RUNNER_TEMP" -cf - source.bundle |
             docker run --rm -i --network=none --cap-drop=all --user ubuntu \
-              --security-opt=no-new-privileges local-ci:26.04 -j 4
+              --security-opt=no-new-privileges local-ci:26.04 -j 8
