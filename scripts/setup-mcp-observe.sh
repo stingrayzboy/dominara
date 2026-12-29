@@ -30,7 +30,9 @@ fi
 echo "Optional MCP OBSERVE setup"
 echo "  Environment: $target"
 echo "  Dependency:  $(sed -n 's/^mcp==//p' "$here/requirements-mcp.txt")"
-echo "  This downloads the pinned Python package; it starts no service and changes no Dominara module."
+echo "  Client launcher: $here/mcp-observe-launch.sh"
+echo "  The launcher uses a transient scope (512 MiB RAM, no swap, one CPU, 32 tasks)."
+echo "  Setup downloads the pinned Python package; it starts no service and changes no Dominara module."
 [ "$dry" = 0 ] || { echo "(dry run: nothing was changed)"; exit 0; }
 if [ "$yes" = 0 ]; then
   [ -t 0 ] && [ -t 1 ] || { echo "setup-mcp-observe: run from a terminal or pass --yes after reviewing the plan." >&2; exit 1; }

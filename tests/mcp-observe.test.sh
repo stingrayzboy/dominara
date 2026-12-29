@@ -13,10 +13,63 @@ test_mcp_authorization_boundary_fails_closed() {
   assert_err "OK"
 }
 
+test_mcp_requests_reject_oversize_and_enforce_four_call_limit() {
+  run python3 -I "$TESTS_DIR/mcp-observe.test.py" ObserveTests.test_mcp_requests_reject_oversize_and_enforce_four_call_limit
+  assert_rc 0; assert_err "OK"
+}
+
+test_tool_deadline_prevents_late_child_and_stops_running_child() {
+  run python3 -I "$TESTS_DIR/mcp-observe.test.py" ObserveTests.test_tool_deadline_prevents_late_child_and_stops_running_child
+  assert_rc 0; assert_err "OK"
+}
+
 test_setup_preview_does_not_create_the_environment() {
   local target="$SB/mcp-observe-env"
   run env HS_MCP_OBSERVE_ENV="$target" bash "$REPO/scripts/setup-mcp-observe.sh" --dry-run
   assert_rc 0; assert_out "(dry run: nothing was changed)"; assert_no_file "$target"
+}
+
+test_mcp_launcher_applies_transient_resource_limits() {
+  local target="$SB/mcp-observe-env" runtime="$SB/runtime"
+  mkdir -p "$target/bin"; : > "$target/bin/python"; chmod +x "$target/bin/python"
+  mkdir -p "$runtime"
+  python3 -c 'import socket,sys; sock=socket.socket(socket.AF_UNIX); sock.bind(sys.argv[1]); sock.close()' "$runtime/bus"
+  stub systemd-run 'exit 0'
+  run env HS_MCP_OBSERVE_ENV="$target" XDG_RUNTIME_DIR="$runtime" bash "$REPO/scripts/mcp-observe-launch.sh"
+  assert_rc 0
+  assert_called '^systemd-run --user --scope --collect --quiet --unit=dominara-mcp-observe-[0-9]+\.scope --property=MemoryMax=512M --property=MemorySwapMax=0 --property=CPUQuota=100% --property=TasksMax=32 '
+  assert_called "$REPO/scripts/mcp-observe.py"
+}
+
+test_mcp_launcher_refuses_missing_environment() {
+  run env HS_MCP_OBSERVE_ENV="$SB/missing-mcp-env" bash "$REPO/scripts/mcp-observe-launch.sh"
+  assert_rc 1; assert_err "MCP Python environment is missing"; assert_not_called '^systemd-run '
+}
+
+test_mcp_launcher_refuses_missing_user_runtime() {
+  local target="$SB/mcp-observe-env"
+  mkdir -p "$target/bin"; : > "$target/bin/python"; chmod +x "$target/bin/python"
+  stub systemd-run 'exit 0'
+  run env HS_MCP_OBSERVE_ENV="$target" XDG_RUNTIME_DIR="$SB/missing-runtime" bash "$REPO/scripts/mcp-observe-launch.sh"
+  assert_rc 1; assert_err "systemd user runtime directory is unavailable"; assert_not_called '^systemd-run '
+}
+
+test_mcp_launcher_refuses_missing_user_bus_socket() {
+  local target="$SB/mcp-observe-env" runtime="$SB/runtime"
+  mkdir -p "$target/bin" "$runtime"; : > "$target/bin/python"; chmod +x "$target/bin/python"
+  stub systemd-run 'exit 0'
+  run env HS_MCP_OBSERVE_ENV="$target" XDG_RUNTIME_DIR="$runtime" bash "$REPO/scripts/mcp-observe-launch.sh"
+  assert_rc 1; assert_err "systemd user bus socket is unavailable"; assert_not_called '^systemd-run '
+}
+
+test_mcp_launcher_refuses_when_systemd_run_is_missing() {
+  local target="$SB/mcp-observe-env" runtime="$SB/runtime"
+  mkdir -p "$target/bin" "$runtime"; : > "$target/bin/python"; chmod +x "$target/bin/python"
+  restricted_path bash dirname id cat
+  run /usr/bin/env PATH="$PATH" HS_MCP_OBSERVE_ENV="$target" XDG_RUNTIME_DIR="$runtime" \
+    bash "$REPO/scripts/mcp-observe-launch.sh"
+  PATH="$SB/bin:$ORIG_PATH"; export PATH
+  assert_rc 1; assert_err "systemd-run is required"; assert_not_called '^systemd-run '
 }
 
 test_setup_refuses_to_take_over_an_unmarked_environment_folder() {

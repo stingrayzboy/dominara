@@ -14,6 +14,7 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from functools import wraps
@@ -27,7 +28,12 @@ import mcp_authorization
 
 SCRIPTS = ROOT / "scripts"
 MAX_RESPONSE_BYTES = 16 * 1024
+MAX_REQUEST_BYTES = 16 * 1024
+MAX_CONCURRENT_REQUESTS = 4
 REQUEST_TIMEOUT_SECONDS = 10
+MAX_TOOL_SECONDS = 120
+_REQUEST_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+_TOOL_CONTEXT = threading.local()
 MODULE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 UNIT_RE = re.compile(r"^[a-z0-9][a-z0-9@_.-]{0,127}$")
 # These commands route restart through lib/operations.sh before any module
@@ -57,6 +63,7 @@ ErrorCode = Literal[
     "APPROVAL_REVOKED", "PRECONDITION_UNAVAILABLE", "PRECONDITION_FAILED",
     "APPROVAL_UNAVAILABLE", "AUTH_STATE_UNAVAILABLE", "EXECUTION_FAILED",
     "PLAN_UNSUPPORTED_OPERATION", "PLAN_PRECONDITION_UNAVAILABLE", "PLAN_INVALID_REQUEST",
+    "CONCURRENCY_LIMIT", "REQUEST_TOO_LARGE",
 ]
 
 _MCP_SESSION_ID = secrets.token_urlsafe(24)
@@ -427,6 +434,12 @@ def _finish(value: dict[str, Any], diagnostic: shared_diagnostics.DiagnosticResu
 
 def _run(args: list[str], timeout: int = REQUEST_TIMEOUT_SECONDS) -> tuple[int, str]:
     """Run a fixed argv with a hard stdout cap and deadline; never invoke a shell."""
+    tool_deadline = getattr(_TOOL_CONTEXT, "deadline", None)
+    if tool_deadline is not None:
+        remaining = tool_deadline - time.monotonic()
+        if remaining <= 0:
+            raise ObserveError("TIMEOUT")
+        timeout = min(timeout, remaining)
     env = {
         "HOME": os.environ.get("HOME", ""),
         "PATH": os.defpath,
@@ -1532,12 +1545,33 @@ def _authorized_tool(function: Any, permission: mcp_authorization.Permission) ->
     @wraps(function)
     def invoke(*args: Any, **kwargs: Any) -> Any:
         try:
-            _AUTHORIZATION.authorize(permission, _local_principal())
-        except mcp_authorization.AuthorizationError as exc:
-            return _error(exc.code)
-        except Exception:
-            return _error("AUTH_STATE_UNAVAILABLE")
-        return function(*args, **kwargs)
+            request_bytes = json.dumps(
+                {"args": args, "kwargs": kwargs}, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError):
+            return _error("REQUEST_TOO_LARGE")
+        if len(request_bytes) > MAX_REQUEST_BYTES:
+            return _error("REQUEST_TOO_LARGE")
+        if not _REQUEST_SEMAPHORE.acquire(blocking=False):
+            return _error("CONCURRENCY_LIMIT")
+        previous_deadline = getattr(_TOOL_CONTEXT, "deadline", None)
+        _TOOL_CONTEXT.deadline = time.monotonic() + MAX_TOOL_SECONDS
+        try:
+            try:
+                _AUTHORIZATION.authorize(permission, _local_principal())
+            except mcp_authorization.AuthorizationError as exc:
+                return _error(exc.code)
+            except Exception:
+                return _error("AUTH_STATE_UNAVAILABLE")
+            result = function(*args, **kwargs)
+            return _bounded(result) if isinstance(result, dict) else result
+        finally:
+            if previous_deadline is None:
+                del _TOOL_CONTEXT.deadline
+            else:
+                _TOOL_CONTEXT.deadline = previous_deadline
+            _REQUEST_SEMAPHORE.release()
 
     return invoke
 

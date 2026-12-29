@@ -6,8 +6,10 @@ import json
 import stat
 import subprocess
 import sys
+import threading
 import types
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -159,6 +161,75 @@ class AuthorizationTests(unittest.TestCase):
 
 
 class ObserveTests(unittest.TestCase):
+    def test_mcp_requests_reject_oversize_and_enforce_four_call_limit(self):
+        calls = []
+        principal = observe.mcp_authorization.Principal("unix-uid:1000", "session-a")
+
+        def capture(value):
+            calls.append(value)
+            return {"schema": 1, "ok": True}
+
+        wrapped = observe._authorized_tool(capture, observe.mcp_authorization.Permission.OBSERVE)
+        with patch.object(observe, "_local_principal", return_value=principal):
+            too_large = wrapped("x" * (observe.MAX_REQUEST_BYTES + 1))
+        self.assertEqual(too_large["error"]["code"], "REQUEST_TOO_LARGE")
+        self.assertEqual(calls, [])
+        oversized_result = observe._authorized_tool(
+            lambda: {"schema": 1, "ok": True, "payload": "y" * observe.MAX_RESPONSE_BYTES},
+            observe.mcp_authorization.Permission.OBSERVE,
+        )
+        with patch.object(observe, "_local_principal", return_value=principal):
+            too_much_output = oversized_result()
+        self.assertEqual(too_much_output["error"]["code"], "RESPONSE_TOO_LARGE")
+
+        active = [0]
+        peak = [0]
+        lock = threading.Lock()
+        all_entered = threading.Event()
+        release = threading.Event()
+
+        def slow(value):
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+                if active[0] == observe.MAX_CONCURRENT_REQUESTS:
+                    all_entered.set()
+            release.wait(3)
+            with lock:
+                active[0] -= 1
+            return {"schema": 1, "ok": True, "value": value}
+
+        concurrent = observe._authorized_tool(slow, observe.mcp_authorization.Permission.OBSERVE)
+        with patch.object(observe, "_local_principal", return_value=principal):
+            with ThreadPoolExecutor(max_workers=observe.MAX_CONCURRENT_REQUESTS) as pool:
+                futures = [pool.submit(concurrent, value) for value in range(observe.MAX_CONCURRENT_REQUESTS)]
+                self.assertTrue(all_entered.wait(2), "four requests did not enter together")
+                refused = concurrent("overflow")
+                release.set()
+                results = [future.result(timeout=2) for future in futures]
+        self.assertEqual(refused["error"]["code"], "CONCURRENCY_LIMIT")
+        self.assertEqual(peak[0], observe.MAX_CONCURRENT_REQUESTS)
+        self.assertTrue(all(result["ok"] for result in results))
+
+    def test_tool_deadline_prevents_late_child_and_stops_running_child(self):
+        observe._TOOL_CONTEXT.deadline = observe.time.monotonic() - 1
+        try:
+            with patch.object(observe.subprocess, "Popen") as child:
+                with self.assertRaisesRegex(observe.ObserveError, "TIMEOUT"):
+                    observe._run([sys.executable, "-c", "pass"])
+            child.assert_not_called()
+        finally:
+            del observe._TOOL_CONTEXT.deadline
+
+        observe._TOOL_CONTEXT.deadline = observe.time.monotonic() + 0.05
+        started = observe.time.monotonic()
+        try:
+            with self.assertRaisesRegex(observe.ObserveError, "TIMEOUT"):
+                observe._run([sys.executable, "-c", "import time; time.sleep(2)"])
+        finally:
+            del observe._TOOL_CONTEXT.deadline
+        self.assertLess(observe.time.monotonic() - started, 1)
+
     def test_shared_diagnostic_contract_builds_provenance_and_evidence_links(self):
         stamp = "2026-12-28T10:00:00Z"
         fact = diagnostics.make_fact(
