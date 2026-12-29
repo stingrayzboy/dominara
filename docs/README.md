@@ -11,5 +11,6 @@
 | [Design decisions](decisions/0001-progressive-context.md) and [project context](PROJECT_CONTEXT.md) | Why the project is arranged this way and how it evolved. |
 | [Host operations](contracts/host.md) and [safety invariants](contracts/safety.md) | Operational boundaries and the tests that enforce them. |
 | [MCP OBSERVE and PLAN](MCP_OBSERVE.md) and [diagnostic responses](DIAGNOSTIC_RESPONSES.md) | Read-only tools, non-mutating service restart plans and their shared versioned evidence contract. |
+| [MCP agent-readiness benchmark](MCP_READINESS_BENCHMARK.md) and [baseline](MCP_READINESS_BASELINE.md) | Offline, repeatable scoring for diagnostic accuracy, safe refusal, plans and failure classification. |
 
 Feature guides live [beside their modules](../modules/README.md), and settings are explained [beside their examples](../config/README.md).

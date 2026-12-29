@@ -45,6 +45,7 @@ Follow links only when the task crosses that boundary.
 | `monitoring/`, exporters, provisioning or dashboards | [Monitoring](modules/monitoring/AGENTS.md) |
 | Add a module, edit a manifest, setting, wizard or Quadlet | [Module development](skills/module-development/SKILL.md) |
 | Review a diff or PR, audit a subsystem, or assess technical debt | [Change review](skills/change-review/SKILL.md) |
+| MCP diagnostics, authorization, audit, or agent-readiness benchmark | [MCP OBSERVE](docs/MCP_OBSERVE.md), [diagnostic contract](docs/DIAGNOSTIC_RESPONSES.md), [benchmark and baseline](docs/MCP_READINESS_BENCHMARK.md) |
 | Installation, removal, receipts, secrets, remote access or permissions | [Safety review](skills/safety-review/SKILL.md) |
 | Images, deployment, verification, rollback or packaging | [Release validation](skills/release-validation/SKILL.md) |
 | Open or update a pull request, capture screenshots or show validation | [PR evidence](skills/pr-evidence/SKILL.md) |
@@ -74,3 +75,6 @@ Ubuntu 26.04 Podman CI and `bash tests/local-ci.sh` for the full suite.
 Stage intended new files first. Never run the suite directly on macOS or
 production. `bash -n` is safe anywhere. Installed lifecycle checks need a
 booted disposable Ubuntu Server VM. See [test setup](tests/README.md).
+The MCP agent-readiness benchmark is deterministic and offline; its fixtures
+are synthetic, and a passing harness test is not a score for a real agent.
+See [benchmark limits and release thresholds](docs/MCP_READINESS_BENCHMARK.md).
