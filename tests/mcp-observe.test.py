@@ -546,6 +546,131 @@ class ObserveTests(unittest.TestCase):
         self.assertNotIn("API_TOKEN", str(result))
         self.assertEqual(run.call_args.args[0][-2:], ["check", "--json"])
 
+    def test_restart_plan_is_manifest_scoped_versioned_and_bound_to_its_snapshot(self):
+        module_result = {"schema": 1, "ok": True, "modules": [
+            {"id": "monitoring", "title": "Monitoring", "kind": "container", "state": "running", "receipt": "installer"},
+        ]}
+        service_result = {"schema": 1, "ok": True, "services": [
+            {"module_id": "monitoring", "service_id": item, "state": "active"}
+            for item in ("prometheus", "grafana", "loki", "alloy")
+        ]}
+        preview = "restart prometheus.service grafana.service loki.service alloy.service\n"
+        with patch.object(observe, "module_status", return_value=module_result), patch.object(
+            observe, "service_status", return_value=service_result
+        ), patch.object(observe, "_run", return_value=(0, preview)) as run:
+            result = observe.plan_operation("service.restart", "monitoring")
+        self.assertTrue(result["ok"])
+        plan = result["plan"]
+        self.assertEqual(plan["plan_schema_version"], 1)
+        self.assertEqual(plan["status"], "ready")
+        self.assertEqual(plan["target_resources"], [
+            "prometheus.service", "grafana.service", "loki.service", "alloy.service",
+        ])
+        self.assertEqual(plan["steps"], [{
+            "order": 1, "action": "restart", "resources": plan["target_resources"],
+        }])
+        self.assertTrue(any("does not request data deletion" in item for item in plan["risks"]))
+        self.assertIn("full selected service group", " ".join(plan["risks"]))
+        self.assertIn("human must review", plan["approval_requirements"][0])
+        self.assertTrue(plan["plan_id"])
+        operation = observe.mcp_authorization.Operation(
+            plan["operation"]["name"], plan["operation"]["target"], plan["operation"]["parameters"]
+        )
+        self.assertEqual(operation.fingerprint(), plan["operation"]["fingerprint"])
+        self.assertEqual(plan["operation"]["parameters"]["plan_id"], plan["plan_id"])
+        self.assertEqual(run.call_args.args[0], [
+            str(observe.SCRIPTS / "exec.sh"), "monitoring", "restart", "--dry-run",
+        ])
+
+    def test_restart_plan_is_blocked_when_current_state_is_missing(self):
+        module_result = {"schema": 1, "ok": True, "modules": [
+            {"id": "monitoring", "title": "Monitoring", "kind": "container", "state": "absent", "receipt": "-"},
+        ]}
+        service_result = {"schema": 1, "ok": True, "services": [
+            {"module_id": "monitoring", "service_id": item, "state": "unknown"}
+            for item in ("prometheus", "grafana", "loki", "alloy")
+        ]}
+        with patch.object(observe, "module_status", return_value=module_result), patch.object(
+            observe, "service_status", return_value=service_result
+        ), patch.object(observe, "_run", return_value=(0, "restart prometheus.service grafana.service loki.service alloy.service\n")):
+            result = observe.plan_operation("service.restart", "monitoring")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["plan"]["status"], "blocked")
+        self.assertTrue(any(item["status"] == "blocked" for item in result["plan"]["preconditions"]))
+        self.assertEqual(result["diagnostic"]["result"], "degraded")
+
+    def test_restart_plan_preserves_cli_dependency_order(self):
+        module_result = {"schema": 1, "ok": True, "modules": [
+            {"id": "monitoring", "title": "Monitoring", "kind": "container", "state": "running", "receipt": "installer"},
+        ]}
+        service_result = {"schema": 1, "ok": True, "services": [
+            {"module_id": "monitoring", "service_id": item, "state": "active"}
+            for item in ("prometheus", "grafana", "loki", "alloy")
+        ]}
+        preview = (
+            "restart prometheus.service grafana.service loki.service alloy.service\n"
+            "  Required (start if inactive): node-exporter.service\n"
+            "  Required (start if inactive): ai-runtime.service\n"
+        )
+        with patch.object(observe, "module_status", return_value=module_result), patch.object(
+            observe, "service_status", return_value=service_result
+        ), patch.object(observe, "_run", return_value=(0, preview)):
+            result = observe.plan_operation("service.restart", "monitoring")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["plan"]["service_dependencies"], [
+            "node-exporter.service", "ai-runtime.service",
+        ])
+        self.assertEqual(result["plan"]["steps"][0], {
+            "order": 1, "action": "resolve_dependencies",
+            "resources": ["node-exporter.service", "ai-runtime.service"],
+        })
+        self.assertEqual(result["plan"]["steps"][1]["order"], 2)
+
+    def test_restart_plan_rejects_targets_outside_the_module_manifest(self):
+        with self.assertRaises(observe.ObserveError) as raised:
+            observe._restart_preview(
+                "restart attacker.service\n", {"prometheus", "grafana", "loki", "alloy"},
+                {"prometheus", "grafana", "loki", "alloy", "ai-runtime"},
+            )
+        self.assertEqual(str(raised.exception), "PLAN_PRECONDITION_UNAVAILABLE")
+
+    def test_unsupported_plan_requests_are_explicit_and_do_not_run_commands(self):
+        with patch.object(observe, "_run") as run:
+            unsupported = observe.plan_operation("module.delete", "monitoring")
+            unknown = observe.plan_operation("service.restart", "missing-module")
+            system_module = observe.plan_operation("service.restart", "nas")
+            unsupported_container = observe.plan_operation("service.restart", "jellyseerr")
+        self.assertEqual(unsupported["error"]["code"], "PLAN_UNSUPPORTED_OPERATION")
+        self.assertEqual(unknown["error"]["code"], "UNKNOWN_MODULE")
+        self.assertEqual(system_module["error"]["code"], "PLAN_UNSUPPORTED_OPERATION")
+        self.assertEqual(unsupported_container["error"]["code"], "PLAN_UNSUPPORTED_OPERATION")
+        run.assert_not_called()
+
+    def test_restart_allowlist_routes_each_command_through_the_dry_run_guard(self):
+        for module_id in observe.PLAN_SERVICE_RESTART_MODULES:
+            source = (observe.SCRIPTS / f"{module_id}.sh").read_text(encoding="utf-8")
+            self.assertRegex(
+                source,
+                rf"\bop_begin\s+{module_id}\s+user\s+default\s+\"\$@\"",
+                module_id,
+            )
+
+    def test_failed_preview_returns_stable_redacted_error(self):
+        module_result = {"schema": 1, "ok": True, "modules": [
+            {"id": "monitoring", "title": "Monitoring", "kind": "container", "state": "running", "receipt": "installer"},
+        ]}
+        service_result = {"schema": 1, "ok": True, "services": [
+            {"module_id": "monitoring", "service_id": item, "state": "active"}
+            for item in ("prometheus", "grafana", "loki", "alloy")
+        ]}
+        with patch.object(observe, "module_status", return_value=module_result), patch.object(
+            observe, "service_status", return_value=service_result
+        ), patch.object(observe, "_run", return_value=(1, "synthetic-secret")):
+            result = observe.plan_operation("service.restart", "monitoring")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"]["code"], "PLAN_PRECONDITION_UNAVAILABLE")
+        self.assertNotIn("synthetic-secret", str(result))
+
     def test_timeout_and_missing_command_have_stable_errors(self):
         with patch.object(observe, "_run", side_effect=observe.ObserveError("TIMEOUT")):
             self.assertEqual(observe.monitoring_health()["error"]["code"], "TIMEOUT")
@@ -582,7 +707,7 @@ class ObserveTests(unittest.TestCase):
             observe._run([sys.executable, "-c", code], timeout=0.1)
         self.assertEqual(raised.exception.code, "TIMEOUT")
 
-    def test_server_registers_only_the_read_only_catalogue(self):
+    def test_server_registers_strict_observe_and_dedicated_plan_tools(self):
         registered = []
         registered_functions = {}
         instances = []
@@ -635,6 +760,7 @@ class ObserveTests(unittest.TestCase):
         self.assertEqual(registered, [
             "module_catalog", "device_summary", "hardware_acceleration_status", "module_status", "service_status",
             "service_log_summary", "drift_status", "monitoring_health", "gpu_metrics_status", "backup_status", "configuration_check",
+            "plan_operation",
         ])
         server = instances[0]
         self.assertTrue(server.assert_structured)
@@ -652,6 +778,13 @@ class ObserveTests(unittest.TestCase):
         ), patch.object(observe, "_module_rows") as module_rows:
             denied = registered_functions["module_catalog"]()
         self.assertEqual(denied["error"]["code"], "AUTH_IDENTITY_UNAVAILABLE")
+        module_rows.assert_not_called()
+        with patch.object(
+            observe, "_local_principal",
+            side_effect=observe.mcp_authorization.AuthorizationError("AUTH_IDENTITY_UNAVAILABLE"),
+        ), patch.object(observe, "_module_rows") as module_rows:
+            denied_plan = registered_functions["plan_operation"]("service.restart", "monitoring")
+        self.assertEqual(denied_plan["error"]["code"], "AUTH_IDENTITY_UNAVAILABLE")
         module_rows.assert_not_called()
 
         class BrokenPolicy:
@@ -675,6 +808,8 @@ class ObserveTests(unittest.TestCase):
             observe._register_tool(
                 Mock(), observe.module_catalog, observe.mcp_authorization.Permission.PLAN
             )
+        with self.assertRaisesRegex(RuntimeError, "Only the dedicated plan_operation"):
+            observe._register_plan_tool(Mock(), observe.module_catalog)
 
     def test_missing_mcp_sdk_fails_without_calling_dominara_commands(self):
         with patch.dict(sys.modules, {"mcp": None}), patch.object(observe, "_run") as run:

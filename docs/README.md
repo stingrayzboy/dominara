@@ -10,6 +10,6 @@
 | [Hardware profiles](HARDWARE_PROFILES.md) and [hardware acceleration](HARDWARE_ACCELERATION.md) | Compatibility evidence and GPU setup. |
 | [Design decisions](decisions/0001-progressive-context.md) and [project context](PROJECT_CONTEXT.md) | Why the project is arranged this way and how it evolved. |
 | [Host operations](contracts/host.md) and [safety invariants](contracts/safety.md) | Operational boundaries and the tests that enforce them. |
-| [MCP OBSERVE](MCP_OBSERVE.md) and [diagnostic responses](DIAGNOSTIC_RESPONSES.md) | Read-only tools and their shared versioned evidence contract. |
+| [MCP OBSERVE and PLAN](MCP_OBSERVE.md) and [diagnostic responses](DIAGNOSTIC_RESPONSES.md) | Read-only tools, non-mutating service restart plans and their shared versioned evidence contract. |
 
 Feature guides live [beside their modules](../modules/README.md), and settings are explained [beside their examples](../config/README.md).

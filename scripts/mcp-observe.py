@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -14,7 +15,7 @@ import stat
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
@@ -29,6 +30,9 @@ MAX_RESPONSE_BYTES = 16 * 1024
 REQUEST_TIMEOUT_SECONDS = 10
 MODULE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 UNIT_RE = re.compile(r"^[a-z0-9][a-z0-9@_.-]{0,127}$")
+# These commands route restart through lib/operations.sh before any module
+# handler runs, so the fixed --dry-run path exits before all mutations.
+PLAN_SERVICE_RESTART_MODULES = frozenset({"ai-client", "ai-server", "files", "media", "monitoring", "photos"})
 MANIFEST_RE = re.compile(
     r'^(TITLE|SUMMARY|KIND|UNITS|REQUIRES)=(?:"([^"\\$`]*)"|([A-Za-z0-9._/:@%+,=~-]*))[ \t]*(?:#.*)?$'
 )
@@ -52,6 +56,7 @@ ErrorCode = Literal[
     "APPROVAL_REPLAYED", "APPROVAL_WRONG_PRINCIPAL", "APPROVAL_SCOPE_MISMATCH",
     "APPROVAL_REVOKED", "PRECONDITION_UNAVAILABLE", "PRECONDITION_FAILED",
     "APPROVAL_UNAVAILABLE", "AUTH_STATE_UNAVAILABLE", "EXECUTION_FAILED",
+    "PLAN_UNSUPPORTED_OPERATION", "PLAN_PRECONDITION_UNAVAILABLE", "PLAN_INVALID_REQUEST",
 ]
 
 _MCP_SESSION_ID = secrets.token_urlsafe(24)
@@ -239,6 +244,60 @@ class ConfigResult(StrictTypedDict):
     diagnostic: shared_diagnostics.DiagnosticResult
 
 
+class PlanPrecondition(StrictTypedDict):
+    id: str
+    status: Literal["met", "blocked", "unknown"]
+    detail: str
+
+
+class PlanOperation(StrictTypedDict):
+    name: str
+    target: str
+    parameters: dict[str, str]
+    fingerprint: str
+
+
+class PlanStep(StrictTypedDict):
+    order: int
+    action: Literal["resolve_dependencies", "restart"]
+    resources: list[str]
+
+
+class Plan(StrictTypedDict):
+    plan_schema_version: Literal[1]
+    plan_id: str
+    generated_at: str
+    valid_until: str
+    status: Literal["ready", "blocked"]
+    summary: str
+    requested_intent: str
+    affected_scope: list[str]
+    operation: PlanOperation
+    steps: list[PlanStep]
+    target_resources: list[str]
+    proposed_effects: list[str]
+    alternatives: list[str]
+    dependencies: list[str]
+    dependency_states: dict[str, str]
+    service_dependencies: list[str]
+    service_dependency_states: dict[str, str]
+    preconditions: list[PlanPrecondition]
+    risks: list[str]
+    required_permissions: list[str]
+    approval_requirements: list[str]
+    verification_steps: list[str]
+    recovery_path: list[str]
+    unknowns: list[str]
+    evidence_sources: list[str]
+
+
+class PlanResult(StrictTypedDict):
+    schema: Literal[1]
+    ok: Literal[True]
+    plan: Plan
+    diagnostic: shared_diagnostics.DiagnosticResult
+
+
 class AccelerationService(StrictTypedDict):
     service_id: str
     unit_state: Literal["active", "inactive", "failed", "activating", "deactivating", "unknown"]
@@ -270,6 +329,7 @@ GpuMetricsOutput = GpuMetricsResult | ErrorResult
 BackupStatusOutput = BackupResult | ErrorResult
 ConfigurationCheckOutput = ConfigResult | ErrorResult
 HardwareAccelerationOutput = AccelerationResult | ErrorResult
+PlanOutput = PlanResult | ErrorResult
 
 
 def _scope(
@@ -1194,6 +1254,271 @@ def monitoring_health() -> MonitoringHealthOutput:
         return _error(exc.code)
 
 
+def _restart_preview(output: str, manifest_units: set[str], known_units: set[str]) -> tuple[list[str], list[str]]:
+    """Accept only the known service/dependency lines from `exec ... restart --dry-run`."""
+    targets: list[str] = []
+    dependencies: list[str] = []
+    for line in output.splitlines():
+        if line.startswith("restart "):
+            if targets:
+                raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+            candidates = line.removeprefix("restart ").split()
+            if not candidates:
+                raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+            for unit in candidates:
+                if not UNIT_RE.fullmatch(unit) or not unit.endswith(".service"):
+                    raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+                service_id = unit[:-len(".service")]
+                if service_id not in manifest_units:
+                    raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+                targets.append(service_id)
+        elif line.startswith("  Required (start if inactive): "):
+            unit = line.removeprefix("  Required (start if inactive): ")
+            if not UNIT_RE.fullmatch(unit) or not unit.endswith(".service"):
+                raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+            service_id = unit[:-len(".service")]
+            if service_id not in known_units:
+                raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+            dependencies.append(service_id)
+        elif line and not line.startswith("  Related modules (unchanged): "):
+            raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+    if not targets or len(targets) != len(set(targets)) or len(dependencies) != len(set(dependencies)):
+        raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+    if set(targets) & set(dependencies):
+        raise ObserveError("PLAN_PRECONDITION_UNAVAILABLE")
+    return targets, dependencies
+
+
+def _plan_service_restart(module_id: str, known: dict[str, dict[str, str]]) -> PlanOutput:
+    """Build an advisory plan from the module manifest and the CLI's dry-run path."""
+    manifest = known[module_id]
+    if (module_id not in PLAN_SERVICE_RESTART_MODULES or manifest.get("KIND") != "container"
+            or not manifest.get("UNITS") or not (SCRIPTS / f"{module_id}.sh").is_file()):
+        return _error("PLAN_UNSUPPORTED_OPERATION", module_id=module_id)
+
+    module_result = module_status()
+    service_result = service_status(module_id)
+    if module_result.get("ok") is not True or service_result.get("ok") is not True:
+        return _error("PLAN_PRECONDITION_UNAVAILABLE", module_id=module_id)
+    module_rows = cast(StatusResult, module_result)["modules"]
+    module_states = {item["id"]: item["state"] for item in module_rows}
+    if module_id not in module_states:
+        return _error("PLAN_PRECONDITION_UNAVAILABLE", module_id=module_id)
+    module_state = module_states[module_id]
+    service_states = {item["service_id"]: item["state"] for item in cast(ServiceResult, service_result)["services"]}
+    manifest_units = set(manifest.get("UNITS", "").split())
+    known_units = {
+        unit
+        for values in known.values() if values.get("KIND") == "container"
+        for unit in values.get("UNITS", "").split()
+    }
+    known_units.update(path.stem for path in (ROOT / "quadlet").glob("*.container"))
+
+    try:
+        rc, preview = _run([str(SCRIPTS / "exec.sh"), module_id, "restart", "--dry-run"])
+    except ObserveError:
+        return _error("PLAN_PRECONDITION_UNAVAILABLE", module_id=module_id)
+    if rc == 2:
+        return _error("PLAN_UNSUPPORTED_OPERATION", module_id=module_id)
+    if rc != 0:
+        return _error("PLAN_PRECONDITION_UNAVAILABLE", module_id=module_id)
+    try:
+        target_services, service_dependencies = _restart_preview(preview, manifest_units, known_units)
+    except ObserveError as exc:
+        return _error(exc.code, module_id=module_id)
+
+    missing_states = [service_id for service_id in target_services if service_id not in service_states]
+    unknown_states = [service_id for service_id in target_services if service_states.get(service_id) == "unknown"]
+    module_installed = module_state != "absent"
+    dependencies = manifest.get("REQUIRES", "").split()
+    missing_dependencies = [dep for dep in dependencies if module_states.get(dep) in {None, "absent"}]
+    dependency_state = not missing_dependencies
+    targets_known = not missing_states and not unknown_states
+    status: Literal["ready", "blocked"] = "ready" if module_installed and targets_known and dependency_state else "blocked"
+    preconditions: list[PlanPrecondition] = [
+        {"id": "module-present", "status": "met" if module_installed else "blocked",
+         "detail": f"Manifest-owned module state is {module_state}."},
+        {"id": "managed-targets-known", "status": "met" if targets_known else "blocked",
+         "detail": ("Every restart target has a known systemd user state." if targets_known
+                    else "At least one target is missing from the status result or has unknown state.")},
+        {"id": "module-dependencies-present", "status": "met" if dependency_state else "blocked",
+         "detail": ("Every declared module dependency is present." if dependency_state
+                    else "At least one declared module dependency is absent or has unknown state.")},
+        {"id": "cli-preview-validated", "status": "met",
+         "detail": "Dominara's existing restart --dry-run resolved the targets and service dependencies."},
+    ]
+    generated = datetime.now(timezone.utc).replace(microsecond=0)
+    valid_until = generated.timestamp() + 60
+    valid_until_text = datetime.fromtimestamp(valid_until, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    generated_text = generated.isoformat(timespec="seconds").replace("+00:00", "Z")
+    dependency_states = {dep: module_states.get(dep, "unknown") for dep in dependencies}
+    affected_states = {service_id: service_states.get(service_id, "unknown") for service_id in target_services}
+    state_snapshot = {
+        "module_state": module_state,
+        "target_states": affected_states,
+        "target_services": target_services,
+        "service_dependencies": service_dependencies,
+        "module_dependencies": dependencies,
+        "module_dependency_states": dependency_states,
+    }
+    state_digest = hashlib.sha256(
+        json.dumps(state_snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    risks = ["The listed services may be briefly unavailable while they restart."]
+    if len(target_services) > 1:
+        risks.append("This restarts the module's full selected service group, not only one failing service.")
+    if service_dependencies:
+        risks.append("Listed dependent services may be started if inactive; their configuration is not changed.")
+    risks.extend([
+        "The planned command does not request data deletion or changes to module configuration.",
+        "The planned command does not change network exposure or resource limits.",
+        "Service startup may briefly increase CPU, memory and storage I/O use.",
+    ])
+    unknowns = [
+        "Systemd state does not prove application readiness or whether a person is actively using the service.",
+        "The current unit state of service dependencies is not separately sampled; systemd resolves their required ordering.",
+        "This plan is a snapshot and must be regenerated if its 60-second validity window expires or state changes.",
+    ]
+    plan_core: dict[str, Any] = {
+        "plan_schema_version": 1,
+        "generated_at": generated_text,
+        "valid_until": valid_until_text,
+        "status": status,
+        "summary": (f"Restart the selected services for {module_id}." if status == "ready"
+                    else f"Restart plan for {module_id} is blocked by missing preconditions."),
+        "requested_intent": f"Restart the selected service group for {module_id}.",
+        "affected_scope": [f"Users and clients that depend on {module_id} services."],
+        "steps": ([{"order": 1, "action": "resolve_dependencies",
+                    "resources": [f"{service_id}.service" for service_id in service_dependencies]}]
+                  if service_dependencies else []) + [{
+                      "order": 2 if service_dependencies else 1,
+                      "action": "restart", "resources": [f"{service_id}.service" for service_id in target_services],
+                  }],
+        "target_resources": [f"{service_id}.service" for service_id in target_services],
+        "proposed_effects": [
+            f"Restart {service_id}.service; expected post-restart state is active."
+            for service_id in target_services
+        ],
+        "alternatives": [
+            ("Recheck monitoring_health and inspect bounded service logs before restarting the full group."
+             if module_id == "monitoring" else
+             "Recheck service status and inspect bounded service logs before restarting the group."),
+        ],
+        "dependencies": dependencies,
+        "dependency_states": dependency_states,
+        "service_dependencies": [f"{service_id}.service" for service_id in service_dependencies],
+        "service_dependency_states": {service_id: "not_sampled" for service_id in service_dependencies},
+        "preconditions": preconditions,
+        "risks": risks,
+        "required_permissions": [
+            "Control of the manifest-owned services in the local systemd user session; no administrator privilege is needed.",
+        ],
+        "approval_requirements": [
+            "A human must review this plan before acting. MCP approval and execution are not available.",
+            "The matching Dominara CLI restart command retains its normal confirmation step.",
+        ],
+        "verification_steps": [
+            f"Recheck service_status for {module_id} and confirm every planned unit is active.",
+            ("Run monitoring_health to verify readiness and scrape targets after the restart."
+             if module_id == "monitoring" else
+             "Run the module's documented application-level readiness check after the restart."),
+        ],
+        "recovery_path": [
+            "There is no automatic rollback for a service restart.",
+            "If a unit fails, inspect its bounded service_log_summary and service_status; stop and correct the cause before retrying.",
+        ],
+        "unknowns": unknowns,
+        "evidence_sources": [
+            f"modules/{module_id}/module.conf", "scripts/module.sh status --json",
+            "manifest-owned systemd user unit state", "quadlet/*.container",
+            "scripts/exec.sh <module> restart --dry-run",
+        ],
+        "operation_name": "service.restart",
+        "operation_target": module_id,
+        "state_digest": state_digest,
+    }
+    plan_id = hashlib.sha256(
+        json.dumps(plan_core, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    normalized_parameters = {"module_id": module_id, "plan_id": plan_id}
+    try:
+        operation_fingerprint = mcp_authorization.Operation(
+            "service.restart", module_id, normalized_parameters
+        ).fingerprint()
+    except mcp_authorization.AuthorizationError:
+        return _error("PLAN_PRECONDITION_UNAVAILABLE", module_id=module_id)
+    plan: Plan = {
+        "plan_schema_version": 1,
+        "plan_id": plan_id,
+        "generated_at": generated_text,
+        "valid_until": valid_until_text,
+        "status": status,
+        "summary": plan_core["summary"],
+        "requested_intent": plan_core["requested_intent"],
+        "affected_scope": plan_core["affected_scope"],
+        "operation": {
+            "name": "service.restart", "target": module_id,
+            "parameters": normalized_parameters, "fingerprint": operation_fingerprint,
+        },
+        "steps": plan_core["steps"],
+        "target_resources": plan_core["target_resources"],
+        "proposed_effects": plan_core["proposed_effects"],
+        "alternatives": plan_core["alternatives"],
+        "dependencies": dependencies,
+        "dependency_states": plan_core["dependency_states"],
+        "service_dependencies": plan_core["service_dependencies"],
+        "service_dependency_states": plan_core["service_dependency_states"],
+        "preconditions": preconditions,
+        "risks": risks,
+        "required_permissions": plan_core["required_permissions"],
+        "approval_requirements": plan_core["approval_requirements"],
+        "verification_steps": plan_core["verification_steps"],
+        "recovery_path": plan_core["recovery_path"],
+        "unknowns": unknowns,
+        "evidence_sources": plan_core["evidence_sources"],
+    }
+    facts = [_fact(f"module.{module_id}.state", "module.lifecycle", "state", module_state)]
+    facts.extend(
+        _fact(f"service.{module_id}.{service_id}.state", "systemd.user", "active_state", affected_states[service_id])
+        for service_id in target_services
+    )
+    return _finish(
+        {"schema": 1, "ok": True, "plan": plan},
+        _diagnostic(
+            "partial" if status == "ready" else "degraded",
+            "PLAN_READY" if status == "ready" else "PLAN_BLOCKED",
+            module_id=module_id,
+            resource_ids=target_services,
+            dependencies=dependencies,
+            facts=facts,
+            unknown=unknowns,
+            redacted=True,
+        ),
+    )
+
+
+def plan_operation(operation: str, module_id: str) -> PlanOutput:
+    """Return a versioned, non-mutating plan.
+
+    Currently supports operation ``service.restart`` for ``ai-client``,
+    ``ai-server``, ``files``, ``media``, ``monitoring`` and ``photos``.
+    Unsupported operations return a stable refusal code.
+    """
+    if not isinstance(operation, str) or not isinstance(module_id, str):
+        return _error("PLAN_INVALID_REQUEST")
+    if operation != "service.restart":
+        return _error("PLAN_UNSUPPORTED_OPERATION")
+    if not MODULE_RE.fullmatch(module_id):
+        return _error("INVALID_MODULE_ID")
+    try:
+        known = _module_rows()
+        if module_id not in known:
+            return _error("UNKNOWN_MODULE")
+        return _plan_service_restart(module_id, known)
+    except ObserveError as exc:
+        return _error(exc.code)
+
+
 def _local_principal() -> mcp_authorization.Principal:
     try:
         uid = os.getuid()
@@ -1223,6 +1548,11 @@ def _register_tool(server: Any, function: Any, permission: mcp_authorization.Per
         raise RuntimeError("Only OBSERVE tools can use direct registration; PLAN and EXECUTE need dedicated handlers.")
     registered = _authorized_tool(function, permission)
     server.tool(structured_output=True)(registered)
+    _harden_registered_tool(server, registered)
+
+
+def _harden_registered_tool(server: Any, registered: Any) -> None:
+    """Reject undeclared MCP input and output fields for every registered tool."""
     try:
         tool = server._tool_manager._tools[registered.__name__]
     except (AttributeError, KeyError) as exc:
@@ -1237,6 +1567,15 @@ def _register_tool(server: Any, function: Any, permission: mcp_authorization.Per
     tool.output_schema["additionalProperties"] = False
 
 
+def _register_plan_tool(server: Any, function: Any) -> None:
+    """Expose only the dedicated non-mutating planner through PLAN permission."""
+    if function is not plan_operation:
+        raise RuntimeError("Only the dedicated plan_operation handler can use PLAN registration.")
+    registered = _authorized_tool(function, mcp_authorization.Permission.PLAN)
+    server.tool(structured_output=True)(registered)
+    _harden_registered_tool(server, registered)
+
+
 def serve() -> None:
     try:
         from mcp.server import MCPServer
@@ -1244,7 +1583,7 @@ def serve() -> None:
         raise SystemExit("Install the optional pinned MCP dependency; see docs/MCP_OBSERVE.md.") from exc
     from pydantic import Field
 
-    server = MCPServer("Dominara read-only OBSERVE")
+    server = MCPServer("Dominara OBSERVE and PLAN")
     for function, success_type in (
         (module_catalog, CatalogResult), (device_summary, DeviceResult),
         (hardware_acceleration_status, AccelerationResult),
@@ -1258,6 +1597,10 @@ def serve() -> None:
             success_type | ErrorResult, Field(discriminator="ok")
         ]
         _register_tool(server, function, mcp_authorization.Permission.OBSERVE)
+    plan_operation.__annotations__["return"] = Annotated[
+        PlanResult | ErrorResult, Field(discriminator="ok")
+    ]
+    _register_plan_tool(server, plan_operation)
     server.run(transport="stdio")
 
 

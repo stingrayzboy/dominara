@@ -84,7 +84,7 @@ dominara exec photos scan LIBRARY_UUID --dry-run
 
 Replace `LIBRARY_UUID` with the ID from `libraries`. Remove `--dry-run` and confirm to queue one external-library scan. The [Immich manual](MODULE_COMMANDS.md#photos) covers API key setup.
 
-For contributors, [MCP OBSERVE](MCP_OBSERVE.md) documents the optional read-only adapter and [MCP next steps](MCP_NEXT_STEPS.md) describes later milestones.
+For contributors, [MCP OBSERVE and PLAN](MCP_OBSERVE.md) documents the optional adapter's read-only checks and non-mutating service restart plans; [MCP next steps](MCP_NEXT_STEPS.md) describes later milestones.
 
 ### Database access
 

@@ -46,7 +46,7 @@ The wizard checks memory, disk, graphics, network and ports, then asks what you 
 
 For a checkout, you can also run `scripts/preflight.sh` on the server before installation. It reports unallocated disk space, an undersized filesystem, missing mounts, a read-only filesystem and insufficient free space. Follow the reported fixes and rerun the check before installing.
 
-After installation, **Your turn** lists the app URLs and remaining steps, such as creating an administrator in the browser or setting up a phone app. In an interactive setup, Dominara also offers the optional read-only MCP OBSERVE adapter for compatible AI assistants; it downloads a pinned Python package only if you accept. Run `dominara next` to see the current list again. For everyday use, see [Manage your server](MANAGE.md).
+After installation, **Your turn** lists the app URLs and remaining steps, such as creating an administrator in the browser or setting up a phone app. In an interactive setup, Dominara also offers the optional non-mutating MCP OBSERVE and PLAN adapter for compatible AI assistants; PLAN can preview manifest-owned service restarts but cannot approve or execute them. It downloads a pinned Python package only if you accept. Run `dominara next` to see the current list again. For everyday use, see [Manage your server](MANAGE.md).
 
 ## Manual setup and recovery
 
