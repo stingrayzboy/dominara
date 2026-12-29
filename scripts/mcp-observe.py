@@ -69,7 +69,7 @@ ErrorCode = Literal[
     "CONCURRENCY_LIMIT", "REQUEST_TOO_LARGE",
 ]
 
-_MCP_SESSION_ID = secrets.token_urlsafe(24)
+_MCP_SESSION_ID = "session-" + secrets.token_urlsafe(24)
 _AUDIT = mcp_audit.AuditWriter()
 _AUTHORIZATION = mcp_authorization.AuthorizationPolicy(
     execute_enabled=False, audit_sink=_AUDIT.append,
@@ -1577,7 +1577,7 @@ def _authorized_tool(function: Any, permission: mcp_authorization.Permission) ->
             _REQUEST_SEMAPHORE.release()
 
     def _audited_invoke(*args: Any, **kwargs: Any) -> Any:
-        request_id = secrets.token_urlsafe(18)
+        request_id = "request-" + secrets.token_urlsafe(18)
         principal: mcp_authorization.Principal | None = None
         try:
             parameters = dict(inspect.signature(function).bind(*args, **kwargs).arguments)

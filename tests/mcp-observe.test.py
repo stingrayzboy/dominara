@@ -162,6 +162,21 @@ class AuthorizationTests(unittest.TestCase):
             self.policy.execute(self.principal, self.operation, approval)
         self.action.assert_not_called()
 
+    def test_audit_ids_remain_valid_when_token_entropy_starts_with_punctuation(self):
+        with tempfile.TemporaryDirectory() as root:
+            writer = observe.mcp_audit.AuditWriter(Path(root) / "mcp-audit.jsonl")
+            policy = observe.mcp_authorization.AuthorizationPolicy(
+                execute_enabled=True, operation_handlers={"module.install": self.handler},
+                approval_ttl_seconds=30, approval_provider=lambda _principal, _operation: True,
+                audit_sink=writer.append,
+            )
+            with patch.object(observe.mcp_authorization.secrets, "token_urlsafe", return_value="_leading-punctuation"):
+                approval = policy.issue_approval(self.principal, self.operation)
+            records = [json.loads(line)["event"] for line in writer.path.read_text().splitlines()]
+            self.assertTrue(approval.startswith("approval-_"))
+            self.assertTrue(all(record["request_id"].startswith("request-") for record in records))
+            self.assertTrue(all(observe.mcp_audit.safe_identifier(record["request_id"]) for record in records))
+
     def test_revocation_stays_effective_when_audit_write_fails(self):
         approval = self.policy.issue_approval(self.principal, self.operation)
         self.policy._audit_sink = lambda _event: (_ for _ in ()).throw(OSError("synthetic-secret"))
@@ -351,6 +366,42 @@ class ObserveTests(unittest.TestCase):
         self.assertEqual(refused["error"]["code"], "CONCURRENCY_LIMIT")
         self.assertEqual(peak[0], observe.MAX_CONCURRENT_REQUESTS)
         self.assertTrue(all(result["ok"] for result in results))
+
+    def test_concurrent_tool_calls_keep_audit_chain_intact(self):
+        principal = observe.mcp_authorization.Principal("unix-uid:1000", "session-a")
+        with tempfile.TemporaryDirectory() as root:
+            writer = observe.mcp_audit.AuditWriter(Path(root) / "mcp-audit.jsonl")
+            audit_errors = []
+            append = writer.append
+
+            def checked_append(event):
+                try:
+                    append(event)
+                except Exception as exc:
+                    audit_errors.append(str(exc))
+                    raise
+
+            writer.append = checked_append
+
+            def observe_value(value):
+                return {"schema": 1, "ok": True, "value": value}
+
+            wrapped = observe._authorized_tool(observe_value, observe.mcp_authorization.Permission.OBSERVE)
+            with patch.object(observe, "_AUDIT", writer), patch.object(
+                observe, "_local_principal", return_value=principal,
+            ):
+                with ThreadPoolExecutor(max_workers=observe.MAX_CONCURRENT_REQUESTS) as pool:
+                    results = list(pool.map(wrapped, range(observe.MAX_CONCURRENT_REQUESTS)))
+
+            if not all(result["ok"] for result in results):
+                codes = [result.get("error", {}).get("code", "ok") for result in results]
+                self.fail(f"concurrent calls returned {codes}; audit errors: {audit_errors}")
+            records = [json.loads(line)["event"] for line in writer.path.read_text().splitlines()]
+            self.assertEqual(len(records), observe.MAX_CONCURRENT_REQUESTS * 3)
+            self.assertEqual(
+                [record["event"] for record in records].count("tool_completed"),
+                observe.MAX_CONCURRENT_REQUESTS,
+            )
 
     def test_tool_deadline_prevents_late_child_and_stops_running_child(self):
         observe._TOOL_CONTEXT.deadline = observe.time.monotonic() - 1

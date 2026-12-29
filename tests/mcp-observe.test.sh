@@ -23,6 +23,11 @@ test_tool_deadline_prevents_late_child_and_stops_running_child() {
   assert_rc 0; assert_err "OK"
 }
 
+test_concurrent_tool_calls_keep_audit_chain_intact() {
+  run python3 -I "$TESTS_DIR/mcp-observe.test.py" ObserveTests.test_concurrent_tool_calls_keep_audit_chain_intact
+  assert_rc 0; assert_err "OK"
+}
+
 test_mcp_audit_records_are_private_and_tamper_evident() {
   run python3 -I "$TESTS_DIR/mcp-observe.test.py" AuditWriterTests
   assert_rc 0; assert_err "OK"

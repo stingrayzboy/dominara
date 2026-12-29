@@ -130,19 +130,19 @@ was limited to 512 MiB with swap disabled, one CPU, and 32 tasks; the
 measurements below validate that scope and adapter workload only. They do not
 establish compatibility with an untested 8 GiB physical system.
 
-One run measured cgroup counters after one second idle, then made one
-oversized `module_status` request and four concurrent `device_summary`
-requests. The oversized request returned `REQUEST_TOO_LARGE`; all four
-read-only requests succeeded.
+One run measured cgroup counters after one second idle, then made four
+concurrent `device_summary` requests; all four read-only requests succeeded.
+A separate live call with a 17,000-character `module_status` argument returned
+`REQUEST_TOO_LARGE`.
 
 | Measurement | Result |
 | --- | ---: |
-| Idle `MemoryCurrent` | 63.7 MiB |
-| `MemoryCurrent` after four requests | 67.4 MiB |
-| `MemoryPeak` during the run | 100.5 MiB |
+| Idle `MemoryCurrent` | 64.1 MiB |
+| `MemoryCurrent` after four requests | 66.6 MiB |
+| `MemoryPeak` during the run | 119.2 MiB |
 | `MemoryMax` / `MemorySwapMax` | 512 MiB / 0 |
 | CPU quota | 1 core |
-| CPU time for the request batch | 1.017 seconds over 2.426 seconds wall time |
+| CPU time for the request batch | 1.034 seconds over 4.421 seconds wall time |
 | Tasks current / maximum | 6 / 32 |
 
 A separate 512 MiB no-swap scope attempting a 640 MiB allocation terminated
@@ -152,7 +152,9 @@ in-session request cancellation. Killing one uniquely named MCP scope caused
 the client to observe a disconnect; a fresh session then succeeded. A hash
 of running user services and rootless containers was identical before and
 after these checks, and `dominara version` still succeeded after the adapter
-stopped. The scope is transient and leaves no persistent service unit.
+stopped. In a later repeated batch, `device_summary` calls hit the configured
+child `TIMEOUT`; a subsequent fresh batch succeeded. The scope is transient
+and leaves no persistent service unit.
 
 This was one measurement run on the selected test bench. It did not test a
 physical 8 GiB host or an OOM inside the normal 512 MiB MCP scope.
