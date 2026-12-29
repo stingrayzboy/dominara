@@ -48,7 +48,9 @@ One provider-neutral, OpenAI-style API: the runtime's own endpoint on port 11434
 ### 5. Security is code, not a prompt
 Permission stages: **OBSERVE** (read-only, allowlisted, redacted; the default), **PLAN** (a structured plan that changes nothing), **EXECUTE** (off by default; only after an approval bound to the exact operation,
 target and parameters, with expiry, and preconditions checked again at that moment). No arbitrary shell, `sudo`, Podman socket or filesystem access, and no secrets, are ever given to a model.
-EXECUTE waits for the authorization, audit and plan work (#60, #61, #63).
+PLAN currently previews manifest-owned service restarts through the existing
+CLI dry-run and never executes them. EXECUTE remains off until operation-bound
+authorization and auditable outcomes are complete (#60, #63).
 
 ### 6. The two workspaces are walls
 Personal AI cannot reach the Copilot's tools or any server secret. The Copilot cannot read Personal AI's documents unless the person shares a chosen source. Anything retrieved from a document
@@ -136,5 +138,8 @@ This is one-run evidence on this card, not a quality benchmark or a broad perfor
 1. Repeat the 32k one-slot check on other machines and GPUs (including systems without an NVIDIA card) and watch memory and the other services during a long session. Additional parallel slots remain an opt-in for cards with enough VRAM for another KV cache, not the default. The `qwen3.5-9b-q4km` result above is for the RTX 3060 Ti; an 8B-class model may not fit on smaller cards.
 2. Run a real OpenCode session from another device against `ai-server:11434/v1` (streaming and a tool round trip) and a real Open WebUI conversation at the same time; verify the waiting client is queued cleanly and the other services stay healthy.
 3. Add the AI advice to the wizard (it exists as `scripts/probe.sh --ai` but no screen calls it yet), and compare a module's `RAM_MB`/`VRAM_MB`/`GPU` with the machine on the review screen.
-4. The initial read-only MCP tools (#58) and shared structured diagnostic responses (#59) are implemented for a separately permissioned Homelab Copilot. Future planning and authorization work remains tracked in issues #60 and #61.
+4. The MCP OBSERVE tools (#58), shared structured diagnostic responses (#59),
+   and non-mutating service restart planning (#61) are implemented for a
+   separately permissioned Homelab Copilot. Operation authorization (#60) and
+   audit records (#63) remain before any MCP execution is considered.
 5. NVIDIA CDI access was explicitly enabled and GPU inference verified on the gaming rig. No GPU is attached automatically on other machines. CPU inference, other GPUs and concurrent clients remain unvalidated.

@@ -37,8 +37,11 @@ tui_init() {
 
 # tui_measure: the width follows the window (never under 40, never over 100: long lines are hard to read)
 tui_measure() {
-  local w="${COLUMNS:-}"
-  if [ -z "$w" ] && [ -t 1 ]; then w="$(stty size 2>/dev/null | awk '{print $2}')"; fi
+  local w=""
+  # Bash may refresh its special COLUMNS variable from the PTY after the
+  # caller sets it. When stdout is a terminal, the window is authoritative.
+  if [ -t 1 ]; then w="$(stty size 2>/dev/null | awk '{print $2}')"; fi
+  [ -n "$w" ] || w="${COLUMNS:-}"
   case "$w" in ''|*[!0-9]*) w=80 ;; esac
   [ "$w" -ge 40 ] || w=40; [ "$w" -le 100 ] || w=100
   TUI_WIDTH="$w"

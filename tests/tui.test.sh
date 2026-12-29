@@ -28,6 +28,10 @@ test_unicode_and_emoji_follow_the_locale_the_console_and_plain_mode() {
 test_the_width_follows_the_window_within_sensible_limits() {
   local w; for w in "20:40" "500:100" "abc:80" "63:63"; do run env COLUMNS="${w%%:*}" bash -c ". '$TUI'; tui_init; echo \$TUI_WIDTH"; assert_eq "${w##*:}" "$O" "COLUMNS=${w%%:*}"; done
 }
+test_a_real_terminal_width_overrides_a_stale_columns_value() {
+  run_pty --timeout 15 --size 60x30 -- env COLUMNS=80 LC_ALL=C.UTF-8 TERM=xterm bash -c ". '$TUI'; tui_init; echo width=\$TUI_WIDTH"
+  assert_out "width=60"
+}
 test_display_width_counts_an_emoji_as_two_columns_and_text_marks_as_one() {
   T 'tui_init; tui_dispw "abc"; echo $TUI_W; tui_dispw "🎬 a"; echo $TUI_W; tui_dispw "✔ ok"; echo $TUI_W'; assert_eq "3 4 4" "$(echo $O)"
 }
@@ -142,7 +146,7 @@ test_a_checklist_with_long_texts_in_a_narrow_window_redraws_in_place_and_leaves_
   # found by the owner on a real terminal: the help line was longer than the window, wrapped onto a second row, the cursor was moved up one row too few
   # and a copy of the title was left behind on every key press
   local long="The first label is deliberately very long so it cannot fit in a window this narrow at all" help="A deliberately long explanation: it goes on for much more than one row of a narrow window, so it has to be wrapped into rows of its own or cut."
-  run_pty --timeout 15 --size 60x30 --keys 'up and down=>\x1b[B' --keys 'What should=>\x1b[B' --keys 'What should=>\x1b[A' --keys 'What should=>\n' -- env COLUMNS=60 LC_ALL=C.UTF-8 TERM=xterm-256color bash -c ". '$TUI'; tui_init; tui_checklist 'What should your server do for you?' \"a|$long|$help|1\" \"b|Short|Short help.|0\" \"c|Another quite long label that runs well past the right edge|$help $help|0\"; echo \"sel=\$TUI_SELECTED\""
+  run_pty --timeout 15 --size 60x30 --silent-keys 'up and down=>\x1b[B' --silent-keys 'What should=>\x1b[B' --silent-keys 'What should=>\x1b[A' --silent-keys 'What should=>\n' -- env COLUMNS=60 LC_ALL=C.UTF-8 TERM=xterm-256color bash -c ". '$TUI'; tui_init; tui_checklist 'What should your server do for you?' \"a|$long|$help|1\" \"b|Short|Short help.|0\" \"c|Another quite long label that runs well past the right edge|$help $help|0\"; echo \"sel=\$TUI_SELECTED\""
   assert_rc 0; assert_out "sel=a"
   cp "$SB/out.txt" "$SB/raw.txt"
   # (the script goes in a file: the test helper `run` gives its command an empty stdin, so a heredoc would be thrown away)

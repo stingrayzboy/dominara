@@ -71,17 +71,21 @@ before exposing it.
 
 ## 3. Assist with repairs in stages (#61, #60, #63)
 
-1. **Plan only.** Show evidence, alternatives, dependencies, affected users,
-   downtime, prerequisites and the verification step. For a starting Loki,
-   recheck first. If a restart is still warranted, show the full monitoring
-   group from `exec monitoring restart --dry-run`. A group restart affects
-   more than Loki. The operator runs the approved CLI action manually.
-2. **Authorize a specific action.** Before adding any execution tool, require
+1. **Plan only (#61, implemented).** `plan_operation` supports
+   `service.restart` for manifest-owned container modules. It reads current
+   module and unit state, obtains the target group and service dependencies
+   from the existing CLI dry-run, and returns a versioned plan with
+   preconditions, impact, risks, verification and recovery guidance. A
+   monitoring restart plan names the full selected group, not only Loki.
+   Unsupported operations are refused explicitly. The plan is a 60-second
+   snapshot; missing state blocks it. The operator must review and run the
+   ordinary CLI command manually. PLAN does not execute or approve anything.
+2. **Authorize a specific action (#60).** Before adding any execution tool, require
    a trusted approval surface outside the model. Bind a short-lived, single-use
    approval to caller, host, action, normalized arguments, target units and
    observed state. Recompute the plan and refuse changes, expiry or replay.
    Existing typed prompts stay interactive. Never feed them simulated input.
-3. **Execute and verify.** Only expose explicitly supported engine operations.
+3. **Audit execution (#63), then execute and verify.** Only expose explicitly supported engine operations.
    Record request ID, actor, reviewed impact, decision, timestamps and outcome
    without secrets. Distinguish accepted, completed and verified. On failure,
    report remaining symptoms and stop; do not loop through broader repairs.
@@ -98,6 +102,7 @@ with the CLI, measure resource use, and stop the adapter during a request
 to confirm services remain independent.
 
 Track these milestones under [the MCP initiative][initiative] and issues
-#58–#63. The first deliverable ends at read-only diagnosis.
+#58–#63. The current adapter ends at read-only observation and non-mutating
+planning; execution remains out of scope.
 
 [initiative]: https://github.com/stingrayzboy/dominara/issues/23

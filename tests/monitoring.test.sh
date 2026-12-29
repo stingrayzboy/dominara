@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib.sh"
 monitor() { run bash "$REPO/scripts/dominara" exec monitoring "$@"; }
+test_restart_dry_run_lists_the_full_group_without_changing_service_state() {
+  stub systemctl 'printf "%s\n" "$*" >> "$CALLS"'
+  local before; before="$(find "$HOME" -type f -print | sort)"
+  monitor restart --dry-run; assert_rc 0
+  assert_out 'restart prometheus.service grafana.service loki.service alloy.service'
+  assert_out 'Required (start if inactive): node-exporter.service'
+  assert_not_called '^systemctl '
+  assert_eq "$before" "$(find "$HOME" -type f -print | sort)" "restart plan changed files"
+}
 test_no_fallback_to_a_host_listener_when_prometheus_is_down() {
   stub podman 'exit 125'
   stub curl 'exit 0'

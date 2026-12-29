@@ -1,8 +1,9 @@
-# Dominara MCP OBSERVE
+# Dominara MCP OBSERVE and PLAN
 
 **Optional local stdio adapter.** The current milestone exposes eleven
-read-only tools for platform facts, modules and services, monitoring health,
-backup status, and settings validation.
+read-only OBSERVE tools for platform facts, modules and services, monitoring
+health, backup status, and settings validation, plus one non-mutating PLAN
+tool for manifest-owned service restarts.
 It is not installed or started by Dominara, and it opens no listening port.
 If the adapter or its optional dependency is unavailable, the normal
 Dominara commands and services continue to work.
@@ -18,11 +19,11 @@ tools. Use a dedicated, independently restricted SSH entry point if remote
 access is needed.
 
 Every registered tool passes through the application authorization gate.
-Current tools are explicitly registered as `OBSERVE`. The policy also defines
-`PLAN`, which is non-mutating, and `EXECUTE`, which is disabled by default.
-Only `OBSERVE` tools can use the direct registration path. `PLAN` requires a
-dedicated non-mutating planner handler, and `EXECUTE` requires the
-operation-bound executor. Neither is registered today. There is no MCP
+Current diagnostic tools are explicitly registered as `OBSERVE`. The
+`plan_operation` tool is separately registered as `PLAN` and can only call the
+dedicated non-mutating planner. `EXECUTE` is disabled by default and has no
+registered tool. Only `OBSERVE` tools can use the direct registration path;
+`EXECUTE` requires the operation-bound executor. There is no MCP
 approval tool, so a client cannot grant itself permission by sending a
 parameter or prompt.
 
@@ -77,6 +78,7 @@ returned as stable error codes; raw command stderr is withheld.
 | `gpu_metrics_status` | none | GPU readings with freshness from the source textfile collector, not only Prometheus scrape age | `scripts/monitoring.sh gpu` |
 | `backup_status` | none | Sanitized backup and restore-test state and timestamps | `scripts/backup.sh status` |
 | `configuration_check` | none | Validation result and setting count | `scripts/config.sh check` |
+| `plan_operation` | `operation`, `module_id` | Versioned, state-bound plan for `service.restart` | Manifest, status tools and `scripts/exec.sh <module> restart --dry-run` |
 
 Every tool advertises closed input and output JSON schemas; undeclared input
 fields and extra output fields are rejected. Success and error output shapes
@@ -93,14 +95,46 @@ are discriminated by `ok`. The MCP SDK wraps the logical payload under
 `APPROVAL_REQUIRED`, `APPROVAL_UNAVAILABLE`, `APPROVAL_INVALID`,
 `APPROVAL_EXPIRED`, `APPROVAL_REPLAYED`, `APPROVAL_WRONG_PRINCIPAL`,
 `APPROVAL_SCOPE_MISMATCH`, `APPROVAL_REVOKED`, `PRECONDITION_UNAVAILABLE`,
-`PRECONDITION_FAILED`, `EXECUTION_FAILED`, and output limit errors. Results
+`PRECONDITION_FAILED`, `EXECUTION_FAILED`, `PLAN_UNSUPPORTED_OPERATION`,
+`PLAN_PRECONDITION_UNAVAILABLE`, `PLAN_INVALID_REQUEST`, and output limit errors. Results
 are capped at 16 KiB while child stdout is
 read. Ordinary child commands have a ten-second deadline; drift has a
 120-second deadline. Commands receive no stdin, use fixed argument arrays,
 and run with a minimal environment plus the validated per-user runtime
 directory needed by systemd and rootless Podman. Their stderr and
 unrecognized output are never returned. The adapter has no arbitrary command,
-path, unit, or environment input and exposes no mutation tool.
+path, unit, or environment input and exposes no mutation tool. `plan_operation`
+supports only `service.restart` for `ai-client`, `ai-server`, `files`, `media`,
+`monitoring` and `photos`. These commands route through the shared
+`lib/operations.sh` dry-run guard. Other modules and operations return
+`PLAN_UNSUPPORTED_OPERATION`; the planner does not guess from a prompt.
+
+## PLAN operation
+
+Call `plan_operation` with `operation="service.restart"` and a manifest-owned
+container `module_id`, such as `monitoring`. The planner reads module and unit
+state, then invokes that module's existing `restart --dry-run` command through
+the fixed Dominara dispatcher. It validates the preview against the module
+manifest before returning a plan. A failed, malformed or out-of-manifest
+preview fails closed without returning command output.
+
+The version 1 plan includes the normalized operation, exact service targets,
+affected scope, service and module dependencies, ordered steps, preconditions,
+effects, alternatives, downtime and other risks, required permissions,
+approval requirements, verification steps, recovery guidance and unknowns.
+`plan_id` is a digest of the normalized planning output and observed-state
+snapshot; the operation fingerprint includes that ID and the normalized
+parameters. A later approval can therefore bind to a ready plan's exact
+snapshot. The plan
+is valid for 60 seconds, but no MCP approval or execution surface exists yet.
+The operator must review it and use the ordinary Dominara CLI confirmation.
+
+A plan with missing module or unit state is returned as `blocked`. Service
+state is not application readiness. For monitoring, verify the post-restart
+state with `service_status` and `monitoring_health`. Restart plans have no
+automatic rollback; if a service fails, inspect its bounded log summary and
+correct the cause before retrying. Regenerate a plan after its validity window
+or whenever state changes.
 
 Every tool payload also carries a `diagnostic` object using the shared,
 MCP-independent [Diagnostic Response v1 contract](DIAGNOSTIC_RESPONSES.md).
@@ -146,5 +180,6 @@ bash tests/local-ci.sh mcp-observe
 
 They use synthetic command results and verify allowlisting, input rejection,
 response bounds, timeout behavior, redacted log labels, drift result
-normalization, and that no mutation command can be selected. No live server
-or SSH target is needed for the contract tests.
+normalization, dedicated PLAN registration, plan fingerprints, blocked
+preconditions, and that plan generation uses only the existing dry-run path.
+No live server or SSH target is needed for the contract tests.
