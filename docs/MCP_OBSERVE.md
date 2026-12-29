@@ -40,6 +40,45 @@ all outstanding approvals. Disabling EXECUTE revokes every outstanding
 approval on that policy instance. The current OBSERVE adapter has no trusted
 approval UI or EXECUTE operation, and does not enable this path.
 
+## Audit records
+
+Every tool call writes a request record, authorization decision and bounded
+completion or failure record. The local UID is included when local identity
+resolves; each request also records the server-created session ID, tool and
+permission, normalized operation, validated target identifiers, parameter
+fingerprint, stable decision code and UTC timestamp.
+PLAN results link to their `plan_id`; approval references are hashed. Raw tool
+arguments, environment values, credentials and command output are never
+stored. Approval and execution calls through the dependency-free policy also
+record denials, expiry, replay, revocation, policy disablement and stable
+outcomes. A policy disablement revokes outstanding approvals even when the
+audit sink is unavailable; revocation and disablement still take effect and
+the call reports `AUDIT_UNAVAILABLE` in that case.
+
+Records are stored at
+`$XDG_STATE_HOME/dominara/mcp-audit.jsonl`, falling back to
+`~/.local/state/dominara/mcp-audit.jsonl`. The directory is owner-only (0700)
+and files are owner-only (0600). The current file is limited to 1 MiB and
+three rotated files are retained, for a maximum of about 4 MiB. Rotation drops
+the oldest segment. Read the file as the account that runs the adapter; it is
+not exposed as an MCP tool.
+
+Each record contains a sequence number and SHA-256 link to the preceding
+retained record. Changed, reordered or malformed records stop subsequent tool
+calls with `AUDIT_UNAVAILABLE`. This detects accidental edits and edits that
+do not rebuild the chain. A deleted record is detected when its predecessor is
+still retained; rotation intentionally drops old prefixes, and a local log
+cannot prove that its newest tail was not truncated. It does not protect
+against the account owner or root rewriting the log and its hashes. If a
+required record cannot be stored, the tool call is refused. EXECUTE policy
+construction also refuses to enable mutations without an audit sink and an
+independent verification callback for every operation. It must durably record
+`execution_started` before calling a handler. If recording a later outcome
+fails, the durable start remains and the result is unknown rather than silently
+reported as verified. A successful execution record means the handler's
+independent verification callback passed; a failed check is recorded as
+`VERIFICATION_FAILED`.
+
 The setup wizard offers this adapter after setup. To install it later from the
 checkout, run:
 
@@ -238,5 +277,7 @@ bash tests/local-ci.sh mcp-observe
 They use synthetic command results and verify allowlisting, input rejection,
 response bounds, timeout behavior, redacted log labels, drift result
 normalization, dedicated PLAN registration, plan fingerprints, blocked
-preconditions, and that plan generation uses only the existing dry-run path.
+preconditions, audit correlation and redaction, private file permissions,
+rotation and tamper detection, fail-closed audit errors, and that plan
+generation uses only the existing dry-run path.
 No live server or SSH target is needed for the contract tests.

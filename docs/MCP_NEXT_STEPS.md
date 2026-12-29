@@ -85,11 +85,15 @@ before exposing it.
    approval to caller, host, action, normalized arguments, target units and
    observed state. Recompute the plan and refuse changes, expiry or replay.
    Existing typed prompts stay interactive. Never feed them simulated input.
-3. **Audit execution (#63), then execute and verify.** Only expose explicitly supported engine operations.
-   Record request ID, actor, reviewed impact, decision, timestamps and outcome
-   without secrets. Distinguish accepted, completed and verified. On failure,
-   report remaining symptoms and stop; do not loop through broader repairs.
-   Keep deletion, password changes, restores and network disconnects manual.
+3. **Audit the policy and execution boundary (#63).** Tool calls, authorization
+   decisions, plans, approval outcomes and execution attempts use private,
+   bounded, hash-chained records. The policy refuses EXECUTE without an audit
+   sink and independent verification callback, and writes a durable start
+   record before calling an operation handler. The live adapter still exposes
+   no approval or execution tool. Any future execution must distinguish
+   accepted, completed and verified; on failure, report remaining symptoms and
+   stop rather than looping through broader repairs. Keep deletion, password
+   changes, restores and network disconnects manual.
 
 ## Release checks (#62)
 

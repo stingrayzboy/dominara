@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import math
 import os
@@ -24,6 +25,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
 import diagnostics as shared_diagnostics
+import mcp_audit
 import mcp_authorization
 
 SCRIPTS = ROOT / "scripts"
@@ -61,13 +63,17 @@ ErrorCode = Literal[
     "EXECUTE_DISABLED", "APPROVAL_REQUIRED", "APPROVAL_INVALID", "APPROVAL_EXPIRED",
     "APPROVAL_REPLAYED", "APPROVAL_WRONG_PRINCIPAL", "APPROVAL_SCOPE_MISMATCH",
     "APPROVAL_REVOKED", "PRECONDITION_UNAVAILABLE", "PRECONDITION_FAILED",
-    "APPROVAL_UNAVAILABLE", "AUTH_STATE_UNAVAILABLE", "EXECUTION_FAILED",
+    "APPROVAL_UNAVAILABLE", "AUTH_STATE_UNAVAILABLE", "EXECUTION_FAILED", "VERIFICATION_FAILED",
+    "AUDIT_UNAVAILABLE",
     "PLAN_UNSUPPORTED_OPERATION", "PLAN_PRECONDITION_UNAVAILABLE", "PLAN_INVALID_REQUEST",
     "CONCURRENCY_LIMIT", "REQUEST_TOO_LARGE",
 ]
 
 _MCP_SESSION_ID = secrets.token_urlsafe(24)
-_AUTHORIZATION = mcp_authorization.AuthorizationPolicy(execute_enabled=False)
+_AUDIT = mcp_audit.AuditWriter()
+_AUTHORIZATION = mcp_authorization.AuthorizationPolicy(
+    execute_enabled=False, audit_sink=_AUDIT.append,
+)
 
 
 class StrictTypedDict(TypedDict):
@@ -1453,7 +1459,10 @@ def _plan_service_restart(module_id: str, known: dict[str, dict[str, str]]) -> P
     plan_id = hashlib.sha256(
         json.dumps(plan_core, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
-    normalized_parameters = {"module_id": module_id, "plan_id": plan_id}
+    normalized_parameters = {
+        "module_id": module_id, "plan_id": plan_id,
+        "target_resources": [f"{service_id}.service" for service_id in target_services],
+    }
     try:
         operation_fingerprint = mcp_authorization.Operation(
             "service.restart", module_id, normalized_parameters
@@ -1541,7 +1550,7 @@ def _local_principal() -> mcp_authorization.Principal:
 
 
 def _authorized_tool(function: Any, permission: mcp_authorization.Permission) -> Any:
-    """Apply the server-side policy before every MCP handler invocation."""
+    """Apply resource bounds and the audit policy before every MCP handler."""
     @wraps(function)
     def invoke(*args: Any, **kwargs: Any) -> Any:
         try:
@@ -1555,17 +1564,11 @@ def _authorized_tool(function: Any, permission: mcp_authorization.Permission) ->
             return _error("REQUEST_TOO_LARGE")
         if not _REQUEST_SEMAPHORE.acquire(blocking=False):
             return _error("CONCURRENCY_LIMIT")
+
         previous_deadline = getattr(_TOOL_CONTEXT, "deadline", None)
         _TOOL_CONTEXT.deadline = time.monotonic() + MAX_TOOL_SECONDS
         try:
-            try:
-                _AUTHORIZATION.authorize(permission, _local_principal())
-            except mcp_authorization.AuthorizationError as exc:
-                return _error(exc.code)
-            except Exception:
-                return _error("AUTH_STATE_UNAVAILABLE")
-            result = function(*args, **kwargs)
-            return _bounded(result) if isinstance(result, dict) else result
+            return _audited_invoke(*args, **kwargs)
         finally:
             if previous_deadline is None:
                 del _TOOL_CONTEXT.deadline
@@ -1573,8 +1576,104 @@ def _authorized_tool(function: Any, permission: mcp_authorization.Permission) ->
                 _TOOL_CONTEXT.deadline = previous_deadline
             _REQUEST_SEMAPHORE.release()
 
-    return invoke
+    def _audited_invoke(*args: Any, **kwargs: Any) -> Any:
+        request_id = secrets.token_urlsafe(18)
+        principal: mcp_authorization.Principal | None = None
+        try:
+            parameters = dict(inspect.signature(function).bind(*args, **kwargs).arguments)
+            fingerprint = mcp_audit.parameter_fingerprint(parameters)
+        except Exception:
+            return _error("AUDIT_UNAVAILABLE")
+        operation = parameters.get("operation")
+        operation_name = operation if isinstance(operation, str) and mcp_audit.safe_identifier(operation) else function.__name__
+        targets: list[str] = []
+        for key, prefix in (("module_id", "module:"), ("service_id", "service:")):
+            value = parameters.get(key)
+            if isinstance(value, str) and mcp_audit.safe_identifier(value):
+                targets.append(prefix + value)
 
+        def record(event: str, **extra: Any) -> None:
+            item: dict[str, Any] = {
+                "event": event, "request_id": request_id, "correlation_id": request_id,
+                "session_id": _MCP_SESSION_ID, "tool": function.__name__,
+                "permission": permission.value, "operation": operation_name,
+                "target_resources": targets, "parameters_fingerprint": fingerprint,
+            }
+            if principal is not None:
+                item["principal_id"] = principal.principal_id
+                item["session_id"] = principal.session_id
+            item.update(extra)
+            _AUDIT.append(item)
+
+        try:
+            principal = _local_principal()
+            code = ""
+        except mcp_authorization.AuthorizationError as exc:
+            code = exc.code
+        except Exception:
+            code = "AUTH_STATE_UNAVAILABLE"
+        try:
+            record("tool_requested", decision="pending", outcome="started")
+        except mcp_audit.AuditError:
+            return _error("AUDIT_UNAVAILABLE")
+        if not code:
+            try:
+                _AUTHORIZATION.authorize(permission, principal)
+            except mcp_authorization.AuthorizationError as exc:
+                code = exc.code
+            except Exception:
+                code = "AUTH_STATE_UNAVAILABLE"
+        if code:
+            try:
+                record("authorization_decision", decision="denied", reason_code=code, outcome="denied")
+                record("tool_failed", decision="denied", reason_code=code, outcome="failed")
+            except mcp_audit.AuditError:
+                return _error("AUDIT_UNAVAILABLE")
+            return _error(code)
+        try:
+            record("authorization_decision", decision="allowed", outcome="authorized")
+        except mcp_audit.AuditError:
+            return _error("AUDIT_UNAVAILABLE")
+        try:
+            result = function(*args, **kwargs)
+        except Exception:
+            try:
+                record("tool_failed", decision="allowed", reason_code="CHECK_FAILED", outcome="failed")
+            except mcp_audit.AuditError:
+                return _error("AUDIT_UNAVAILABLE")
+            return _error("CHECK_FAILED")
+        if isinstance(result, dict):
+            result = _bounded(result)
+        extra: dict[str, Any] = {}
+        plan = result.get("plan") if isinstance(result, dict) else None
+        plan_id = plan.get("plan_id") if isinstance(plan, dict) else None
+        if isinstance(plan_id, str) and mcp_audit.safe_hash(plan_id):
+            extra = {"plan_id": plan_id, "correlation_id": plan_id}
+            plan_targets = plan.get("target_resources") if isinstance(plan, dict) else None
+            if isinstance(plan_targets, list):
+                extra["target_resources"] = targets + [
+                    "unit:" + item for item in plan_targets
+                    if isinstance(item, str) and mcp_audit.safe_identifier(item)
+                ]
+        if isinstance(result, dict) and result.get("ok") is False:
+            code = result.get("error", {}).get("code", "CHECK_FAILED")
+            if not isinstance(code, str) or not mcp_audit.safe_reason_code(code):
+                code = "CHECK_FAILED"
+            event, outcome = "tool_failed", "failed"
+        elif isinstance(plan, dict) and plan.get("status") == "blocked":
+            code, event, outcome = "PLAN_BLOCKED", "tool_completed", "blocked"
+        else:
+            code, event, outcome = "", "tool_completed", "completed"
+        try:
+            record(
+                event, decision="allowed", **({"reason_code": code} if code else {}),
+                outcome=outcome, **extra,
+            )
+        except mcp_audit.AuditError:
+            return _error("AUDIT_UNAVAILABLE")
+        return result
+
+    return invoke
 
 def _register_tool(server: Any, function: Any, permission: mcp_authorization.Permission) -> None:
     """Register a strict, structured tool with the pinned MCP SDK."""
