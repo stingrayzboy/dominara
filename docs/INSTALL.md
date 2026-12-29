@@ -20,7 +20,7 @@ less install.sh
 bash install.sh
 ```
 
-The installer selects the latest [release](https://github.com/stingrayzboy/dominara/releases), prints the archive checksum, and verifies it against the release's `SHA256SUMS` when available. To pin a release, pass `--version TAG` after `bash install.sh`. To set up the command without opening the wizard, pass `--no-wizard`.
+The installer selects the latest [release](https://github.com/stingrayzboy/dominara/releases) and verifies the pinned Ed25519 signature on both the archive and `SHA256SUMS`, checks the signed expiry and archive checksum, then unpacks it. OpenSSL and `sha256sum` are required. Missing, expired or untrusted signatures stop installation before extraction; `--sha256` adds a check and cannot bypass signature verification. To pin a release, pass `--version TAG` after `bash install.sh`. To set up the command without opening the wizard, pass `--no-wizard`. See [release signing](RELEASE_SIGNING.md) for trust rotation and recovery.
 
 ### Install from a checkout
 

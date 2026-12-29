@@ -172,13 +172,12 @@ The wizard writes the decisions as settings (`HOST_GPU`, `SERVICES_ENABLED`, `SV
 wget -qO- https://raw.githubusercontent.com/stingrayzboy/dominara/<release>/install.sh | bash
 ```
 
-`install.sh` is deliberately small and does only this: print what it is about to do; check it is a supported system; download the **release tarball for a
-pinned version** (not the moving `main`); verify its SHA-256 against the value in the one-liner's own page; unpack into `~/homeserver-config`; and `exec` the
-wizard with the terminal re-attached (`exec ... < /dev/tty`), because the script itself arrives on standard input. It needs only what a fresh Ubuntu Server
-already has (`bash`, `wget`, `tar`). It asks for `sudo` only when a step needs it and says why first.
+`install.sh` is deliberately small and does only this: print what it is about to do; check it is a supported system; download a **signed release tarball** for a
+pinned version (not the moving `main`); verify the archive and signed, unexpired checksum manifest against its pinned public key; unpack into `~/homeserver-config`; and `exec` the
+wizard with the terminal re-attached (`exec ... < /dev/tty`), because the script itself arrives on standard input. It needs `bash`, `wget`, `tar`, `openssl` and `sha256sum`. It asks for `sudo` only when a step needs it and says why first.
 
 Because running a script that arrives on a pipe asks people to trust it, the page shows the safer two-step form first (download, read it, then run it) and
-the installer prints the checksum it verified. The installer also places the `homeserver` command (section 8.6) so that adding and removing later does not need the one-liner. The wizard never asks to be run as root; it asks for the person's `sudo` password at the moment of each
+the installer verifies the signed checksum manifest and prints the verified archive checksum. The installer also places the `homeserver` command (section 8.6) so that adding and removing later does not need the one-liner. The wizard never asks to be run as root; it asks for the person's `sudo` password at the moment of each
 privileged step (packages, lingering, Cockpit, the optional firmware setting) and lists those steps on the review screen.
 
 ## 6. Passwords
@@ -450,8 +449,8 @@ The command and the wizard: `brand.conf` + `lib/brand.sh`, `scripts/dominara` (d
 
 - **`install.sh`** says what it will do first, then: checks it is not root and the system is supported (it warns, it does not refuse, on other systems); **asks GitHub which release is the latest on the Releases page** (or takes `--version`) and downloads that one release, never the moving `main`. It uses GitHub's archive of the tagged files, or verifies a legacy attached `homeserver-<version>.tar.gz` against its `SHA256SUMS` if present. It also checks a user-supplied `--sha256`, prints the computed checksum, unpacks into `~/homeserver-config`, links the command (`install-command.sh`), and starts the wizard, **giving it the keyboard back** (`< /dev/tty`) when the script arrived on a pipe. It needs `bash`, `tar` and `wget` or `curl`.
 - **It never touches what it did not make:** a folder without its `.release-version` marker (a git checkout, a person's own folder) is refused; an earlier release is moved aside to `<dest>.before-<version>-<time>`, and settings and data are not in it (they live under `~/.config` and `~/homeserver`).
-- **Publishing** uses GitHub Releases and the tag's automatically generated source archive. No local version file or custom release archive is needed.
-- **The one-liner** is `wget -O- https://raw.githubusercontent.com/<owner>/<repo>/main/install.sh | bash` (the script from `main`, which installs the latest *release*, not `main`'s code; `-q` is left off so a failure is visible), and the safer form is to download, read, then run. **Publishing a release on the Releases page is all it takes for the installer to pick it up.**
+- **Publishing** uses the `Sign release artifacts` workflow. It builds a reproducible archive from the published tag without running that tag's code, signs it and its checksum manifest, then attaches all four assets to the GitHub Release. A maintainer can rerun the workflow for an already published tag.
+- **The one-liner** is `wget -O- https://raw.githubusercontent.com/<owner>/<repo>/main/install.sh | bash` (the script from `main`, which installs the latest *signed release*, not `main`'s code; `-q` is left off so a failure is visible), and the safer form is to download, read, then run. Publishing a release starts signing; installation is available after the signing workflow uploads all assets.
 - **Run for real:** a real release was built on the test VM and installed with the true `wget -qO- ... | bash` pipeline over local HTTP; a tampered copy was refused with nothing unpacked.
 - **Found by running it:** sourcing `/etc/os-release` (which defines `VERSION`) overwrote the installer's own variable, so the download address contained "26.04.1 LTS (Resolute Raccoon)"; it is now read in a sub-shell and the variable renamed. `-r /dev/tty` is true with no terminal, so the installer now tries to open it.
 - **Not done:** publishing a release, a fresh-machine matrix on every supported setup, and the real trial with a person who has never used a terminal.
@@ -533,7 +532,7 @@ Not changed, deliberately: the web console still installs Cockpit's three plugin
 
 | Risk | Handling |
 | --- | --- |
-| "curl | bash" trust | pinned release and checksum, the two-step form shown first, the installer is small and readable, no root, nothing installed before the review screen |
+| "curl | bash" trust | Ed25519-signed archive and signed, unexpired checksum manifest verified against keys pinned in the installer; the two-step form shown first, the installer is small and readable, no root, nothing installed before the review screen |
 | A beginner is left half-way (power cut, lost network) | state is saved after each step; running the wizard again continues; every step is idempotent (the engine already is) |
 | The wizard becomes a second installer | it only writes settings and calls the tested engine; no install logic in `wizard.sh` |
 | Scope growth (more services) | a module is a folder; the wizard needs no change to list a new one |

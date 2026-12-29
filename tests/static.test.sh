@@ -306,10 +306,11 @@ test_the_example_files_hold_no_secret_looking_names() {
   for k in $(config_keys); do case "$k" in *PASSWORD*|*SECRET*|*TOKEN*|*KEY*|*CREDENTIAL*) case "$k" in *_FILE|*_PATH|*_DIR) ;; *) bad="$bad $k" ;; esac ;; esac; done
   assert_eq "" "$bad" "secret-looking names in committed configuration"
 }
-test_only_example_settings_and_the_config_guide_are_tracked() {
-  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|README\.md|AGENTS\.md)$')" "unexpected tracked files in config/"
+test_only_examples_guides_and_public_release_trust_anchors_are_tracked() {
+  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|README\.md|AGENTS\.md|release-ed25519-[0-9]{4}-[0-9]{2}-[0-9]{2}\.pub|release-signing-current)$')" "unexpected tracked files in config/"
   grep -qxF 'config/local/' .gitignore || _fail "config/local/ is not in .gitignore"
   [ -n "$(git ls-files 'config/*.example.conf')" ] || _fail "no example files are tracked"
+  if git ls-files config | grep -E 'private|secret|\.key$'; then _fail "a release signing private key must never be tracked"; fi
 }
 test_every_script_that_loads_settings_uses_the_one_loader_and_fails_if_it_is_missing() {
   local f bad=""
