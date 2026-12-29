@@ -6,6 +6,7 @@ import json
 import stat
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -27,12 +28,15 @@ diagnostics_spec.loader.exec_module(diagnostics)
 class AuthorizationTests(unittest.TestCase):
     def setUp(self):
         self.now = [100.0]
+        self.audit_records = []
         self.revalidate = Mock(return_value=True)
         self.action = Mock(return_value="done")
-        self.handler = observe.mcp_authorization.OperationHandler(self.revalidate, self.action)
+        self.verify = Mock(return_value=True)
+        self.handler = observe.mcp_authorization.OperationHandler(self.revalidate, self.action, self.verify)
         self.policy = observe.mcp_authorization.AuthorizationPolicy(
             execute_enabled=True, operation_handlers={"module.install": self.handler},
             approval_ttl_seconds=30, approval_provider=lambda _principal, _operation: True,
+            audit_sink=self.audit_records.append,
             clock=lambda: self.now[0]
         )
         self.principal = observe.mcp_authorization.Principal("unix-uid:1000", "session-a")
@@ -57,21 +61,25 @@ class AuthorizationTests(unittest.TestCase):
         declining = observe.mcp_authorization.AuthorizationPolicy(
             execute_enabled=True, operation_handlers={"module.install": self.handler},
             approval_provider=lambda _principal, _operation: False,
+            audit_sink=self.audit_records.append,
         )
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_REQUIRED"):
             declining.issue_approval(self.principal, self.operation)
         unavailable = observe.mcp_authorization.AuthorizationPolicy(
             execute_enabled=True, operation_handlers={"module.install": self.handler},
+            audit_sink=self.audit_records.append,
         )
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_UNAVAILABLE"):
             unavailable.issue_approval(self.principal, self.operation)
         failing_provider = observe.mcp_authorization.AuthorizationPolicy(
             execute_enabled=True, operation_handlers={"module.install": self.handler},
             approval_provider=lambda _principal, _operation: (_ for _ in ()).throw(RuntimeError("synthetic-secret")),
+            audit_sink=self.audit_records.append,
         )
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_UNAVAILABLE") as denied:
             failing_provider.issue_approval(self.principal, self.operation)
         self.assertNotIn("synthetic-secret", str(denied.exception))
+        self.assertFalse(any("synthetic-secret" in str(event) for event in self.audit_records))
         approval = self.policy.issue_approval(self.principal, self.operation)
         changed = observe.mcp_authorization.Operation(
             "module.install", "photos", {"profile": "default", "force": True}
@@ -92,6 +100,12 @@ class AuthorizationTests(unittest.TestCase):
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_REPLAYED"):
             self.policy.execute(self.principal, self.operation, approval)
         self.action.assert_called_once()
+        reasons = [event.get("reason_code") for event in self.audit_records]
+        self.assertIn("APPROVAL_WRONG_PRINCIPAL", reasons)
+        self.assertIn("APPROVAL_SCOPE_MISMATCH", reasons)
+        self.assertIn("APPROVAL_REPLAYED", reasons)
+        self.assertTrue(any(event["event"] == "execution_completed" for event in self.audit_records))
+        self.assertTrue(all("approval_ref" not in event or event["approval_ref"] != approval for event in self.audit_records))
 
     def test_expired_revoked_and_failed_preconditions_never_call_action(self):
         self.revalidate.reset_mock()
@@ -99,6 +113,7 @@ class AuthorizationTests(unittest.TestCase):
         policy = observe.mcp_authorization.AuthorizationPolicy(
             execute_enabled=True, operation_handlers={"module.install": self.handler},
             approval_ttl_seconds=30, approval_provider=lambda _principal, _operation: True,
+            audit_sink=self.audit_records.append,
             clock=lambda: self.now[0],
         )
         expired = policy.issue_approval(self.principal, self.operation)
@@ -117,17 +132,43 @@ class AuthorizationTests(unittest.TestCase):
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "PRECONDITION_FAILED"):
             policy.execute(self.principal, self.operation, stale)
         self.action.assert_not_called()
+        self.assertIn("APPROVAL_EXPIRED", [event.get("reason_code") for event in self.audit_records])
+        self.assertIn("PRECONDITION_FAILED", [event.get("reason_code") for event in self.audit_records])
 
     def test_disabling_execute_revokes_all_issued_approvals(self):
         approval = self.policy.issue_approval(self.principal, self.operation)
         action = self.action
         self.policy.disable_execution()
         self.assertFalse(self.policy.execute_enabled)
+        self.assertIn("execution_disabled", [event["event"] for event in self.audit_records])
+        revoked = [event for event in self.audit_records if event["event"] == "approval_revoked"]
+        self.assertTrue(any(event.get("approval_ref") for event in revoked))
+        self.assertTrue(all(event.get("approval_ref") != approval for event in revoked))
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTE_DISABLED"):
             self.policy.execute(self.principal, self.operation, approval)
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTE_DISABLED"):
             self.policy.issue_approval(self.principal, self.operation)
         action.assert_not_called()
+
+    def test_disable_execution_stays_disabled_when_audit_write_fails(self):
+        approval = self.policy.issue_approval(self.principal, self.operation)
+        self.policy._audit_sink = lambda _event: (_ for _ in ()).throw(OSError("synthetic-secret"))
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUDIT_UNAVAILABLE"):
+            self.policy.disable_execution()
+        self.assertFalse(self.policy.execute_enabled)
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUDIT_UNAVAILABLE"):
+            self.policy.execute(self.principal, self.operation, approval)
+        self.action.assert_not_called()
+
+    def test_revocation_stays_effective_when_audit_write_fails(self):
+        approval = self.policy.issue_approval(self.principal, self.operation)
+        self.policy._audit_sink = lambda _event: (_ for _ in ()).throw(OSError("synthetic-secret"))
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUDIT_UNAVAILABLE"):
+            self.policy.revoke(self.principal, approval)
+        self.policy._audit_sink = self.audit_records.append
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "APPROVAL_REVOKED"):
+            self.policy.execute(self.principal, self.operation, approval)
+        self.action.assert_not_called()
 
     def test_limits_unknown_operations_and_callback_errors_fail_safely(self):
         with self.assertRaises(ValueError):
@@ -156,6 +197,104 @@ class AuthorizationTests(unittest.TestCase):
         with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "EXECUTION_FAILED") as raised:
             self.policy.execute(self.principal, self.operation, approval)
         self.assertNotIn("synthetic-secret", str(raised.exception))
+        self.assertIn("EXECUTION_FAILED", [event.get("reason_code") for event in self.audit_records])
+
+    def test_verification_failure_is_recorded_after_action_without_claiming_success(self):
+        policy = observe.mcp_authorization.AuthorizationPolicy(
+            execute_enabled=True, operation_handlers={"module.install": self.handler},
+            approval_provider=lambda _principal, _operation: True, audit_sink=self.audit_records.append,
+        )
+        approval = policy.issue_approval(self.principal, self.operation)
+        self.verify.return_value = False
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "VERIFICATION_FAILED"):
+            policy.execute(self.principal, self.operation, approval)
+        self.action.assert_called_once()
+        failed = [event for event in self.audit_records if event["event"] == "execution_failed"][-1]
+        self.assertEqual(failed["reason_code"], "VERIFICATION_FAILED")
+        self.assertEqual(failed["verification"], "failed")
+        self.assertFalse(any(event["event"] == "execution_completed" for event in self.audit_records))
+
+    def test_mutation_requires_audit_and_audit_failure_prevents_execution(self):
+        with self.assertRaisesRegex(ValueError, "EXECUTE requires an audit sink"):
+            observe.mcp_authorization.AuthorizationPolicy(execute_enabled=True)
+        def fail_audit(_event):
+            raise OSError("synthetic-secret")
+        policy = observe.mcp_authorization.AuthorizationPolicy(
+            execute_enabled=True, operation_handlers={"module.install": self.handler},
+            approval_provider=lambda _principal, _operation: True, audit_sink=fail_audit,
+        )
+        with self.assertRaisesRegex(observe.mcp_authorization.AuthorizationError, "AUDIT_UNAVAILABLE"):
+            policy.issue_approval(self.principal, self.operation)
+        self.action.assert_not_called()
+
+
+class AuditWriterTests(unittest.TestCase):
+    def event(self, number=1):
+        return {
+            "event": "tool_completed", "request_id": f"request-{number}",
+            "correlation_id": f"request-{number}", "session_id": "session-test",
+            "principal_id": "unix-uid:1000", "tool": "module_status",
+            "permission": "observe", "operation": "module_status",
+            "target_resources": ["module:photos"],
+            "parameters_fingerprint": "a" * 64, "decision": "allowed",
+            "outcome": "completed",
+        }
+
+    def test_audit_records_are_private_bounded_and_rotate_with_chain_intact(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "state" / "mcp-audit.jsonl"
+            writer = observe.mcp_audit.AuditWriter(path, max_bytes=1024, keep_rotated=2)
+            for number in range(1, 13):
+                writer.append(self.event(number))
+            self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(path.with_name(path.name + ".lock").stat().st_mode), 0o600)
+            self.assertTrue(path.with_name(path.name + ".1").is_file())
+            self.assertTrue(path.with_name(path.name + ".2").is_file())
+            self.assertFalse(path.with_name(path.name + ".3").exists())
+            writer.append(self.event(13))
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertGreater(records[0]["sequence"], 1)
+            self.assertEqual(records[-1]["sequence"], 13)
+            self.assertEqual(records[-1]["event"]["request_id"], "request-13")
+
+    def test_changed_or_incomplete_audit_records_fail_closed(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "mcp-audit.jsonl"
+            writer = observe.mcp_audit.AuditWriter(path)
+            writer.append(self.event())
+            record = json.loads(path.read_text())
+            record["event"]["decision"] = "denied"
+            path.write_text(json.dumps(record, separators=(",", ":")) + "\n")
+            with self.assertRaisesRegex(observe.mcp_audit.AuditError, "changed"):
+                writer.append(self.event(2))
+            path.write_bytes(b"not a complete record")
+            with self.assertRaisesRegex(observe.mcp_audit.AuditError, "incomplete"):
+                writer.append(self.event(3))
+
+            deleted_path = Path(root) / "deleted-audit.jsonl"
+            deleted_writer = observe.mcp_audit.AuditWriter(deleted_path)
+            for number in range(1, 4):
+                deleted_writer.append(self.event(number))
+            records = deleted_path.read_text().splitlines()
+            deleted_path.write_text(records[0] + "\n" + records[2] + "\n")
+            with self.assertRaisesRegex(observe.mcp_audit.AuditError, "chain is broken"):
+                deleted_writer.append(self.event(4))
+
+    def test_audit_rejects_unapproved_fields_and_symlinked_log(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "mcp-audit.jsonl"
+            writer = observe.mcp_audit.AuditWriter(path)
+            event = self.event()
+            event["password"] = "synthetic-secret"
+            with self.assertRaisesRegex(observe.mcp_audit.AuditError, "unsupported fields"):
+                writer.append(event)
+            target = Path(root) / "outside.log"
+            target.write_text("kept\n")
+            path.symlink_to(target)
+            with self.assertRaises(observe.mcp_audit.AuditError):
+                writer.append(self.event())
+            self.assertEqual(target.read_text(), "kept\n")
 
 
 class ObserveTests(unittest.TestCase):
@@ -772,17 +911,18 @@ class ObserveTests(unittest.TestCase):
             self.assertEqual(tool.fn_metadata.output_model.model_config["extra"], "forbid")
         run.assert_not_called()
 
+        audit_events = []
         with patch.object(
             observe, "_local_principal",
             side_effect=observe.mcp_authorization.AuthorizationError("AUTH_IDENTITY_UNAVAILABLE"),
-        ), patch.object(observe, "_module_rows") as module_rows:
+        ), patch.object(observe, "_AUDIT", SimpleNamespace(append=audit_events.append)), patch.object(observe, "_module_rows") as module_rows:
             denied = registered_functions["module_catalog"]()
         self.assertEqual(denied["error"]["code"], "AUTH_IDENTITY_UNAVAILABLE")
         module_rows.assert_not_called()
         with patch.object(
             observe, "_local_principal",
             side_effect=observe.mcp_authorization.AuthorizationError("AUTH_IDENTITY_UNAVAILABLE"),
-        ), patch.object(observe, "_module_rows") as module_rows:
+        ), patch.object(observe, "_AUDIT", SimpleNamespace(append=audit_events.append)), patch.object(observe, "_module_rows") as module_rows:
             denied_plan = registered_functions["plan_operation"]("service.restart", "monitoring")
         self.assertEqual(denied_plan["error"]["code"], "AUTH_IDENTITY_UNAVAILABLE")
         module_rows.assert_not_called()
@@ -792,12 +932,62 @@ class ObserveTests(unittest.TestCase):
                 raise RuntimeError("synthetic-secret")
 
         with patch.object(observe, "_AUTHORIZATION", BrokenPolicy()), patch.object(
+            observe, "_AUDIT", SimpleNamespace(append=audit_events.append)
+        ), patch.object(
             observe, "_module_rows"
         ) as module_rows:
             denied = registered_functions["module_catalog"]()
         self.assertEqual(denied["error"]["code"], "AUTH_STATE_UNAVAILABLE")
         self.assertNotIn("synthetic-secret", str(denied))
         module_rows.assert_not_called()
+        self.assertIn("AUTH_IDENTITY_UNAVAILABLE", [event.get("reason_code") for event in audit_events])
+        self.assertIn("AUTH_STATE_UNAVAILABLE", [event.get("reason_code") for event in audit_events])
+
+    def test_tool_wrapper_audits_requests_and_refuses_when_logging_fails(self):
+        events = []
+        calls = []
+
+        def selected_handler(module_id):
+            calls.append(module_id)
+            return {"schema": 1, "ok": True}
+
+        wrapped = observe._authorized_tool(selected_handler, observe.mcp_authorization.Permission.PLAN)
+        principal = observe.mcp_authorization.Principal("unix-uid:1000", "session-a")
+        with patch.object(observe, "_AUDIT", SimpleNamespace(append=events.append)), patch.object(
+            observe, "_local_principal", return_value=principal,
+        ):
+            result = wrapped("photos")
+        self.assertTrue(result["ok"])
+        self.assertEqual(calls, ["photos"])
+        self.assertEqual(
+            [event["event"] for event in events],
+            ["tool_requested", "authorization_decision", "tool_completed"],
+        )
+        self.assertEqual(events[0]["principal_id"], "unix-uid:1000")
+        self.assertEqual(events[0]["target_resources"], ["module:photos"])
+        self.assertNotIn('"module_id":', json.dumps(events))
+
+        def planned(operation, module_id):
+            return {"schema": 1, "ok": True, "plan": {
+                "plan_id": "b" * 64, "status": "ready", "target_resources": ["loki.service"],
+            }}
+        plan_wrapper = observe._authorized_tool(planned, observe.mcp_authorization.Permission.PLAN)
+        with patch.object(observe, "_AUDIT", SimpleNamespace(append=events.append)), patch.object(
+            observe, "_local_principal", return_value=principal,
+        ):
+            plan_wrapper("service.restart", "monitoring")
+        self.assertEqual(events[-1]["plan_id"], "b" * 64)
+        self.assertEqual(events[-1]["correlation_id"], "b" * 64)
+        self.assertIn("unit:loki.service", events[-1]["target_resources"])
+
+        def fail_audit(_event):
+            raise observe.mcp_audit.AuditError("disk full")
+        with patch.object(observe, "_AUDIT", SimpleNamespace(append=fail_audit)), patch.object(
+            observe, "_local_principal", return_value=principal,
+        ):
+            denied = wrapped("files")
+        self.assertEqual(denied["error"]["code"], "AUDIT_UNAVAILABLE")
+        self.assertEqual(calls, ["photos"])
 
     def test_execute_tool_cannot_be_registered_without_operation_bound_dispatch(self):
         with self.assertRaisesRegex(RuntimeError, "Only OBSERVE tools"):
