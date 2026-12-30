@@ -90,6 +90,8 @@ For contributors, [MCP OBSERVE and PLAN](MCP_OBSERVE.md) documents the optional 
 
 For `APP`, use `immich` or `nextcloud`. `dominara db APP shell` opens a database prompt, `dominara db APP dump` writes a private copy, and `dominara db APP reset-password` updates every consumer and verifies the new password. Database credentials are generated and kept in mode-600 files. Use the command to reset them rather than editing files by hand.
 
+If a reset reports that it kept a recovery state, rerun the same command after resolving the reported service or permission problem. Dominara keeps a private staged credential and a recovery marker under `~/homeserver/appdata/APP`; the marker contains only a pending state, never the credential. A retry checks the database first and resumes the same rotation, so do not edit or remove the staged files or marker by hand. For Nextcloud, keep its container running while the reset updates `config.php`.
+
 ## When something stops working
 
 | Symptom | Start with |
