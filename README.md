@@ -14,6 +14,8 @@ wget -O- https://raw.githubusercontent.com/stingrayzboy/dominara/main/install.sh
 
 This verifies the latest release’s pinned signatures and signed checksums before installing the `dominara` command, then opens guided setup. The wizard asks before installing modules. See the [installation guide](docs/INSTALL.md) to prepare Ubuntu, inspect the installer first, pin a release or install from a checkout.
 
+Already running Dominara? Set up the optional MCP OBSERVE and PLAN adapter for compatible AI assistants with `dominara mcp setup`. See the [MCP guide](docs/MCP_OBSERVE.md) for its capabilities, limits and integration steps.
+
 <p align="center"><img src="docs/images/wizard-screen.png" alt="Guided setup showing hardware checks and a list of modules to select" width="100%"></p>
 
 ### Not sure what your server's current IP address is?
