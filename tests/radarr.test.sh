@@ -36,4 +36,24 @@ test_movie_removal_retains_the_movie_and_subtitles() {
   mod remove radarr --yes --delete-data --confirm-delete radarr; assert_rc 0
   assert_file_has "$m/test.mkv" sample; assert_file_has "$m/test.srt" caption
 }
+
+test_media_owner_cannot_delete_movies_while_radarr_borrows_the_library() {
+  lc_world; lc_install jellyfin radarr
+  local m="$HOME/homeserver/media/movies"
+  mkdir -p "$m"; echo sample > "$m/test.mkv"; echo caption > "$m/test.srt"
+  mod remove media --yes --delete-data --confirm-delete media; assert_rc 0
+  assert_out 'kept borrowed path'; assert_file_has "$m/test.mkv" sample; assert_file_has "$m/test.srt" caption
+  mod remove radarr --yes --delete-data --confirm-delete radarr; assert_rc 0
+  assert_file_has "$m/test.mkv" sample; assert_file_has "$m/test.srt" caption
+}
+
+test_removing_radarr_first_leaves_the_media_library_for_media_owner() {
+  lc_world; lc_install jellyfin radarr
+  local m="$HOME/homeserver/media/movies"
+  mkdir -p "$m"; echo sample > "$m/test.mkv"; echo caption > "$m/test.srt"
+  mod remove radarr --yes --delete-data --confirm-delete radarr; assert_rc 0
+  assert_file_has "$m/test.mkv" sample; assert_file_has "$m/test.srt" caption
+  RM media; assert_rc 0
+  assert_file_has "$m/test.mkv" sample; assert_file_has "$m/test.srt" caption
+}
 run_tests "$@"

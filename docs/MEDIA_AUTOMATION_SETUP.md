@@ -36,12 +36,15 @@ confirming. An existing Jellyfin installation can stay as it is.
 
 ### What has been verified
 
-All six pinned images passed Podman health checks together on an isolated
-ARM64 bridge. The two managers tested a private qBittorrent connection
-without saving it. A synthetic clip copied from a read-only category into
-a writable library decoded with Jellyfin's FFmpeg. That exercise used a
-manual copy. It did not test a manager's import queue, Jellyfin library
-discovery, household approvals or a backup restore.
+All six pinned images passed Podman health checks together on a rootless
+Ubuntu x86_64 VM with no host ports. Radarr and Sonarr tested a private
+qBittorrent connection without saving it. A synthetic clip went through
+Radarr's native manual-import API in copy mode from its read-only category
+mount into the writable library mount. The source remained, the copy had the
+expected host UID/GID, and Jellyfin's FFmpeg decoded it. The harness also
+confirmed that separate bind mounts reject hardlinks and that copy fallback
+works across filesystems. It did not test Sonarr's native import, Jellyfin
+library discovery, household approvals or a backup restore.
 
 ### Access and recovery
 

@@ -18,6 +18,10 @@ Ubuntu 26.04 image with the network disabled and no host mounts.
 `media-network`, `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr`
 and `jellyseerr` exercise opt-in selection, storage, exposure, setup and
 removal using the sandbox runner. `wizard` and `homepage` cover discovery.
+`shared-storage` exercises storage preflight refusals for missing mounts,
+wrong ownership, read-only storage, symlinked paths and a missing enabled
+completed-download category. The Radarr suite also checks borrowed-library
+retention in both removal orders.
 
 For a separate integration run, use a disposable Linux VM as a regular
 rootless Podman user. Cache the exact `Image=` references from the six
@@ -28,11 +32,17 @@ python3 tests/media-integration.py --disposable-vm
 ```
 
 The harness uses a temporary directory, a randomly named internal network
-and no published ports. It runs the app health commands, authenticates the
-managers against the client using their connection-test endpoints, and checks
-a synthetic clip across read-only input and writable library mounts. Its
-copy is a filesystem test, not an application import. Complete the [remaining
-acceptance checks](../docs/MEDIA_AUTOMATION_PROPOSAL.md#delivery-and-acceptance)
+and no published ports. For a metadata lookup it briefly attaches Radarr to a
+second temporary egress network, then disconnects it before import. It runs
+the app health commands, authenticates the managers against the client using
+their connection-test endpoints, and queues a synthetic Star Wars fixture
+through Radarr's native manual-import API in copy mode. It verifies the source
+remains, content matches, the copy has the rootless host UID/GID, and Jellyfin
+FFmpeg can decode it. It also checks that the separate bind mounts reject
+hardlinks and exercises copy fallback across distinct filesystems in a small
+container. The cross-filesystem fallback is a filesystem-level test, not a
+Radarr or Sonarr import. Sonarr's native import is not covered. Complete the
+[remaining acceptance checks](../docs/MEDIA_AUTOMATION_PROPOSAL.md#delivery-and-acceptance)
 on a booted disposable Ubuntu Server before removing the Preview label.
 
 Use a throwaway Linux VM for the commands below. When one isn't available,
