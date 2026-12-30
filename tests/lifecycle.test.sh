@@ -285,7 +285,7 @@ test_a_removal_that_cannot_finish_leaves_its_marker_and_says_what_is_left() {
 
 # ---- install and repair ----
 test_install_adds_to_what_is_installed_and_runs_bootstrap_with_the_given_options() {
-  lc_world; printf '#!/usr/bin/env bash\necho "bootstrap $*" >> "$CALLS"\n' > "$FAKE/scripts/bootstrap.sh"; chmod +x "$FAKE/scripts/bootstrap.sh"
+  lc_world; printf '#!/usr/bin/env bash\n. "$(dirname "$0")/../lib/operation-lock.sh"\nhs_op_bootstrap "${HS_OP_TARGETS:-media}"\necho "bootstrap $*" >> "$CALLS"\n' > "$FAKE/scripts/bootstrap.sh"; chmod +x "$FAKE/scripts/bootstrap.sh"
   run bash "$M" install media --units "$FAKE/quadlet" --installed "$UD" -- --no-start; assert_rc 0; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'SERVICES_ENABLED="jellyfin"'; assert_called '^bootstrap --no-start$'
   lc_install jellyfin; mod install photos; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'SERVICES_ENABLED="jellyfin immich-server immich-machine-learning"'
 }
@@ -296,7 +296,7 @@ test_install_refuses_a_system_module_and_the_persons_own_choice() {
   lc_world; mod install nas; assert_rc 0; assert_out "nas is installed."; assert_file_has "$SB/installer.log" "installer setup-nas.sh"; mkdir -p "$HOME/.config/homeserver"; printf 'SERVICES_ENABLED="jellyfin"\n' > "$HOME/.config/homeserver/services.conf"; mod install files; assert_rc 1; assert_err "is set in your own settings"
 }
 test_repair_installs_again_what_is_partial_and_does_nothing_when_all_is_well() {
-  lc_world; printf '#!/usr/bin/env bash\necho "bootstrap $*" >> "$CALLS"\n' > "$FAKE/scripts/bootstrap.sh"; chmod +x "$FAKE/scripts/bootstrap.sh"
+  lc_world; printf '#!/usr/bin/env bash\n. "$(dirname "$0")/../lib/operation-lock.sh"\nhs_op_bootstrap "${HS_OP_TARGETS:-monitoring}"\necho "bootstrap $*" >> "$CALLS"\n' > "$FAKE/scripts/bootstrap.sh"; chmod +x "$FAKE/scripts/bootstrap.sh"
   mod repair; assert_rc 0; assert_out "Nothing needs repairing"; lc_install prometheus; mod repair; assert_rc 0; assert_out "bootstrap.sh will install: monitoring"; assert_called '^bootstrap'
 }
 

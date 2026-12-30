@@ -115,6 +115,95 @@ test_select_refuses_an_unknown_module_and_a_choice_with_nothing_to_install() {
 test_the_scripts_help_and_unknown_things() {
   setup; run bash "$M" --help; assert_rc 0; assert_out "scripts/module.sh status"; assert_not_out "set -euo" "help printed code"; run bash "$M" bogus; assert_rc 2; run bash "$M"; assert_rc 2; mod status --bogus; assert_rc 2
 }
+test_concurrent_lifecycle_request_is_refused_without_mutating_while_lock_is_held() {
+  setup
+  cat > "$FAKE/scripts/bootstrap.sh" <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.."
+. lib/operation-lock.sh
+hs_op_bootstrap media || exit 1
+echo "$$" > "$SB/bootstrap-pid"
+touch "$SB/bootstrap-entered"
+while [ ! -e "$SB/bootstrap-release" ]; do sleep 0.05; done
+SH
+  chmod +x "$FAKE/scripts/bootstrap.sh"
+  bash "$M" install media --units "$FAKE/quadlet" --installed "$UD" > "$SB/first.out" 2> "$SB/first.err" & local pid=$!
+  for _ in $(seq 1 100); do [ -e "$SB/bootstrap-entered" ] && break; sleep 0.05; done
+  assert_file "$SB/bootstrap-entered"
+  run bash "$M" install photos --units "$FAKE/quadlet" --installed "$UD"; assert_rc 1; assert_err "Another module operation is running"
+  run bash "$M" repair media --units "$FAKE/quadlet" --installed "$UD"; assert_rc 1; assert_err "Another module operation is running"
+  run bash "$M" remove media --yes --units "$FAKE/quadlet" --installed "$UD"; assert_rc 1; assert_err "Another module operation is running"
+  assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'SERVICES_ENABLED="jellyfin"'
+  touch "$SB/bootstrap-release"; wait "$pid"; assert_eq 0 "$?" "first operation exit status"
+  assert_no_file "$HOME/.config/homeserver/lifecycle-operation.state"
+}
+test_sigterm_leaves_recovery_record_and_matching_retry_clears_it() {
+  setup
+  cat > "$FAKE/scripts/bootstrap.sh" <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.."
+. lib/operation-lock.sh
+hs_op_bootstrap media || exit 1
+echo "$$" > "$SB/bootstrap-pid"
+touch "$SB/bootstrap-entered"
+while [ ! -e "$SB/bootstrap-release" ]; do sleep 0.05; done
+SH
+  chmod +x "$FAKE/scripts/bootstrap.sh"
+  bash "$M" install media --units "$FAKE/quadlet" --installed "$UD" > "$SB/first.out" 2> "$SB/first.err" & local pid=$!
+  for _ in $(seq 1 100); do [ -e "$SB/bootstrap-entered" ] && break; sleep 0.05; done
+  kill -TERM "$(cat "$SB/bootstrap-pid")"; wait "$pid" || true
+  assert_file_has "$HOME/.config/homeserver/lifecycle-operation.state" 'ACTION=install'
+  cat > "$FAKE/scripts/bootstrap.sh" <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.."
+. lib/operation-lock.sh
+hs_op_bootstrap media
+SH
+  chmod +x "$FAKE/scripts/bootstrap.sh"
+  run bash "$M" install media --units "$FAKE/quadlet" --installed "$UD"
+  assert_rc 0; assert_out "Continuing the interrupted module operation"; assert_no_file "$HOME/.config/homeserver/lifecycle-operation.state"
+}
+test_sigint_and_simulated_crash_release_lock_but_preserve_recovery_record() {
+  local signal
+  for signal in INT KILL; do
+    setup
+    rm -f "$SB/bootstrap-entered" "$SB/bootstrap-release"
+    cat > "$FAKE/scripts/bootstrap.sh" <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.."
+. lib/operation-lock.sh
+hs_op_bootstrap media || exit 1
+echo "$$" > "$SB/bootstrap-pid"
+touch "$SB/bootstrap-entered"
+while :; do sleep 1; done
+SH
+    chmod +x "$FAKE/scripts/bootstrap.sh"
+    if [ "$signal" = INT ]; then
+      (trap - INT; exec bash "$M" install media --units "$FAKE/quadlet" --installed "$UD") > "$SB/first.out" 2> "$SB/first.err" & local pid=$!
+    else
+      bash "$M" install media --units "$FAKE/quadlet" --installed "$UD" > "$SB/first.out" 2> "$SB/first.err" & local pid=$!
+    fi
+    for _ in $(seq 1 100); do [ -e "$SB/bootstrap-entered" ] && break; sleep 0.05; done
+    kill -"$signal" "$(cat "$SB/bootstrap-pid")"; wait "$pid" 2>/dev/null || true
+    assert_file_has "$HOME/.config/homeserver/lifecycle-operation.state" 'ACTION=install'
+    cat > "$FAKE/scripts/bootstrap.sh" <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.."
+. lib/operation-lock.sh
+hs_op_bootstrap media
+SH
+    chmod +x "$FAKE/scripts/bootstrap.sh"
+    run bash "$M" install media --units "$FAKE/quadlet" --installed "$UD"
+    assert_rc 0; assert_no_file "$HOME/.config/homeserver/lifecycle-operation.state"
+  done
+}
+test_interrupted_operation_refuses_different_mutation_and_reports_safe_retry() {
+  setup; mkdir -p "$HOME/.config/homeserver"
+  printf 'ACTION=install\nTARGETS=media\nPHASE=bootstrap\n' > "$HOME/.config/homeserver/lifecycle-operation.state"
+  run bash "$M" install photos --units "$FAKE/quadlet" --installed "$UD"
+  assert_rc 1; assert_err "An earlier module operation was interrupted"; assert_err "Safe next action: scripts/module.sh install media"
+  assert_no_file "$HOME/.config/homeserver/wizard/services.conf"
+}
 test_a_broken_manifest_stops_every_command_with_its_file_and_line() {
   setup; printf 'BOGUS="x"\n' >> "$FAKE/modules/media/module.conf"; mod status; assert_rc 1; assert_err "modules/media/module.conf:"; assert_err "unknown key BOGUS"
 }

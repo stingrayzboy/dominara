@@ -20,9 +20,13 @@
 # It stops and removes the module's containers, its generated drop-ins, unit files, its images and old image layers (an image another installed module uses is
 # kept), its networks and configuration copies, and takes it out of the wizard's choice. It never touches anything outside what the module's manifest names,
 # never follows a link or crosses a mount point, never removes a module another installed module needs, and never stops anything that is not part of it.
-# If it is interrupted, run it again: every step is safe to repeat. Options may come anywhere; "--" starts the options for bootstrap.sh.
+# Lifecycle commands serialize across the machine. If interrupted, retry the same operation: its durable recovery record blocks different changes.
+# Options may come anywhere; "--" starts the options for bootstrap.sh.
 set -euo pipefail
+original_args=("$@")
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/operation-lock.sh
+. "$here/../lib/operation-lock.sh"
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; }
 case "${1:-}" in -h|--help) usage; exit 0 ;; list|status|adopt|receipt|select|install|repair|remove) cmd="$1"; shift ;; "") usage; exit 2 ;; *) echo "unknown command: $1 (try --help)" >&2; exit 2 ;; esac
 qdir="$here/../quadlet"; udir="$HOME/.config/containers/systemd"; dry=0; sizes=0; json=0; source_word=inferred; clear=0; refresh=0; keep=0; del=0; yes=0; all=0; forget=0
@@ -35,6 +39,9 @@ while [ $# -gt 0 ]; do
     -*) echo "unknown option: $1 (try --help)" >&2; exit 2 ;; *) ids+=("$1") ;;
   esac; shift
 done
+if { [ "$cmd" = install ] || [ "$cmd" = repair ] || [ "$cmd" = remove ]; } && [ "$dry" = 0 ] && [ "${HS_OP_LOCKED:-0}" != 1 ]; then
+  if hs_op_lock_reexec "$0" "${original_args[@]}"; then exit 0; else exit $?; fi
+fi
 export HS_LC_UNITDIR="$udir"
 if [ "$json" = 1 ] && [ "$cmd" != status ]; then echo "--json is only supported by module.sh status" >&2; exit 2; fi
 : "${HS_INSTALLERS:=$here}"   # where the system modules' installer scripts are (tests point this at harmless stand-ins)
@@ -127,6 +134,9 @@ status)
     fi
   done
   for id in $(hs_lc_interrupted); do echo; echo "A removal of $id was interrupted. Run  scripts/module.sh remove $id  again to finish it."; done
+  if [ -f "$(hs_op_journal)" ]; then
+    echo; echo "A module operation was interrupted. Read its recovery record at $(hs_op_journal), then retry the same operation; another lifecycle change is blocked until it succeeds."
+  fi
   echo; if [ -n "$SERVICES_ENABLED" ]; then echo "Installing next (SERVICES_ENABLED): $SERVICES_ENABLED"; else echo "Installing next (SERVICES_ENABLED): nothing"; fi
   echo "Change it with: scripts/module.sh select <module> ...   Record what is installed with: scripts/module.sh adopt" ;;
 
@@ -204,6 +214,8 @@ install|repair)
   [ -n "$words" ] || { echo "Nothing to install here." >&2; exit 1; }
   show_choice
   if [ "$dry" = 1 ]; then echo "(dry run: nothing was written or installed)"; exit 0; fi
+  hs_op_begin "$cmd" "${ids[*]}" || exit 1
+  hs_op_write installing || exit 1
   store_choice || exit 1
   exec "$here/bootstrap.sh" "${pass[@]}" ;;
 
@@ -271,6 +283,9 @@ remove)
     echo "Some steps need administrator rights (marked in the plan)."
     sudo -n true 2>/dev/null || sudo -v || { echo "No administrator rights: nothing was changed." >&2; exit 1; }
   fi
+  action=remove-keep; [ "$mode" = delete ] && action=remove-delete
+  hs_op_begin "$action" "$targets" || exit 1
+  hs_op_write removing || exit 1
   # Even inferred receipts are writes. Authorize the entire batch first.
   for id in $targets; do
     if [ ! -f "$(hs_receipt_dir)/$id.receipt" ]; then

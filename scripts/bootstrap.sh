@@ -8,6 +8,9 @@
 # The first thing it does is run scripts/preflight.sh: all of the disk must be usable, every drive in /etc/fstab mounted, enough free space.
 # Safe to run again: it never overwrites passwords or your own Jellyfin settings. Takes about 5 to 15 minutes, mostly image downloads.
 set -euo pipefail
+original_args=("$@")
+# shellcheck source=../lib/operation-lock.sh
+. "$(dirname "$0")/../lib/operation-lock.sh"
 start=1; secrets=1; address=""; storage_check=1
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -37,6 +40,10 @@ hasmod() { case " $active_mods " in *" $1 "*) return 0 ;; esac; return 1; }  # i
 unit_file() { if [ -f "quadlet/$1.container" ]; then echo "quadlet/$1.container"; else echo "optional/$1.container"; fi; }
 say() { printf '\n== %s\n' "$*"; }
 command -v podman >/dev/null || { echo "Podman is not installed. Do the 'base packages' step first (README, step 2)." >&2; exit 1; }
+if [ "${HS_OP_LOCKED:-0}" != 1 ]; then
+  if hs_op_lock_reexec "$0" "${original_args[@]}"; then exit 0; else exit $?; fi
+fi
+hs_op_bootstrap "$active_mods" || exit 1
 # A test run with another HOME must not touch the real systemd or start anything.
 real=$(getent passwd "$(id -un)" | cut -d: -f6); live=1; [ "$HOME" = "$real" ] || { live=0; start=0; echo "(test mode: HOME is not your real home; systemd is left alone)"; }
 # Everything the services need must be there BEFORE anything is installed: half a disk or a missing drive shows up later as a full disk.
