@@ -68,9 +68,10 @@ Jellyseerr users. Use one implementation. Do not adopt or migrate existing
 databases automatically. Verify the selected release against the shipped
 Jellyfin image and both manager versions before advertising compatibility.
 
-[Storage and ownership #75][75] blocks implementation. [Integration tests
-#82][82] gate the menu. A configured client is needed for automated downloads,
-but an existing compatible client can fill that role.
+The storage and ownership foundation is defined and validated in [#75][75].
+[Integration tests #82][82] still gate the broader menu. A configured client
+is needed for automated downloads, but an existing compatible client can fill
+that role.
 [Gluetun #81][81] remains separate work. Do not bundle a VPN, providers
 or indexers. NZBGet is outside the parent scope.
 
@@ -125,67 +126,107 @@ before shipping each manifest.
   redaction, interrupted installation and retention of partial and completed
   downloads after removal. Never start a transfer during installation.
 
-## Storage contract to prove first
+## Storage and ownership contract
 
-Paths below are relative to `~/homeserver`. Keep the existing
-[Jellyfin mount](../quadlet/jellyfin.container) and [library paths](../modules/media/next-steps.txt).
-Do not move, rename or recursively change permissions on a library.
+Paths below are relative to `~/homeserver`. This contract keeps the existing
+[Jellyfin mount](../quadlet/jellyfin.container) and
+[library paths](../modules/media/next-steps.txt) in place. Do not move, rename
+or recursively change permissions on an existing library.
 
-| Host path | Container path | Access and ownership |
+| Host path | Container path | Service and access | Purpose and owner |
 | --- | --- | --- |
-| `media/` | `/media` | Jellyfin's existing mount. Movies, TV, music and home videos stay in place. Samba keeps its existing shares. |
-| `media/movies` | `/media/movies` | Movie manager read/write; user-owned movies and adjacent subtitle files. |
-| `media/tv` | `/media/tv` | TV manager read/write; user-owned series and adjacent subtitle files. |
-| `appdata/ID` | Image-specific config directory, to verify per image | Only that app, read/write. Private persistent settings, database and credentials. |
-| `downloads/incomplete` | `/downloads/incomplete` | Download client read/write only. |
-| `downloads/complete` | `/downloads/complete` | Download client read/write, including the two category folders below. No library access. |
-| `downloads/complete/movies` | `/downloads/complete/movies` | Movie manager read-only for copy import when explicitly configured. |
-| `downloads/complete/tv` | `/downloads/complete/tv` | TV manager read-only for copy import when explicitly configured. |
+| `media/` | `/media` | Jellyfin read/write through its existing mount; existing Samba sharing remains as configured. | User library tree. The `media` module retains movies, TV, music and home videos by default. |
+| `media/movies` | `/media/movies` | Jellyfin read/write; Radarr read/write; Bazarr read/write only when `BAZARR_LIBRARIES=movies` or `both`. | User-owned movie library and adjacent subtitles. Radarr and Bazarr borrow this path. |
+| `media/tv` | `/media/tv` | Jellyfin read/write; Sonarr read/write; Bazarr read/write only when `BAZARR_LIBRARIES=tv` or `both`. | User-owned TV library and adjacent subtitles. Sonarr and Bazarr borrow this path. |
+| `media/music`, `media/homevideos` | `/media/music`, `/media/homevideos` | Jellyfin read/write through its existing `/media` mount. | User library paths owned by the `media` module; no companion manager mounts them. |
+| `appdata/ID` | Image-specific config path in each Quadlet | Only that application, read/write. | Private app state, database, credentials and cache; the matching module owns it. |
+| `downloads/incomplete` | `/downloads/incomplete` | qBittorrent read/write only. | Active staging, shared with the download client and retained on removal. |
+| `downloads/complete` | `/downloads/complete` | qBittorrent read/write. | Completed staging, shared with the download client and retained on removal. |
+| `downloads/complete/movies` | `/downloads/complete/movies` | Radarr read-only only when `RADARR_IMPORT=yes`. | Copy-import input; qBittorrent remains the writer and source owner. |
+| `downloads/complete/tv` | `/downloads/complete/tv` | Sonarr read-only only when `SONARR_IMPORT=yes`. | Copy-import input; qBittorrent remains the writer and source owner. |
+| none | none | Prowlarr and Seerr have no media or download mounts. | API-only integration; each module owns only its private `appdata/ID`. |
 
 Bazarr borrows only the selected movie and/or TV directories at the paths
 above, with write access for adjacent subtitles and no download mounts.
 Explain that directory write access also allows changing media files. Preserve
 existing subtitles by default. Never start a bulk search during installation.
 
-The indexer manager and Seerr need API access, **no media or download mounts**. Do not
+Prowlarr and Seerr need API access, **no media or download mounts**. Do not
 create download folders until an integration calls for them. An external
-client must make completed files available at the agreed paths. Confirm
-copy-only import works with the chosen client and manager before offering it.
-Review staging exclusions with `backup/backup.sh`: its current home-server
-tree includes new directories, so downloads could otherwise fill the backup.
+client must make completed files available at the agreed paths. Review
+staging exclusions with `backup/backup.sh`: its current home-server tree
+includes new directories, so downloads could otherwise fill the backup.
 
-**Permissions.** Use the installing account's host UID and primary GID for
-new shared directories. Map each writer to that identity where supported
-and verify from both namespaces. Preserve existing Samba group permissions.
-Keep app state private to the mapped app user; set ownership with
-`podman unshare` only on new private directories. Block incompatible mappings
-instead of relaxing access. Validate shared mount labels: Jellyfin currently
-uses private `:Z`; a second private relabel can break another reader on an
-enforcing host. Require an independently reviewed shared-label solution there.
+**Permissions.** The host account running Dominara owns new shared
+directories and files. Companion containers run as UID/GID `1000:1000` with
+`UserNS=keep-id:uid=1000,gid=1000`; this maps the container identity back to
+the invoking host account. Matching the literal number `1000` to the host
+UID is not the contract. Preserve existing Samba group permissions and
+existing file ownership. Never recursively chown a library. Keep private app
+state in its own appdata directory. `check-shared.py` refuses absent expected
+mounts (including `nofail` disks), symlinked paths, incompatible ownership,
+missing enabled import categories and read-only library storage before
+bootstrap creates folders.
 
-**Imports.** Separate bind mounts can prevent hardlinks even on one disk.
-Start with verified copies. Check free space, copy to a temporary destination,
-verify content, then rename within the destination. Preserve the source on
-failure and report partial imports. Prove the application's behavior before
-enabling automation. Only offer hardlinks after a real link test in the
-writer's namespace on a compatible mount; never widen access just to get them.
-Refuse missing expected mounts (including `nofail` disks), symlink escapes,
-read-only destinations and wrong ownership before bootstrap creates folders.
+**Imports and filesystems.** The shipped Radarr and Sonarr mounts are
+separate bind mounts: `/downloads/complete/{movies,tv}` is read-only input
+and `/media/{movies,tv}` is a writable library. The two host paths may be on
+different filesystems. Even on one backing filesystem, separate mount
+boundaries can make `link(2)` return `EXDEV`. Therefore the supported import
+mode is **copy**, with “Use Hardlinks instead of Copy” disabled. Do not
+promise hardlinks or use move mode for a seeding download. A copy needs free
+space for the second file, leaves the source available to qBittorrent, and
+must be checked in the manager's import history and Jellyfin before it is
+considered complete. If a copy fails or storage is full, preserve the source,
+report the failed import, and retry only after resolving the storage issue.
+The standalone disposable harness additionally checks the link boundary and
+a verified copy between distinct filesystems. Hardlinks can be reconsidered
+only in a separately reviewed layout with a real link test from the manager's
+user namespace.
 
-**Removal.** Put only `homeserver/appdata/ID` in each new module's `DATA_PATHS`
-so normal removal retains its settings. `CONFIG_PATHS` is for disposable
-copies. Explicit deletion requires typed confirmation and the existing link
-and mount checks. Neither deletion nor empty-directory cleanup may touch
-borrowed libraries, downloads or subtitles.
+**Removal.** Each companion's `DATA_PATHS` names only its private
+`homeserver/appdata/ID`; normal removal keeps that data by default. Shared
+libraries and staging are `SHARED_PATHS` (including settings-selected
+Radarr/Sonarr inputs and Bazarr libraries), never deletion roots. `FOLDERS`
+permits directory creation but grants no deletion ownership. Explicit media
+data deletion requires typed confirmation and the existing link and mount
+checks; an installed or partially removed borrower blocks deletion of its
+paths. Removal of a companion never deletes media, downloads or subtitles.
 
-Today [`lib/lifecycle.sh`](../lib/lifecycle.sh) protects `homeserver/media/*`
-using `SHARED_WITH`, and [static checks](../tests/static.test.sh) expect home
-mounts to be owned paths. Extend the manifest parser, validation, receipts
-and tests with a non-deletable `SHARED_PATHS` list for borrowed paths. Reject
-overlap with an app's deletion roots. Protect the owning module's matching
-paths while another installed or partially installed module uses them,
-including empty directories. Preserve the existing `media`/`nas` guard.
-Test removal in both orders, including explicit deletion and interrupted runs.
+The manifest parser validates canonical `SHARED_PATHS` values and rejects
+overlap with deletion roots. Receipts preserve the paths used by an installed
+module, and lifecycle removal checks manifests, receipts and interrupted
+removal markers before deleting an owner path. Static checks ensure each
+mounted home path is either owned or borrowed by its module. The media and
+NAS sharing rule remains in place. Regression tests must cover both removal
+orders, retained empty libraries and subtitles, explicit deletion and
+interrupted removal.
+
+### Module and shared-resource relationships
+
+| Module | `REQUIRES` | Borrowed paths in `SHARED_PATHS` | Optional relationship |
+| --- | --- | --- | --- |
+| `media` | none | none; its libraries are retained user data in `DATA_PATHS` | Jellyfin streams existing media. The existing `SHARED_WITH="nas"` guard remains. |
+| `qbittorrent` | none | `homeserver/downloads/incomplete`, `homeserver/downloads/complete` | Optional client for Radarr/Sonarr; no VPN and no library mount. |
+| `radarr` | none | `homeserver/media/movies`; plus `homeserver/downloads/complete/movies` when `RADARR_IMPORT=yes` | Optional movie manager and read-only completed input. |
+| `sonarr` | none | `homeserver/media/tv`; plus `homeserver/downloads/complete/tv` when `SONARR_IMPORT=yes` | Optional TV manager and read-only completed input. |
+| `bazarr` | none | Movies and/or TV paths selected by `BAZARR_LIBRARIES` | Optional subtitle writer; no staging path. |
+| `prowlarr` | none | none | API connections to individually selected managers; no filesystem access. |
+| `jellyseerr` | none | none | API connections to Jellyfin and selected managers; no filesystem access. |
+
+`REQUIRES` expresses install-time dependencies, not optional application
+connections. The six companion modules have no required peer; each remains
+installable, repairable and removable independently. Shared library and
+download data is not owned by a companion.
+
+### Existing installations and migration risk
+
+There is no path migration in this contract. Jellyfin keeps its existing
+`~/homeserver/media` host tree and `/media` container mount. Installing or
+removing a companion does not move, rename, recursively relabel or recursively
+chown existing media. The import mounts are opt-in. If a future layout change
+is needed, it requires a separate preview, typed approval, verified copy,
+rollback plan and an explicit preservation check before any source removal.
 
 ## After installation
 
@@ -207,7 +248,9 @@ instead of assuming a webhook exists.
 ## Delivery and acceptance
 
 1. **Contract (#75).** Prove mapped ownership, mount boundaries, copy failure
-   handling and shared-path retention on a disposable Ubuntu Server VM.
+   handling, distinct-filesystem fallback and shared-path retention on a
+   disposable Ubuntu Server VM. Separately verify one manager initiated import
+   and its source retention; a shell copy does not satisfy that evidence.
    Record actual filesystem and Podman, Quadlet, systemd and kernel versions.
 2. **Modules (#76, #77, #78, #79, #80).** Review each app separately with its tests,
    first-run instructions and CLI manual. Test every app alone, each manager
