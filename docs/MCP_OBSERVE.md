@@ -79,8 +79,15 @@ reported as verified. A successful execution record means the handler's
 independent verification callback passed; a failed check is recorded as
 `VERIFICATION_FAILED`.
 
-The setup wizard offers this adapter after setup. To install it later from the
-checkout, run:
+The interactive setup offers this adapter after installing or adding a
+module. From an existing installation, set it up any time with:
+
+```bash
+dominara mcp setup
+```
+
+The same command works from a checkout after the `dominara` command is on your
+`PATH`. You can also run the setup script directly from the checkout:
 
 ```bash
 scripts/setup-mcp-observe.sh

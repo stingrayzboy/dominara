@@ -11,6 +11,7 @@
 #   <command> probe            what this computer is, and what the server should do about it
 #   <command> module ...       the engine underneath, for every option (module.sh --help)
 #   <command> exec MODULE COMMAND   a module's own commands (for example: exec ai-server list)
+#   <command> mcp setup [--dry-run] [--yes]   set up optional MCP OBSERVE and PLAN tools for AI assistants
 #   <command> update [--dry-run] [--yes]   refresh Dominara and package indexes; show available app changes
 #   <command> upgrade [--dry-run] [--yes]  apply available package and container updates
 #   <command> apply [options]  apply your settings and module choice to the server (bootstrap.sh; options: --no-start, --no-secrets, --address IP)
@@ -31,6 +32,12 @@ case "$sub" in
   probe) if [ "${1:-}" = --report ] || [ "${1:-}" = --decide ] || [ "${1:-}" = --facts ] || [ "${1:-}" = --ai ]; then exec "$here/probe.sh" "$@"; else exec "$here/probe.sh" --report "$@"; fi ;;
   module|modules) exec "$here/module.sh" "$@" ;;
   exec) exec "$here/exec.sh" "$@" ;;
+  mcp)
+    case "${1:-}" in
+      setup) shift; exec "$here/setup-mcp-observe.sh" "$@" ;;
+      ""|-h|--help) echo "Usage: $HS_BRAND_COMMAND mcp setup [--dry-run] [--yes]"; echo "Set up the optional read-only MCP OBSERVE and PLAN adapter." ;;
+      *) echo "Usage: $HS_BRAND_COMMAND mcp setup [--dry-run] [--yes]" >&2; exit 2 ;;
+    esac ;;
   update) exec "$here/update.sh" "$@" ;;
   upgrade) exec "$here/upgrade.sh" "$@" ;;
   apply) exec "$here/bootstrap.sh" "$@" ;;
