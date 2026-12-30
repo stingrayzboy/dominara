@@ -4,6 +4,7 @@
 
 setup() { mkrepo; M="$FAKE/scripts/module.sh"; UD="$SB/units"; mkdir -p "$UD"; : > "$SB/active"; : > "$SB/pkgs"
   stub systemctl 'u="${@: -1}"; case "$*" in *is-active*) grep -qxF "$u" "$SB/active"; exit $? ;; esac; exit 0'
+  stub podman 'if [ "$1" = unshare ] && [ "$2" = rm ]; then shift 2; rm -rf -- "$@"; fi; exit 0'
   stub dpkg-query 'p="${@: -1}"; if grep -qxF "$p" "$SB/pkgs"; then printf "install ok installed"; exit 0; fi; exit 1'; }
 mod() { run bash "$M" "$@" --units "$FAKE/quadlet" --installed "$UD"; }
 have() { local u; for u in "$@"; do cp "$FAKE/quadlet/$u.container" "$UD/"; echo "$u.service" >> "$SB/active"; done; }
@@ -13,7 +14,19 @@ RC_DIR() { echo "$HOME/.config/homeserver/receipts"; }
 
 test_list_describes_every_module_in_plain_words() {
   setup; mod list; assert_rc 0; assert_out "Stream my movies and music"; assert_out "Jellyfin: your own Netflix"; assert_out "Back up my family's photos"; assert_out "Replace Google Drive"
-  assert_out "Be the box under my TV"; assert_out "needs: media"; assert_out "Reach my server when I am away"; assert_out "about 1024 MB of memory"
+  assert_out "Be the box under my TV"; assert_out "needs: media"; assert_out "Reach my server when I am away"; assert_out "AI assistant tools (MCP)"; assert_out "about 1024 MB of memory"
+}
+test_mcp_uses_the_regular_add_and_remove_module_flow() {
+  setup
+  run env LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" add mcp --plain --dry-run
+  assert_rc 0; assert_out "AI assistant tools (MCP)"; assert_out "dry run: nothing will be changed"; assert_not_out "HOST_GPU="
+  assert_no_file "$HOME/homelab/mcp"
+  run env LC_ALL=C.UTF-8 TERM=dumb bash "$FAKE/scripts/dominara" add mcp --plain --yes
+  assert_rc 0; assert_file "$HOME/homelab/mcp/venv/.dominara-mcp-observe"; assert_file_has "$SB/installer.log" "installer setup-mcp-observe.sh"
+  run env HOME="$HOME" bash "$FAKE/scripts/module.sh" remove mcp --dry-run --units "$FAKE/quadlet" --installed "$SB/units"
+  assert_rc 0; assert_out "would: remove the configuration copy $HOME/homelab/mcp"; assert_file "$HOME/homelab/mcp/venv/.dominara-mcp-observe"
+  run env HOME="$HOME" bash "$FAKE/scripts/dominara" remove mcp --plain --yes
+  assert_rc 0; assert_out "Done."; assert_not_called '^sudo '; assert_no_file "$HOME/homelab/mcp"
 }
 test_status_on_a_clean_machine_says_nothing_is_installed_and_what_would_be() {
   setup; mod status; assert_rc 0; assert_out "Modules on this server"; assert_not_out "running"; assert_not_out "stopped"; assert_out "Installing next (SERVICES_ENABLED): $DEFAULT"
@@ -22,7 +35,7 @@ test_status_on_a_clean_machine_says_nothing_is_installed_and_what_would_be() {
 test_status_on_a_server_built_the_readme_way_shows_four_running_modules() {
   setup; all_units; mod status; assert_rc 0
   for m in media photos files monitoring; do assert_eq 1 "$(printf '%s\n' "$O" | grep -c "^  $m .* running")" "$m running"; done
-  assert_eq 6 "$(printf '%s\n' "$O" | grep -Ec '^  (settop|nas|console|remote|backup|homepage)[[:space:]]+absent')" "the system modules are not installed"; assert_not_out "not in SERVICES_ENABLED"
+  assert_eq 7 "$(printf '%s\n' "$O" | grep -Ec '^  (settop|nas|console|remote|backup|homepage|mcp)[[:space:]]+absent')" "the system modules are not installed"; assert_not_out "not in SERVICES_ENABLED"
 }
 test_status_json_is_a_structured_machine_contract() {
   setup; have jellyfin; mod status --json; assert_rc 0

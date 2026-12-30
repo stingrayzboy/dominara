@@ -1,0 +1,4 @@
+# What only you can do for this module. TITLE, URL, WHY and STEP lines; the address and the port settings are filled in where they are written in curly braces.
+TITLE: Connect an AI assistant to Dominara
+STEP: Add the absolute path ~/homelab/mcp/launch to your MCP client's server configuration. Use the MCP guide for client-specific examples.
+STEP: Keep the MCP process running as your normal server user. It opens no listening port.

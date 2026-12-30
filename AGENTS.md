@@ -37,7 +37,7 @@ Follow links only when the task crosses that boundary.
 | Kodi, HDMI, ALSA or `host/kodi/` | [TV box](modules/settop/AGENTS.md) |
 | Downloads and library managers | [qBittorrent](modules/qbittorrent/AGENTS.md), [Radarr](modules/radarr/AGENTS.md), [Sonarr](modules/sonarr/AGENTS.md) |
 | Indexers, subtitles or household requests | [Prowlarr](modules/prowlarr/AGENTS.md), [Bazarr](modules/bazarr/AGENTS.md), [Seerr](modules/jellyseerr/AGENTS.md) |
-| Model catalog, inference GPU, Ollama or `services/ai-config` | [AI server](modules/ai-server/AGENTS.md) |
+| Model catalog, inference GPU, Ollama, MCP or `services/ai-config` | [AI server](modules/ai-server/AGENTS.md), [MCP](modules/mcp/AGENTS.md) |
 | Open WebUI, chat storage or backend selection | [AI client](modules/ai-client/AGENTS.md) |
 | Immich, Nextcloud or Samba | [Photos](modules/photos/AGENTS.md), [Files](modules/files/AGENTS.md), [Network shares](modules/nas/AGENTS.md) |
 | Cockpit, Tailscale or `services/homepage/` | [Console](modules/console/AGENTS.md), [Remote access](modules/remote/AGENTS.md), [Homepage](modules/homepage/AGENTS.md) |

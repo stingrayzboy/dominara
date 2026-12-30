@@ -8,7 +8,6 @@ WIZ_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WIZ_STATE_DIR="${HS_WIZARD_STATE_DIR:-$HOME/.config/homeserver}"; WIZ_OFFERS=""; WIZ_HW_ACCEPT=""; WIZ_VIRT=none; WIZ_HW_LOOKED=0; WIZ_HUC_UNKNOWN=0
 WIZ_QDIR="$WIZ_HERE/quadlet"; WIZ_UDIR="${HS_LC_UNITDIR:-$HOME/.config/containers/systemd}"
 WIZ_QR=1; WIZ_DRY=0; WIZ_YES=0; WIZ_REFUSED=0; WIZ_SETTINGS=""; WIZ_DROP=""
-WIZ_MCP_OFFERED=0
 
 wiz_emoji() { case "$1" in media) printf '🎬' ;; photos) printf '📸' ;; files) printf '☁️' ;; monitoring) printf '📈' ;; settop) printf '📺' ;; nas) printf '📁' ;; console) printf '🖥️' ;; remote) printf '🌍' ;; backup) printf '🛟' ;; ai-server) printf '🧠' ;; ai-client) printf '💬' ;; *) printf '•' ;; esac; }
 # wiz_addr: this computer's address on the home network (not Podman's, Docker's or Tailscale's)
@@ -432,7 +431,6 @@ wiz_next() {
   tui_say "This list is saved in $file"
   [ -z "$NS_FIRST_TODO_URL" ] || { [ "$WIZ_QR" = 0 ] || { wiz_offer_qr; ns_qr "$NS_FIRST_TODO_URL"; }; }
   tui_say "See it again, with the ticks brought up to date:  $(hs_brand_cmd) next"
-  tui_say "Optional read-only assistant tools: scripts/setup-mcp-observe.sh (details: docs/MCP_OBSERVE.md)"
   # Ubuntu asks for a restart after it installs a new kernel; the services start again by themselves
   if [ -e "${HS_REBOOT_FILE:-/var/run/reboot-required}" ]; then
     tui_say ""; tui_warn "Ubuntu installed updates that need a restart (a new kernel). Restart when it suits you:  sudo reboot   (your services start again by themselves)"
@@ -443,31 +441,7 @@ wiz_next() {
     tui_say ""; tui_say "To type just  $HS_BRAND_COMMAND  in this terminal, run once:  export PATH=\"\$HOME/.local/bin:\$PATH\"   (a new terminal has it already)"
   fi
 }
-# wiz_offer_mcp: optional local assistant tools; never install without a clear yes.
-wiz_offer_mcp() {
-  local env="${HS_MCP_OBSERVE_ENV:-$HOME/.local/share/dominara-mcp}"
-  [ "$WIZ_YES" = 0 ] && [ "$WIZ_DRY" = 0 ] && [ "$TUI_PLAIN" = 0 ] && [ -t 0 ] && [ -t 1 ] || return 0
-  [ "$WIZ_MCP_OFFERED" = 0 ] || return 0
-  WIZ_MCP_OFFERED=1
-  if [ -x "$env/bin/python" ] && [ -f "$env/.dominara-mcp-observe" ]; then
-    tui_say "Optional MCP OBSERVE tools are already set up; see docs/MCP_OBSERVE.md to connect a client."
-    return 0
-  fi
-  echo
-  tui_box "Optional read-only AI assistant tools" \
-    "A compatible MCP client can ask Dominara about hardware, installed modules and monitoring health." \
-    "This sets up an isolated Python environment for the adapter. It does not install an AI model, open a port, or change your services." \
-    "If Ubuntu needs Python venv support, setup asks separately before installing the matching system package with sudo." \
-    "You will still need to connect a compatible MCP client. See docs/MCP_OBSERVE.md for details." ""
-  if tui_yesno "Set up the optional MCP OBSERVE adapter now? It downloads a pinned Python package; missing Python venv support may be offered as a separate system package install." n; then
-    if ! "$WIZ_HERE/scripts/setup-mcp-observe.sh" --yes; then
-      tui_warn "MCP OBSERVE setup did not finish. Your Dominara services were not changed. See docs/MCP_OBSERVE.md."
-    fi
-  else
-    tui_say "You can set it up later with scripts/setup-mcp-observe.sh from this checkout."
-  fi
-}
-wiz_done() { echo; wiz_next; wiz_offer_mcp; }
+wiz_done() { echo; wiz_next; }
 # wiz_fresh_shell: a program cannot change the PATH of the terminal that started it, so when the short command is not usable yet, offer to open a fresh
 # shell with it ready (the old one is still underneath: exit returns to it). Only at a keyboard, never with --yes, --dry-run or --plain.
 wiz_fresh_shell() {
@@ -547,15 +521,19 @@ wiz_flow_add() {
   wiz_pick add "What would you like to add?" "$*"; case $? in 2) tui_say "Everything is already installed."; return 0 ;; 1) tui_say "Nothing was changed."; return 0 ;; esac
   WIZ_PICKED="$(wiz_confirm_remote "$WIZ_PICKED")"
   [ -n "$WIZ_PICKED" ] || { tui_say "Nothing chosen, nothing changed."; return 0; }
-  local hw; hw="$(mktemp)"; wiz_hardware > "$hw"   # to a file, not a sub-shell: the decisions have to stay in this shell
-  if [ "$WIZ_REFUSED" = 1 ]; then tui_err "This computer cannot take that right now:"; cat "$hw"; rm -f "$hw"; return 1; fi
-  rm -f "$hw"
+  local hw id needs_hardware=0
+  for id in $WIZ_PICKED; do hs_mod_read "$id" >/dev/null; [ "$MOD_KIND" = container ] && needs_hardware=1; done
+  if [ "$needs_hardware" = 1 ]; then
+    hw="$(mktemp)"; wiz_hardware > "$hw"   # to a file, not a sub-shell: the decisions have to stay in this shell
+    if [ "$WIZ_REFUSED" = 1 ]; then tui_err "This computer cannot take that right now:"; cat "$hw"; rm -f "$hw"; return 1; fi
+    rm -f "$hw"
+  else WIZ_SETTINGS=""; WIZ_DROP=""; WIZ_HW_ACCEPT=""; fi
   wiz_review "$WIZ_PICKED" || { tui_say "Nothing was changed."; return 0; }
   wiz_install "$WIZ_PICKED" || return 1
   wiz_done
 }
 wiz_flow_remove() {
-  local ids="" flags=() a asked=0 del=0
+  local ids="" flags=() a asked=0 del=0 has_data=0
   while [ $# -gt 0 ]; do
     a="$1"; shift
     case "$a" in
@@ -578,6 +556,9 @@ wiz_flow_remove() {
   # the question about the data is asked unless the person already answered it with a flag, or said --yes (then the safe answer, keep, is taken)
   for a in ${flags[@]+"${flags[@]}"}; do case "$a" in --delete-data|--keep-data) asked=1 ;; esac; done
   if [ "$asked" = 0 ] && [ "$WIZ_YES" = 0 ]; then
+    for a in $ids; do hs_mod_read "$a" >/dev/null 2>&1 || continue; [ -n "$MOD_DATA_PATHS" ] && has_data=1; done
+  fi
+  if [ "$asked" = 0 ] && [ "$WIZ_YES" = 0 ] && [ "$has_data" = 1 ]; then
     tui_choose "What about your data (photos, files, settings) for these?" "keep|Remove it but KEEP my data (the safe choice)|Everything you stored stays where it is; adding it back later picks it up again." "delete|Remove it and DELETE its data too|This cannot be undone. You will be asked to type its name, and I can copy the data somewhere first." || { tui_say "Nothing was changed."; return 0; }
     [ "$TUI_CHOICE" != delete ] || del=1
     [ "$del" = 0 ] || flags+=(--delete-data)

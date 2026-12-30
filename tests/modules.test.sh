@@ -6,8 +6,8 @@ setup() { mkrepo; export HS_MODULES_DIR="$FAKE/modules"; }
 # mx 'code': run code in a shell that has the libraries loaded
 mx() { run bash -c '. "$1/lib/config.sh"; hs_config_load services; . "$1/lib/render.sh"; . "$1/lib/modules.sh"; cd "$1"; eval "$2"' _ "$FAKE" "$1"; }
 
-test_the_eleven_modules_are_listed_in_display_order() {
-  setup; mx 'hs_mod_ids | tr "\n" " "'; assert_rc 0; assert_eq "media qbittorrent radarr sonarr prowlarr bazarr jellyseerr photos files monitoring settop nas console remote backup ai-server ai-client homepage " "$O"
+test_every_module_is_listed_in_display_order() {
+  setup; mx 'hs_mod_ids | tr "\n" " "'; assert_rc 0; assert_eq "media qbittorrent radarr sonarr prowlarr bazarr jellyseerr photos files monitoring settop nas console remote backup ai-server ai-client homepage mcp " "$O"
 }
 test_every_manifest_is_valid_and_says_what_it_is() {
   setup; mx 'for i in $(hs_mod_ids); do hs_mod_read $i || echo "BAD $i"; [ -n "$MOD_TITLE" ] && [ -n "$MOD_SUMMARY" ] && [ "$MOD_RAM_MB" -gt 0 ] || echo "EMPTY $i"; done'; assert_rc 0; assert_eq "" "$O" "invalid manifests"

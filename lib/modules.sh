@@ -151,7 +151,7 @@ _hs_active() { systemctl --user is-active --quiet "$1" 2>/dev/null; }
 #   container modules: running (all their top-level units are active), stopped (installed, none active), partial (some missing or some stopped)
 #   system modules: installed (our files or marker are there), found (the package is there but nothing of ours), absent
 hs_mod_state() {
-  local qdir="$1" udir="$2" id="$3" u have=0 want=0 act=0 f p marker mfile mtext hit=0
+  local qdir="$1" udir="$2" id="$3" u have=0 want=0 act=0 f p marker mfile mtext mpath hit=0
   hs_mod_read "$id" >/dev/null 2>&1 || { echo absent; return 1; }
   if [ "$MOD_KIND" = container ]; then
     for u in $MOD_UNITS; do
@@ -165,7 +165,11 @@ hs_mod_state() {
   # a module taken off on purpose (its settings were kept) is not "installed" just because those settings are still there
   if [ ! -f "$HS_CFG_MACHINE_DIR/removed/$id" ]; then
   for f in $MOD_DETECT_FILES; do [ -e "$HS_LC_SYSROOT$f" ] && hit=1; done
-  if [ -n "$MOD_DETECT_MARKER" ]; then mfile="${MOD_DETECT_MARKER%%|*}"; mtext="${MOD_DETECT_MARKER#*|}"; [ -f "$HS_LC_SYSROOT$mfile" ] && grep -qF -- "$mtext" "$HS_LC_SYSROOT$mfile" 2>/dev/null && hit=1; fi
+  if [ -n "$MOD_DETECT_MARKER" ]; then
+    mfile="${MOD_DETECT_MARKER%%|*}"; mtext="${MOD_DETECT_MARKER#*|}"
+    case "$mfile" in "$HOME"/*) mpath="$mfile" ;; *) mpath="$HS_LC_SYSROOT$mfile" ;; esac
+    [ -f "$mpath" ] && grep -qF -- "$mtext" "$mpath" 2>/dev/null && hit=1
+  fi
   fi
   for f in $MOD_USER_TIMERS; do [ -f "$HOME/.config/systemd/user/$f" ] && hit=1; done
   if [ "$hit" = 1 ]; then echo installed; return 0; fi
