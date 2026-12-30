@@ -2,6 +2,7 @@
 # One-time backup setup. Run it ON THE SERVER, as your normal user, at the keyboard (it asks for your sudo password).
 #   scripts/setup-backup.sh                       find the USB drive, show what is on it, ask before erasing it
 #   scripts/setup-backup.sh --device /dev/sdb     name the drive yourself
+#                                                   (the stable /dev/disk/by-id identity is shown before confirmation)
 #   options: --mount DIR        where the drive is mounted (default /mnt/backup)
 #            --generate         make the encryption password without asking; it is NOT printed unless --print
 #            --print            show a generated password on screen (default when a person is at the keyboard)
@@ -18,6 +19,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$here/.."
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load storage backup || exit 1   # the settings: scripts/config.sh show
+. "$(dirname "$0")/../lib/disk-identity.sh"
 MOUNT="$BACKUP_MOUNT"; DEVICE=""; generate=0; print=0; erase=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -42,15 +44,17 @@ else
     [ "${#usb[@]}" -eq 1 ] || { echo "I found ${#usb[@]} USB disks; name the one to use with --device /dev/sdX. (lsblk shows them.)" >&2; exit 1; }
     DEVICE="${usb[0]}"
   fi
+  requested_device="$DEVICE"
   [ -b "$DEVICE" ] || { echo "$DEVICE is not a disk." >&2; exit 1; }
-  case "$(lsblk -dno TYPE "$DEVICE")" in disk|loop) ;; *) false ;; esac || { echo "$DEVICE is not a whole disk (name the disk, not a partition)." >&2; exit 1; }
-  # never touch a disk that holds the running system or anything mounted
-  if lsblk -rno MOUNTPOINTS "$DEVICE" | grep -q .; then
-    echo "$DEVICE (or a partition or volume on it) is in use:" >&2; lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS "$DEVICE" >&2
-    echo "Unmount it first, and make sure this is the drive you mean." >&2; exit 1
-  fi
+  [ "$(lsblk -dno TYPE "$DEVICE")" = disk ] || { echo "$DEVICE is not a whole disk (name the disk, not a partition)." >&2; exit 1; }
+  hs_disk_identity_capture "$DEVICE" || exit 1
+  DEVICE="$HS_DISK_ID_PATH"
   sudo -n true 2>/dev/null || sudo -v      # ask for the sudo password now, in plain view
-  say "This is the drive I will use:"; lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MODEL,TRAN "$DEVICE"; say ""
+  say "This is the drive I will use:"; say "  Stable path: $HS_DISK_ID_PATH"; say "  Device now:  $HS_DISK_ID_REAL"
+  say "  Model:       $HS_DISK_ID_MODEL"; say "  Serial:      $HS_DISK_ID_SERIAL"; say "  Capacity:    $HS_DISK_ID_SIZE bytes"
+  say "Partitions and mount state:"; lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS "$DEVICE"; say ""
+  # Refuse mounted descendants and recheck that the displayed mapping is still current.
+  hs_disk_identity_verify || exit 1
   # look inside, read-only
   peek=$(mktemp -d); found=0
   for part in $(lsblk -lnpo NAME,FSTYPE "$DEVICE" | awk 'NF==2{print $1}'); do
@@ -61,19 +65,19 @@ else
   done; rmdir "$peek"
   [ "$found" = 1 ] || say "(I could not read any file system on it: it is new, empty or damaged.)"
   say ""; say "Everything on $DEVICE will be ERASED and cannot be recovered."
-  if [ -n "$erase" ]; then [ "$erase" = "$DEVICE" ] || { echo "--erase does not match --device." >&2; exit 1; }
+  if [ -n "$erase" ]; then [ "$erase" = "$requested_device" ] || { echo "--erase does not match --device." >&2; exit 1; }
   else
     [ "$person" = 1 ] || { echo "No person at the keyboard to confirm. Run this yourself (ssh -t)." >&2; exit 1; }
     read -r -p "Type  ERASE $(basename "$DEVICE")  to go on, anything else cancels: " ans
     [ "$ans" = "ERASE $(basename "$DEVICE")" ] || { say "Cancelled. Nothing was changed."; exit 1; }
   fi
   say "Partitioning and formatting (a few seconds)..."
-  sudo wipefs -a "$DEVICE" >/dev/null
-  printf 'label: gpt\n,,L\n' | sudo sfdisk -q "$DEVICE"
+  hs_disk_identity_run sudo wipefs -a "$DEVICE" >/dev/null
+  printf 'label: gpt\n,,L\n' | hs_disk_identity_run sudo sfdisk -q "$DEVICE"
   sudo partprobe "$DEVICE" 2>/dev/null || true; sudo udevadm settle
-  case "$DEVICE" in *[0-9]) PART="${DEVICE}p1" ;; *) PART="${DEVICE}1" ;; esac
+  PART="${DEVICE}-part1"
   for _ in 1 2 3 4 5 6 7 8 9 10; do [ -b "$PART" ] && break; sleep 1; done; [ -b "$PART" ] || { echo "The new partition $PART did not appear." >&2; exit 1; }
-  sudo mkfs.ext4 -q -F -L hs-backup -m 1 "$PART"
+  hs_disk_identity_run sudo mkfs.ext4 -q -F -L hs-backup -m 1 "$PART"
   uuid=$(sudo blkid -s UUID -o value "$PART")
   sudo mkdir -p "$MOUNT"
   sudo sed -i "\|# homeserver-backup\$|d" /etc/fstab

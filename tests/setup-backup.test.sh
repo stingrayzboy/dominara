@@ -11,6 +11,25 @@ setup() {
 }
 sb() { run bash "$SBK" --mount "$MNT" "$@"; }
 
+disk_identity_setup() {
+  local root="$SB/disk-fixture"
+  mkdir -p "$root/by-id"; : > "$root/disk-a"; : > "$root/disk-b"
+  ln -s "$root/disk-a" "$root/by-id/usb-BACKUP_SERIAL_A"
+  printf '%s\n' 'SERIAL-A' > "$root/serial"; printf '%s\n' 'Backup Disk Model' > "$root/model"
+  printf '%s\n' 2000398934016 > "$root/size"; : > "$root/mounts"
+  export ID_FIXTURE="$root"
+  stub lsblk 'case " $* " in
+    *" TYPE "*) echo disk ;;
+    *" SERIAL "*) cat "$ID_FIXTURE/serial" ;;
+    *" MODEL "*) cat "$ID_FIXTURE/model" ;;
+    *" SIZE "*) cat "$ID_FIXTURE/size" ;;
+    *" MOUNTPOINTS "*) cat "$ID_FIXTURE/mounts" ;;
+    *) exit 2 ;;
+  esac'
+  . "$REPO/lib/disk-identity.sh"
+  hs_disk_identity_capture "$root/disk-a" "$root/by-id"
+}
+
 test_help_and_unknown_option() {
   require_linux || return 0; setup; run bash "$SBK" --help; assert_rc 0; assert_out "--device /dev/sdb"; assert_not_out "set -euo pipefail" "help printed code"; assert_not_out 'here="$(cd'
   run bash "$SBK" --bogus; assert_rc 2; assert_err "unknown option"
@@ -71,6 +90,56 @@ test_erasing_without_a_person_or_a_matching_flag_is_impossible() {
   require_linux || return 0; setup; rm "$MNT/.homeserver-backup"; stub mountpoint 'exit 1'
   # a block device is needed to get past the first check; /dev/null is not one, so this proves nothing is wiped on the way to the prompt
   sb --device /dev/null --erase /dev/null; assert_rc 1; assert_not_called 'wipefs'; assert_not_called 'mkfs'
+}
+test_disk_identity_guard_refuses_device_remapping_before_writer() {
+  require_linux || return 0; setup; disk_identity_setup || { _fail 'could not capture the synthetic device identity'; return 1; }
+  local root="$ID_FIXTURE"; printf '#!/bin/sh\necho destructive >> "%s/writes"\n' "$root" > "$SB/bin/destructive"; chmod +x "$SB/bin/destructive"
+  rm "$root/by-id/usb-BACKUP_SERIAL_A"; ln -s "$root/disk-b" "$root/by-id/usb-BACKUP_SERIAL_A"
+  if hs_disk_identity_run "$SB/bin/destructive" 2>"$SB/identity.err"; then _fail 'a remapped stable path passed the identity guard'; fi
+  assert_file_has "$SB/identity.err" 'the stable path now resolves to a different device'
+  assert_no_file "$root/writes" 'writer ran after device remapping'
+}
+test_disk_identity_guard_refuses_changed_device_attributes_before_writer() {
+  require_linux || return 0; setup; disk_identity_setup || { _fail 'could not capture the synthetic device identity'; return 1; }
+  local root="$ID_FIXTURE"; printf '#!/bin/sh\necho destructive >> "%s/writes"\n' "$root" > "$SB/bin/destructive"; chmod +x "$SB/bin/destructive"
+  printf '%s\n' 'SERIAL-CHANGED' > "$root/serial"
+  if hs_disk_identity_run "$SB/bin/destructive" 2>"$SB/identity.err"; then _fail 'changed drive serial passed the identity guard'; fi
+  assert_file_has "$SB/identity.err" 'the drive serial changed'
+  assert_no_file "$root/writes" 'writer ran after drive identity changed'
+  printf '%s\n' 'SERIAL-A' > "$root/serial"; printf '%s\n' 'Changed Model' > "$root/model"
+  if hs_disk_identity_run "$SB/bin/destructive" 2>"$SB/identity.err"; then _fail 'changed drive model passed the identity guard'; fi
+  assert_file_has "$SB/identity.err" 'the drive model changed'
+  assert_no_file "$root/writes" 'writer ran after drive model changed'
+  printf '%s\n' 'Backup Disk Model' > "$root/model"; printf '%s\n' 2000398934017 > "$root/size"
+  if hs_disk_identity_run "$SB/bin/destructive" 2>"$SB/identity.err"; then _fail 'changed drive capacity passed the identity guard'; fi
+  assert_file_has "$SB/identity.err" 'the drive capacity changed'
+  assert_no_file "$root/writes" 'writer ran after drive capacity changed'
+}
+test_disk_identity_capture_refuses_missing_serial_or_stable_id() {
+  require_linux || return 0; setup; disk_identity_setup || { _fail 'could not capture the synthetic device identity'; return 1; }
+  local root="$ID_FIXTURE"
+  : > "$root/serial"
+  if hs_disk_identity_capture "$root/disk-a" "$root/by-id" 2>"$SB/identity.err"; then _fail 'a disk without a serial number was accepted'; fi
+  assert_file_has "$SB/identity.err" 'the drive has no readable serial number'
+  printf '%s\n' 'SERIAL-A' > "$root/serial"; rm "$root/by-id/usb-BACKUP_SERIAL_A"
+  if hs_disk_identity_capture "$root/disk-a" "$root/by-id" 2>"$SB/identity.err"; then _fail 'a disk without a stable by-id path was accepted'; fi
+  assert_file_has "$SB/identity.err" 'no stable /dev/disk/by-id identity'
+}
+test_disk_identity_guard_refuses_mounted_descendants_before_writer() {
+  require_linux || return 0; setup; disk_identity_setup || { _fail 'could not capture the synthetic device identity'; return 1; }
+  local root="$ID_FIXTURE"; printf '#!/bin/sh\necho destructive >> "%s/writes"\n' "$root" > "$SB/bin/destructive"; chmod +x "$SB/bin/destructive"
+  printf '%s\n' /mnt/valuable > "$root/mounts"
+  if hs_disk_identity_run "$SB/bin/destructive" 2>"$SB/identity.err"; then _fail 'a mounted descendant passed the identity guard'; fi
+  assert_file_has "$SB/identity.err" 'the drive or one of its partitions is mounted'
+  assert_no_file "$root/writes" 'writer ran while a drive descendant was mounted'
+}
+test_each_destructive_formatter_call_is_inside_the_identity_guard() {
+  local guarded
+  guarded="$(grep -Ec 'hs_disk_identity_run sudo (wipefs|sfdisk|mkfs\.ext4)' "$SBK")"
+  assert_eq 3 "$guarded" 'all destructive formatting commands must pass through the identity guard'
+  if grep -Eq '^[[:space:]]*sudo (wipefs|sfdisk|mkfs\.ext4)' "$SBK"; then
+    _fail 'found a formatting command that bypasses the identity guard'
+  fi
 }
 # a settings file for this (pretend) machine: usercfg GROUP LINE...
 usercfg() { local g="$1"; shift; mkdir -p "$HOME/.config/homeserver"; printf '%s\n' "$@" > "$HOME/.config/homeserver/$g.conf"; }
