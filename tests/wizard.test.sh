@@ -45,7 +45,7 @@ test_media_preview_notice_is_once_per_selection_and_precedes_install_consent() {
 test_media_preview_back_keeps_draft_and_allows_deselecting_everything() {
   world
   local before; before="$(lc_snapshot)" || return 1
-  DI $'1 13 14\n\n2\n1 13 14\n\n' add --plain
+  DI $'1 14 15\n\n2\n1 14 15\n\n' add --plain
   assert_rc 0; assert_out 'Continue with preview apps?'
   assert_eq 2 "$(grep -cF '[x] Radarr' <<< "$O")"
   assert_out 'Nothing chosen, nothing changed.'; assert_not_out 'Go ahead and install?'
@@ -115,10 +115,10 @@ test_a_missing_bashrc_is_created_and_a_custom_bin_folder_is_left_alone() {
 }
 test_after_the_wizard_it_offers_a_fresh_terminal_with_the_command_ready() {
   world; printf '#!/bin/sh\necho "FRESH SHELL started: $*"\n' > "$SB/fakeshell"; chmod +x "$SB/fakeshell"; local W='What would you like to add'
-  run_pty --timeout 30 --size 100x40 --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x20" --keys "$W=>\n" --expect 'Go ahead and install.*=>y' --expect 'Set up the optional MCP OBSERVE adapter.*=>n' --expect 'fresh terminal session.*=>y' -- env SHELL="$SB/fakeshell" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" add
-  assert_rc 0; assert_out "Open a fresh terminal session now"; assert_out "FRESH SHELL started: -l"; assert_out "You can set it up later with scripts/setup-mcp-observe.sh"
+  run_pty --timeout 30 --size 100x40 --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x20" --keys "$W=>\n" --expect 'Go ahead and install.*=>y' --expect 'fresh terminal session.*=>y' -- env SHELL="$SB/fakeshell" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" add
+  assert_rc 0; assert_out "Open a fresh terminal session now"; assert_out "FRESH SHELL started: -l"; assert_not_out "Set up the optional MCP OBSERVE adapter"
   # answering no (or having the command on the PATH already, or --yes) opens nothing
-  run_pty --timeout 30 --size 100x40 --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x20" --keys "$W=>\n" --expect 'Go ahead and install.*=>y' --expect 'Set up the optional MCP OBSERVE adapter.*=>n' --expect 'fresh terminal session.*=>n' -- env SHELL="$SB/fakeshell" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" add
+  run_pty --timeout 30 --size 100x40 --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x1b[B" --keys "$W=>\x20" --keys "$W=>\n" --expect 'Go ahead and install.*=>y' --expect 'fresh terminal session.*=>n' -- env SHELL="$SB/fakeshell" HS_PROBE_ROOT="$FX/nvidia-box/root" HS_PROBE_FIXTURE="$FX/nvidia-box" LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" add
   assert_rc 0; assert_not_out "FRESH SHELL"
   D add nas --plain --yes; assert_not_out "fresh terminal session"
 }
@@ -223,14 +223,19 @@ test_jellyfin_does_not_update_itself_unless_you_say_so() {
 }
 test_at_a_keyboard_you_are_asked_and_yes_turns_the_weekly_update_on_and_no_leaves_it_off() {
   world; local E1="env HS_NO_SHELL_RESTART=1 HS_NO_QR_OFFER=1 HS_WIZARD_PASS=--no-start HS_PROBE_ROOT=$FX/nvidia-box/root HS_PROBE_FIXTURE=$FX/nvidia-box LC_ALL=C.UTF-8 TERM=xterm-256color"
-  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' --expect 'Set up the optional MCP OBSERVE adapter.*=>n' -- $E1 bash "$FAKE/scripts/dominara" add media
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
   assert_rc 0; assert_out "Should Jellyfin update itself, every Sunday at 04:00?"; assert_out "Jellyfin will only update when you tell it to."; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'UPDATE_UNITS=""'
   rm -rf "$HOME/.config/homeserver" "$HOME/.config/containers"; world
-  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>y' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' --expect 'Set up the optional MCP OBSERVE adapter.*=>n' -- $E1 bash "$FAKE/scripts/dominara" add media
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>y' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
   assert_rc 0; assert_out "Jellyfin will update itself every Sunday at 04:00 (you chose this)."; if grep -q 'UPDATE_UNITS' "$HOME/.config/homeserver/wizard/services.conf" 2>/dev/null; then _fail "yes should leave the default alone"; fi
 }
 test_modules_without_jellyfin_are_not_asked_about_updates() {
   world; MACHINE=nvidia-box D add nas --plain --yes; assert_not_out "update itself"; assert_not_out "only update when you tell it to"
+}
+test_a_system_only_module_skips_unrelated_hardware_checks_and_settings() {
+  world; MACHINE=raspberry-pi D add mcp --plain --dry-run
+  assert_rc 0; assert_out "AI assistant tools (MCP)"; assert_not_out "cannot take that right now"; assert_not_out "HOST_GPU="
+  assert_no_file "$HOME/.config/homeserver/wizard/host.conf"
 }
 test_a_container_module_is_installed_through_bootstrap_with_the_options_the_caller_gave() {
   world; MACHINE=nvidia-box D add media --plain --yes; assert_rc 0; assert_file_has "$HOME/.config/homeserver/wizard/services.conf" 'SERVICES_ENABLED="jellyfin"'; assert_out "Your turn"
@@ -268,6 +273,14 @@ test_remove_from_the_list_takes_only_what_was_ticked_and_keeps_the_data() {
 }
 test_remove_with_yes_does_not_stop_to_ask_and_takes_the_safe_answer_which_is_to_keep_the_data() {
   world; lc_all; lc_data; D remove media --plain --yes; assert_rc 0; assert_out "Removing media (keep data)"; assert_not_out "What about your data"; [ -f "$HOME/homeserver/media/movies/keep.txt" ] || _fail "data was deleted"
+}
+test_removing_mcp_skips_the_data_question_because_the_module_owns_no_user_data() {
+  world
+  mkdir -p "$HOME/homelab/mcp/venv"
+  printf 'STATE=complete\n' > "$HOME/homelab/mcp/.dominara-mcp-module"
+  printf 'STATE=complete\n' > "$HOME/homelab/mcp/venv/.dominara-mcp-observe"
+  run_pty --expect 'Go ahead and remove: mcp.*=>y' -- env LC_ALL=C.UTF-8 TERM=xterm-256color bash "$FAKE/scripts/dominara" remove mcp --plain
+  assert_rc 0; assert_not_out "What about your data"; assert_out "Done."; assert_no_file "$HOME/homelab/mcp"
 }
 test_the_data_flags_pass_straight_through_to_the_engine() {
   world; lc_all; lc_data; D remove files --plain --yes --delete-data; assert_rc 1; assert_err "needs --confirm-delete files"
@@ -341,13 +354,13 @@ test_without_a_keyboard_the_nvidia_offer_is_named_but_nothing_is_done() {
 }
 test_at_a_keyboard_yes_runs_the_nvidia_setup_lists_it_on_the_review_and_remembers_the_restart() {
   world; nvstub; local E1; E1="$(HWENV)"
-  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>y' --expect 'Go ahead and install.*=>y' --expect 'Set up the optional MCP OBSERVE adapter.*=>n' -- $E1 bash "$FAKE/scripts/dominara" add media
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>y' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
   assert_rc 0; assert_out "Also, because of this computer: use the NVIDIA graphics card"; assert_file_has "$SB/nv.log" "setup-nvidia --yes"
   assert_file_has "$HOME/.config/homeserver/pending-hardware" "nvidia"; assert_out "A RESTART IS NEEDED to finish the NVIDIA setup"
 }
 test_at_a_keyboard_no_leaves_the_card_alone_and_names_the_later_command() {
   world; nvstub; local E1; E1="$(HWENV)"
-  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' --expect 'Set up the optional MCP OBSERVE adapter.*=>n' -- $E1 bash "$FAKE/scripts/dominara" add media
+  run_pty --timeout 40 --size 100x40 --expect 'Should Jellyfin update itself.*=>n' --expect 'Set that up too.*=>n' --expect 'Go ahead and install.*=>y' -- $E1 bash "$FAKE/scripts/dominara" add media
   assert_rc 0; assert_out "dominara hardware"; [ ! -s "$SB/nv.log" ] || _fail "the NVIDIA setup ran after a no"; assert_no_file "$HOME/.config/homeserver/pending-hardware"
 }
 test_the_hardware_command_sets_up_what_an_installed_server_could_use_and_a_failure_stops_nothing() {

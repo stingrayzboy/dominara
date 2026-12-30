@@ -2,11 +2,11 @@
 # Run the optional stdio adapter inside a disposable, bounded user scope.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-env_root="${HS_MCP_OBSERVE_ENV:-$HOME/.local/share/dominara-mcp}"
+env_root="$HOME/homelab/mcp/venv"
 python="$env_root/bin/python"
 
 [ -x "$python" ] || {
-  echo "mcp-observe-launch: MCP Python environment is missing; run scripts/setup-mcp-observe.sh first." >&2
+  echo "mcp-observe-launch: MCP module is not installed; run dominara add mcp first." >&2
   exit 1
 }
 command -v systemd-run >/dev/null 2>&1 || {

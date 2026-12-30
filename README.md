@@ -14,6 +14,8 @@ wget -O- https://raw.githubusercontent.com/stingrayzboy/dominara/main/install.sh
 
 This verifies the latest release’s pinned signatures and signed checksums before installing the `dominara` command, then opens guided setup. The wizard asks before installing modules. See the [installation guide](docs/INSTALL.md) to prepare Ubuntu, inspect the installer first, pin a release or install from a checkout.
 
+Want to connect an AI assistant? Add MCP with `dominara add mcp`; remove it with `dominara remove mcp` whenever you like. See the [MCP guide](docs/MCP_OBSERVE.md) for its capabilities, limits and integration steps.
+
 <p align="center"><img src="docs/images/wizard-screen.png" alt="Guided setup showing hardware checks and a list of modules to select" width="100%"></p>
 
 ### Not sure what your server's current IP address is?
@@ -52,6 +54,7 @@ Each row is a module you can choose in setup or add later.
 | Back up to an encrypted USB drive | `backup` | [Backups and restore tests](modules/backup/README.md) |
 | Run AI models locally | `ai-server` | [Ollama](modules/ai-server/README.md) |
 | Chat with models in a browser | `ai-client` | [Open WebUI](modules/ai-client/README.md) |
+| Connect an AI assistant to server status and safe plans | `mcp` | [MCP tools](modules/mcp/README.md) |
 
 **[Optional media apps (Preview)](modules/README.md#optional-media-apps-preview):** qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr and Seerr start unchecked. Each has its own guide; the [shared walkthrough](docs/MEDIA_AUTOMATION_SETUP.md) shows how to connect them.
 

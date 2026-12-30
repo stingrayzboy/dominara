@@ -1,10 +1,11 @@
 # Dominara MCP OBSERVE and PLAN
 
-**Optional local stdio adapter.** The current milestone exposes eleven
+**Optional MCP module.** The current milestone exposes eleven
 read-only OBSERVE tools for platform facts, modules and services, monitoring
 health, backup status, and settings validation, plus one non-mutating PLAN
 tool for manifest-owned service restarts.
-It is not installed or started by Dominara, and it opens no listening port.
+It is installed only when the owner chooses the MCP module, and it opens no
+listening port.
 If the adapter or its optional dependency is unavailable, the normal
 Dominara commands and services continue to work.
 
@@ -79,20 +80,25 @@ reported as verified. A successful execution record means the handler's
 independent verification callback passed; a failed check is recorded as
 `VERIFICATION_FAILED`.
 
-The setup wizard offers this adapter after setup. To install it later from the
-checkout, run:
+MCP is an optional Dominara module. Add it whenever you want:
 
 ```bash
-scripts/setup-mcp-observe.sh
+dominara add mcp
 ```
 
-The script asks before creating a private optional environment and downloading
-the pinned SDK. It also supports `--dry-run`; `--yes` skips the MCP setup
-prompt after you have reviewed the plan. Python 3.11 or newer with
-venv/ensurepip support is required. If Ubuntu lacks the matching package, such
-as `python3.14-venv`, setup asks separately before installing it with sudo.
-Declining leaves the system and MCP environment unchanged. Configure the MCP
-client to use the checkout's `scripts/mcp-observe-launch.sh` as its command.
+Remove it through the same module flow:
+
+```bash
+dominara remove mcp
+```
+
+The module creates a private Python environment under `~/homelab/mcp` and
+downloads the pinned SDK. Python 3.11 or newer with venv/ensurepip support is
+required. If Ubuntu lacks the matching package, such as `python3.14-venv`,
+setup asks separately before installing it with sudo. Removing the module
+removes its environment. Configure the MCP client to run the absolute path
+`/home/your-user/homelab/mcp/launch`; this small module-owned launcher follows
+the active Dominara release when you upgrade.
 The launcher uses the private environment created by setup and starts a
 transient user scope with a 512 MiB memory maximum, swap disabled for that
 scope, a 100% CPU quota (one core) and a 32-task limit. The scope is collected
@@ -112,10 +118,11 @@ so the frame itself is protected by the process memory scope rather than a
 pre-parse byte limit. These bounds apply to this MCP process and its children;
 they do not set limits on other Dominara services.
 
-For a manual foreground run without the cgroup scope:
+For a manual foreground run without the cgroup scope, run from the active
+Dominara checkout or release directory:
 
 ```bash
-~/.local/share/dominara-mcp/bin/python scripts/mcp-observe.py
+~/homelab/mcp/venv/bin/python "$PWD/scripts/mcp-observe.py"
 ```
 
 Keep stdout reserved for MCP protocol frames. Diagnostics are returned as

@@ -263,7 +263,10 @@ remove)
       else echo "Deleting the data of $id needs --confirm-delete $id (or typing its name at a terminal). Nothing was changed." >&2; exit 1; fi
     done
   fi
-  need_sudo=0; for id in $targets; do hs_mod_read "$id"; [ "$MOD_KIND" = system ] && need_sudo=1; done
+  need_sudo=0; for id in $targets; do
+    hs_mod_read "$id"
+    if [ "$MOD_KIND" = system ] && [ -n "$MOD_SYS_PACKAGES$MOD_SYS_FILES$MOD_SYS_CONFIG$MOD_SYS_USERS$MOD_SYSTEM_UNITS" ]; then need_sudo=1; fi
+  done
   if [ "$need_sudo" = 1 ] && [ "$(id -u)" != 0 ]; then
     echo "Some steps need administrator rights (marked in the plan)."
     sudo -n true 2>/dev/null || sudo -v || { echo "No administrator rights: nothing was changed." >&2; exit 1; }
