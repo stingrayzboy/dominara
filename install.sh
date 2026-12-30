@@ -2,15 +2,15 @@
 # The one-line installer. It does only this, and says so before it starts:
 #   1. checks this is a supported system and that you are not root
 #   2. asks GitHub which release is the latest (the one published on the project's Releases page) and downloads that one release, never the moving main branch
-#   3. checks the download: against the release's SHA256SUMS file when it has one, and against a checksum you give it; and always prints the checksum
+#   3. verifies the pinned release signature and expiry, then checks the signed SHA256SUMS and any checksum you give it
 #   4. unpacks it into ~/homeserver-config (an earlier release there is moved aside, never your settings or data: those live elsewhere)
 #   5. puts the management command on your PATH (no root) and starts the guided setup
 # To read it before running it (safer):  wget -O install.sh <this file's address>; less install.sh; bash install.sh
-# Publishing a release on the project's Releases page is all it takes for this installer to pick it up: nothing else has to be uploaded.
+# A release is installable after the signing workflow verifies and uploads its assets.
 #   options (or the environment variable in brackets): --no-wizard (do not start the setup)   --dest DIR (HS_DEST)
 #   --version X (HS_VERSION: a release other than the latest, for example v2.0)   --sha256 HEX (HS_SHA256: the checksum from the release page, checked too)
-#   HS_API_URL, HS_ARCHIVE_URL and HS_BASE_URL point it at other places (tests do)
-# It needs only what a fresh Ubuntu Server has (bash, tar, and wget or curl). It asks for sudo only when a step needs it, and says why first.
+#   HS_API_URL and HS_BASE_URL point it at other places (tests do)
+# It needs bash, tar, openssl, sha256sum, and wget or curl. It asks for sudo only when a step needs it, and says why first.
 set -euo pipefail
 REPO="stingrayzboy/dominara"
 REL="${HS_VERSION:-}"; DEST="${HS_DEST:-$HOME/homeserver-config}"; WIZARD=1; EXPECT="${HS_SHA256:-}"
@@ -46,6 +46,8 @@ if [ -r /etc/os-release ]; then
   [ "$os_id" = ubuntu ] || say "Note: this is ${os_name:-not Ubuntu}. The tools are tested on Ubuntu Server only."
 fi
 command -v tar >/dev/null 2>&1 || die "tar is missing (sudo apt install tar)."
+command -v openssl >/dev/null 2>&1 || die "openssl is required to verify the release signature (sudo apt install openssl). Nothing was downloaded or changed."
+command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required to verify the release (sudo apt install coreutils)."
 command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || die "neither wget nor curl is installed (sudo apt install wget)."
 # ---- never touch a development checkout or something that is not ours ----
 if [ -e "$DEST" ]; then
@@ -67,31 +69,55 @@ if [ "$WIZARD" = 0 ] && [ "$(cat "$DEST/.release-version" 2>/dev/null || true)" 
   say "$DEST already has release $TAG. No files were changed."
   exit 0
 fi
-ARCHIVE="${HS_ARCHIVE_URL:-https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz}"
 BASE="${HS_BASE_URL:-https://github.com/$REPO/releases/download/$TAG}"
 say "This will install release $TAG of the home server tools into $DEST."
 say "It does not need root; it will ask for your password later only for steps that need it, and say why first."
 say ""
 
-# ---- 3. download and check ----
-# Older releases may have a tarball and SHA256SUMS attached. Otherwise use
-# GitHub's archive of the tagged files. --sha256 works with either source.
-file="homeserver-${TAG#v}.tar.gz"; verified=""
-if fetch "$BASE/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null && fetch "$BASE/$file" "$tmp/$file" 2>/dev/null; then
-  want="$(awk -v f="$file" '$2==f || $2=="*"f {print $1}' "$tmp/SHA256SUMS" | head -1)"
-  [ -n "$want" ] || die "the checksum file of $TAG does not list $file."
-  got="$(sha256sum "$tmp/$file" | awk '{print $1}')"
-  [ "$got" = "$want" ] || die "the download does not match its checksum (expected $want, got $got). It was not unpacked."
-  verified="against the release's SHA256SUMS"
-else
-  say "Downloading $TAG from GitHub ..."
-  fetch "$ARCHIVE" "$tmp/$file" || die "could not download $ARCHIVE (is the release name right, and is this computer online?)."
-  got="$(sha256sum "$tmp/$file" | awk '{print $1}')"
-fi
+# ---- 3. download and authenticate before unpacking ----
+file="homeserver-${TAG#v}.tar.gz"
+say "Downloading the signed archive and release manifest ..."
+fetch "$BASE/$file" "$tmp/$file" || die "the signed archive for $TAG is missing or could not be downloaded. This release cannot be installed until its maintainer publishes signed assets."
+fetch "$BASE/$file.sig" "$tmp/$file.sig" || die "the archive signature for $TAG is missing or could not be downloaded. Refusing this release."
+fetch "$BASE/SHA256SUMS" "$tmp/SHA256SUMS" || die "the signed SHA256SUMS manifest for $TAG is missing or could not be downloaded. Refusing this release."
+fetch "$BASE/SHA256SUMS.sig" "$tmp/SHA256SUMS.sig" || die "the SHA256SUMS signature for $TAG is missing or could not be downloaded. Refusing this release."
+
+# Trusted public keys are pinned in this installer, never taken from release assets.
+# Add a new case during a reviewed key rotation; keep the old case while its signatures remain valid.
+trusted_release_key() {
+  case "$1" in
+    release-ed25519-2026-12-29)
+      # BEGIN PINNED RELEASE PUBLIC KEY
+      cat <<'DOMINARA_RELEASE_PUBLIC_KEY'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAycK1waSLF8RsjzdpaEL7UO80b6l2NJHVMqOibOHbw3c=
+-----END PUBLIC KEY-----
+DOMINARA_RELEASE_PUBLIC_KEY
+      # END PINNED RELEASE PUBLIC KEY
+      ;;
+    *) return 1 ;;
+  esac
+}
+key_id="$(sed -n 's/^# Key-ID: //p' "$tmp/SHA256SUMS")"
+[ "$(grep -c '^# Key-ID: ' "$tmp/SHA256SUMS" || true)" = 1 ] || die "the signed manifest has a missing or duplicate signing key ID. Refusing this release."
+trusted_release_key "$key_id" > "$tmp/release-signing.pub" || die "the signed manifest names an untrusted release key ($key_id). Refusing this release."
+openssl pkeyutl -verify -rawin -pubin -inkey "$tmp/release-signing.pub" -in "$tmp/SHA256SUMS" -sigfile "$tmp/SHA256SUMS.sig" >/dev/null 2>&1 || die "the SHA256SUMS signature for $TAG is invalid or untrusted. The archive was not unpacked."
+expires="$(sed -n 's/^# Expires: //p' "$tmp/SHA256SUMS")"
+[ "$(grep -c '^# Expires: ' "$tmp/SHA256SUMS" || true)" = 1 ] || die "the signed manifest has a missing or duplicate expiry. Refusing this release."
+case "$expires" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) die "the signed manifest expiry is malformed. Refusing this release." ;; esac
+expiry_epoch="$(date -u -d "$expires" +%s 2>/dev/null)" || die "the signed manifest expiry could not be checked. Refusing this release."
+now_epoch="$(date -u +%s)"
+[ "$expiry_epoch" -gt "$now_epoch" ] || die "the signature metadata for $TAG expired at $expires. Ask the maintainer to publish a current signed release."
+openssl pkeyutl -verify -rawin -pubin -inkey "$tmp/release-signing.pub" -in "$tmp/$file" -sigfile "$tmp/$file.sig" >/dev/null 2>&1 || die "the archive signature for $TAG is invalid or untrusted. The archive was not unpacked."
+want="$(awk -v f="$file" '$2==f || $2=="*"f {print $1}' "$tmp/SHA256SUMS")"
+[ "$(awk -v f="$file" '$2==f || $2=="*"f {n++} END {print n+0}' "$tmp/SHA256SUMS")" = 1 ] || die "the signed checksum manifest does not list exactly one checksum for $file."
+case "$want" in *[!0-9a-fA-F]*|'') die "the signed checksum for $file is malformed." ;; esac
+[ "${#want}" -eq 64 ] || die "the signed checksum for $file is malformed."
+got="$(sha256sum "$tmp/$file" | awk '{print $1}')"
+[ "$got" = "$want" ] || die "the archive does not match its signed checksum (expected $want, got $got). It was not unpacked."
 [ -z "$EXPECT" ] || [ "$EXPECT" = "$got" ] || die "the download does not match the checksum you gave (you gave $EXPECT, it is $got). It was not unpacked."
-[ -z "$EXPECT" ] || verified="${verified:+$verified, and }against the checksum you gave"
-if [ -n "$verified" ]; then say "Checksum verified $verified: $got"
-else say "Checksum of what was downloaded: $got"; say "(This release has no checksum file to check it against. Compare it with another source if you want to be sure.)"; fi
+if [ -n "$EXPECT" ]; then say "Signature, expiry and signed checksum verified; user checksum also matched: $got"
+else say "Release signature, expiry and signed checksum verified: $got"; fi
 # ---- 4. unpack ----
 mkdir -p "$tmp/new"; tar -xzf "$tmp/$file" -C "$tmp/new" --strip-components=1 || die "the download could not be unpacked."
 [ -x "$tmp/new/scripts/dominara" ] || die "the download does not look like this project (no scripts/dominara)."

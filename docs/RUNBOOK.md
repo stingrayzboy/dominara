@@ -49,6 +49,10 @@ Use `dominara update` to refresh Dominara and APT indexes and preview package an
 2. `git commit`, then `scripts/deploy.sh` to preview and `scripts/deploy.sh --apply --confirm-host user@address` to ship.
 3. Watch `podman ps` until the unit is healthy. Jellyfin updates itself weekly (Sunday ~04:00).
 
+## Release signature failures
+
+If `install.sh` reports a missing, invalid, untrusted or expired release signature, stop and do not extract the archive manually. Confirm that the selected tag is a published Dominara release and that its workflow has finished uploading all four signed assets. If the assets are absent, an authorized maintainer can rerun **Sign release artifacts** for that published tag after checking the release source. If a signature is invalid or expired, do not replace the pinned key with a key downloaded from the release page; contact the maintainer and wait for a correctly signed release. The recovery and key-rotation procedure is in [release signing](RELEASE_SIGNING.md).
+
 ## Rolling back
 
 - A bad deploy, fastest: the deployment saved the old units in `~/.config/containers/systemd.bak-<time>` on the server (the newest 5 are kept).

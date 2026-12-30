@@ -1,0 +1,67 @@
+name: Sign release artifacts
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to package and sign
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  sign-and-publish:
+    runs-on: ubuntu-24.04
+    environment: release-signing
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out trusted release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Build archive from the published tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+(\.[0-9]+)*$'; then
+            echo 'Release tag must look like v3.4.0.' >&2
+            exit 1
+          fi
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG" --depth=1
+          release_dir="$RUNNER_TEMP/dominara-release"
+          mkdir -m 700 "$release_dir"
+          archive="homeserver-${RELEASE_TAG#v}.tar.gz"
+          git archive --format=tar --prefix=dominara/ "$RELEASE_TAG" | gzip -n > "$release_dir/$archive"
+
+      - name: Sign archive and checksum manifest
+        shell: bash
+        env:
+          RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}
+        run: scripts/sign-release-assets.sh "$RUNNER_TEMP/dominara-release/homeserver-${RELEASE_TAG#v}.tar.gz" "$RUNNER_TEMP/dominara-release"
+
+      - name: Upload signed release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload "$RELEASE_TAG" \
+            "$RUNNER_TEMP/dominara-release/homeserver-${RELEASE_TAG#v}.tar.gz" \
+            "$RUNNER_TEMP/dominara-release/homeserver-${RELEASE_TAG#v}.tar.gz.sig" \
+            "$RUNNER_TEMP/dominara-release/SHA256SUMS" \
+            "$RUNNER_TEMP/dominara-release/SHA256SUMS.sig" \
+            --repo "$GITHUB_REPOSITORY" --clobber
