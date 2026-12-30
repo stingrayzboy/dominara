@@ -2,7 +2,7 @@
 
 Choose **Back up the server to a USB drive** during setup, or run `dominara add backup`. The module uses restic for nightly encrypted snapshots and a weekly restore test.
 
-1. Attach the intended USB drive. The setup can erase the selected drive when preparing it, so verify the device and use a drive with no data you need to keep. Save the encryption password privately; you need it to restore.
+1. Attach the intended USB drive. The setup can erase the selected drive when preparing it, so verify the displayed stable device path, model, serial, capacity and partition/mount list, and use a drive with no data you need to keep. Setup rechecks identity and mount state before each formatting command and aborts if they change. Save the encryption password privately; you need it to restore.
 2. After installation, follow `dominara next` to start the first backup. It can take a long time. On the maintainer's mini PC it caused two thermal shutdowns; watch the first run and check cooling on small machines.
 3. Check `dominara exec backup status` for both the most recent backup outcome and the last successful restore test. Use `dominara exec backup history` for job results. Keep the drive attached for the scheduled jobs.
 
