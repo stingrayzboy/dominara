@@ -31,6 +31,27 @@ _hs_words_have() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
 # hs_units_in QDIR: the names of the container units in a folder, one per line
 hs_units_in() { local f; for f in "$1"/*.container; do [ -f "$f" ] || continue; f="${f##*/}"; printf '%s\n' "${f%.container}"; done; }
 
+# hs_service_file QDIR OPTIONAL_DIR UNIT: the Quadlet that describes one service.
+hs_service_file() {
+  local qdir="$1" optional_dir="$2" unit="$3"
+  if [ -f "$qdir/$unit.container" ]; then printf '%s' "$qdir/$unit.container"; return 0; fi
+  if [ -n "$optional_dir" ] && [ -f "$optional_dir/$unit.container" ]; then printf '%s' "$optional_dir/$unit.container"; return 0; fi
+  return 1
+}
+
+# hs_service_container_name QDIR OPTIONAL_DIR UNIT: the Podman name, or the Quadlet name when ContainerName is omitted.
+hs_service_container_name() {
+  local file
+  file="$(hs_service_file "$1" "$2" "$3")" || return 1
+  _hs_first_value "$file" ContainerName
+  printf '%s' "${REPLY:-$3}"
+}
+
+# hs_services_known_units ROOT: all shipped core units and local optional unit definitions.
+hs_services_known_units() {
+  { hs_units_in "$1/quadlet"; hs_units_in "$1/optional"; } | sort -u
+}
+
 # hs_render_dropin QDIR UNIT: print the drop-in this unit needs (nothing when the settings agree with the tracked unit); return 1 if it cannot be made
 hs_render_dropin() {
   local qdir="$1" u="$2" f="$1/$2.container" args rest base_args want mem cpus body="" has_au wants_au
@@ -220,23 +241,35 @@ hs_services_require() { [ -n "${SERVICES_ENABLED:-}" ] || { echo "config: no ser
 
 # hs_services_closure QDIR WORDS: the services and everything they Require= (their database, their cache), one per line, each once
 hs_services_closure() {
-  local qdir="$1" todo="$2" seen=" " u r line
+  local qdir="$1" todo="$2" optional_dir="${3:-}" seen=" " u r line file
   while [ -n "${todo# }" ]; do
     u="${todo%% *}"; todo="${todo#"$u"}"; todo="${todo# }"; [ -n "$u" ] || continue
     _hs_words_have "$seen" "$u" && continue; seen="$seen$u "
-    [ -f "$qdir/$u.container" ] || continue
+    file="$(hs_service_file "$qdir" "$optional_dir" "$u")" || continue
     while IFS= read -r line || [ -n "$line" ]; do
       case "$line" in Requires=*) for r in ${line#Requires=}; do case "$r" in *.service) todo="$todo ${r%.service}" ;; esac; done ;; esac
-    done < "$qdir/$u.container"
+    done < "$file"
   done
   for u in $seen; do printf '%s\n' "$u"; done
 }
 
+# hs_services_enabled_units ROOT: exactly what bootstrap/deploy select, including enabled optional units and their dependencies.
+hs_services_enabled_units() {
+  local root="$1" optional=""
+  optional="$(hs_optional_units "$root" | tr '\n' ' ')"
+  hs_services_closure "$root/quadlet" "${SERVICES_ENABLED:-} $optional" "$root/optional"
+}
+
 # hs_services_expected QDIR: "RUNNING HEALTHY" counts expected for the enabled services: every unit in the closure runs; those with a HealthCmd= are healthy
 hs_services_expected() {
-  local qdir="$1" run=0 healthy=0 u
-  for u in $(hs_services_closure "$qdir" "${SERVICES_ENABLED:-}"); do
-    [ -f "$qdir/$u.container" ] || continue; run=$((run+1)); grep -q '^HealthCmd=' "$qdir/$u.container" && healthy=$((healthy+1))
+  local qdir="$1" root="${2:-}" optional_dir="" optional="" run=0 healthy=0 u file
+  if [ -n "$root" ]; then
+    optional_dir="$root/optional"
+    optional="$(hs_optional_units "$root" | tr '\n' ' ')"
+  fi
+  for u in $(hs_services_closure "$qdir" "${SERVICES_ENABLED:-} $optional" "$optional_dir"); do
+    file="$(hs_service_file "$qdir" "$optional_dir" "$u")" || continue
+    run=$((run+1)); grep -q '^HealthCmd=' "$file" && healthy=$((healthy+1))
   done
   echo "$run $healthy"
 }

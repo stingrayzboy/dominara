@@ -25,7 +25,7 @@ These proposed commands answer questions shared by several modules.
 
 | User question | CLI surface | Existing building blocks and gaps |
 | --- | --- | --- |
-| What is installed? Is it working? | `status` (existing), `check [MODULE]` | [Health checks](../scripts/check.sh) check counts and endpoints. For a module, check the named units and dependencies so unrelated healthy containers cannot hide a failure. |
+| What is installed? Is it working? | `status` (existing), `check [MODULE]` | [Health checks](../scripts/check.sh) compare the selected service set with actual containers and check each configured readiness endpoint. |
 | Why is it failing? | `doctor [MODULE] [--json]` | Combine the [probe](../lib/probe.sh), [storage preflight](../scripts/preflight.sh), health and configuration checks. Give evidence and a next step. Keep `repair` a separate action. |
 | What happened recently? | `logs MODULE [--unit NAME] [--lines N] [--since 1h] [--errors] [--follow]` | The [README](../README.md) sends users to `journalctl` and `podman logs`. Resolve user versus system journals, label each source and handle missing permissions. |
 | Can I restart just this app? | `start MODULE`, `stop MODULE`, `restart MODULE [--dry-run]` | Use [manifests](../modules), [dependency resolution](../lib/render.sh) and systemd. Show affected units, including restart propagation. Respect shared services and active sessions. |
