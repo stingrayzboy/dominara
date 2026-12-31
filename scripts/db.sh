@@ -92,7 +92,88 @@ case "$act" in
     if [ -z "$out" ]; then d="$HOME/homeserver/db-dumps"; mkdir -p "$d"; chmod 700 "$d"; out="$d/$app-$(date +%Y%m%d-%H%M%S).sql"; fi
     ( umask 077; podman exec "$ctr" pg_dump -U "$dbuser" -d "$dbname" > "$out" ) || { rm -f "$out"; echo "The dump failed: nothing was kept." >&2; exit 1; }
     [ -s "$out" ] || { rm -f "$out"; echo "The dump was empty: nothing was kept." >&2; exit 1; }
-    echo "Wrote $out ($(du -h "$out" | cut -f1)). It is readable on…1717 tokens truncated…redential. Recovery record kept; retry reset-password." >&2; exit 1; fi
+    echo "Wrote $out ($(du -h "$out" | cut -f1)). It is readable only by you." ;;
+  reset-password)
+    [ ! -L "$pgenv" ] && [ ! -L "$appenv" ] || { echo "Refusing a linked password file. Nothing was changed." >&2; exit 1; }
+    [ -f "$pgenv" ] && [ -f "$appenv" ] || { echo "The password files are missing ($pgenv, $appenv). Nothing was changed." >&2; exit 1; }
+    rotation_state="$HS_APPDATA/$app/.dominara-password-rotation"
+    pstage="$pgenv.rotation.pending"; astage="$appenv.rotation.pending"
+    [ ! -L "$rotation_state" ] && [ ! -L "$pstage" ] && [ ! -L "$astage" ] || { echo "Refusing a linked password recovery file. Nothing was changed." >&2; exit 1; }
+    rotation_phase=""
+    if [ -e "$rotation_state" ]; then
+      [ -f "$rotation_state" ] && [ "$(sed -n '1p' "$rotation_state")" = STATE=pending ] || { echo "The password recovery record is not recognized. Read $rotation_state before changing credentials." >&2; exit 1; }
+      rotation_phase="$(sed -n 's/^PHASE=//p' "$rotation_state" | head -1)"; [ -n "$rotation_phase" ] || rotation_phase=legacy
+      case "$rotation_phase" in legacy|staging|staged|database-updated|verified) ;; *) echo "The password recovery phase is not recognized. Read $rotation_state before changing credentials." >&2; exit 1 ;; esac
+      recovering=1
+    else
+      [ ! -e "$pstage" ] && [ ! -e "$astage" ] || { echo "Staged credentials exist without a recovery record. Read $pstage and $astage before changing credentials." >&2; exit 1; }
+      recovering=0
+    fi
+    echo "THE PLAN: a new database password for $app"
+    if [ "$recovering" = 1 ]; then echo "  1. resume the interrupted rotation with its existing private credential (it is never shown)"
+    else echo "  1. make a new random password (it is never shown)"; fi
+    echo "  2. set it in the database ($ctr)"
+    [ "$app" != nextcloud ] || echo "  3. set it for Nextcloud's own database login too, and in Nextcloud's config.php (it keeps and uses its own copy there)"
+    echo "  - write it into $pgenv and $appenv"
+    echo "  - restart $restart (it is unavailable for about half a minute)"
+    [ "$dry" = 0 ] || { echo; echo "(dry run: nothing was changed)"; exit 0; }
+    if [ "$yes" = 0 ]; then
+      if [ -t 0 ] && [ -t 1 ]; then printf 'Go ahead?  [y/N] '; read -r ans || ans=n; case "$ans" in y|Y|yes) ;; *) echo "Nothing was changed."; exit 1 ;; esac
+      else echo "Nothing was changed. Run it again with --yes to confirm (it needs a person at a terminal, or --yes)." >&2; exit 1; fi
+    fi
+    hs_event_start db-reset "$app" || true
+    trap 'hs_event_exit $?' EXIT
+    # A new-format staging marker with no complete staged files means the
+    # database was not touched. Discard it and start a fresh rotation.
+    if [ "$recovering" = 1 ] && [ ! -e "$pstage" ] && [ ! -e "$astage" ]; then
+      if [ "$rotation_phase" = staging ]; then
+        rm -f "$pstage.copying" "$astage.copying" "$rotation_state" || { echo "Could not clear the incomplete staging files. Nothing was changed." >&2; exit 1; }
+        recovering=0
+      elif [ "$rotation_phase" = legacy ]; then
+        prior="$(envval "$pgenv" POSTGRES_PASSWORD)"
+        if [ "${#prior}" != 32 ]; then
+          rm -f "$rotation_state" || { unset prior; echo "Could not clear the empty recovery record. Nothing was changed." >&2; exit 1; }
+          recovering=0
+        else
+          unset prior; echo "The older recovery record has no staged credential, and the current password is already the generated-password length. Refusing to guess whether rotation started; inspect the database and credential files before retrying." >&2; exit 1
+        fi
+        unset prior
+      elif [ "$rotation_phase" = verified ]; then
+        : # the cleanup branch immediately below handles a completed rotation
+      else
+        echo "The password recovery record says credentials were staged, but neither staged file exists. Read $rotation_state and verify the database and both credential files before retrying." >&2; exit 1
+      fi
+    fi
+    if [ "$recovering" = 1 ] && [ "$rotation_phase" = verified ]; then
+      rm -f "$pstage" "$astage" "$rotation_state" || { echo "The verified rotation still needs recovery-file cleanup; retry reset-password." >&2; exit 1; }
+      echo "The previous rotation passed health verification; recovery cleanup is complete."
+      exit 0
+    fi
+    if [ "$recovering" = 1 ] && [ "$rotation_phase" = legacy ] && [ -f "$pstage" ]; then
+      pending="$(envval "$pstage" POSTGRES_PASSWORD)"; current="$(envval "$pgenv" POSTGRES_PASSWORD)"
+      app_pending="$(envval "$astage" "$appkey")"; app_current="$(envval "$appenv" "$appkey")"
+      if [ -n "$pending" ] && [ "$pending" = "$current" ] && { [ ! -f "$astage" ] || [ "$app_pending" = "$app_current" ]; }; then
+        rm -f "$pstage" "$astage" "$rotation_state" || { unset pending current app_pending app_current; echo "Could not clear stale pre-rotation credentials. Nothing was changed." >&2; exit 1; }
+        recovering=0
+      fi
+      unset pending current app_pending app_current
+    fi
+    if [ "$app" = nextcloud ] && ! running nextcloud; then echo "Nextcloud must be running to update config.php. Start it, then retry. No credentials were changed." >&2; exit 1; fi
+    if [ "$recovering" = 1 ]; then
+      newpw="$(envval "$pstage" POSTGRES_PASSWORD)"; [ -n "$newpw" ] || newpw="$(envval "$astage" "$appkey")"; [ -n "$newpw" ] || newpw="$(envval "$pgenv" POSTGRES_PASSWORD)"
+      [ "${#newpw}" = 32 ] || { echo "The private recovery credential is missing or invalid. Nothing was changed. Read $rotation_state before proceeding." >&2; exit 1; }
+      if [ -f "$pstage" ] && [ -f "$astage" ]; then
+        pcheck="$(envval "$pstage" POSTGRES_PASSWORD)"; acheck="$(envval "$astage" "$appkey")"
+        [ "$pcheck" = "$newpw" ] && [ "$acheck" = "$newpw" ] || { unset newpw pcheck acheck; echo "The private staged credentials disagree. Nothing was changed. Read $rotation_state before proceeding." >&2; exit 1; }
+        unset pcheck acheck
+      fi
+      echo "Resuming the pending password rotation. Completed stages will be checked before retrying."
+    else
+      newpw="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)"; [ "${#newpw}" = 32 ] || { echo "Could not make a password. Nothing was changed." >&2; exit 1; }
+      write_rotation_state staging || { unset newpw; echo "Could not create a private recovery record. Nothing was changed." >&2; exit 1; }
+    fi
+    if [ ! -f "$pstage" ]; then
+      if ! stage_env_file "$pgenv" "$pstage" POSTGRES_PASSWORD "$newpw"; then unset newpw; echo "Could not stage the database credential. Recovery record kept; retry reset-password." >&2; exit 1; fi
     fi
     if [ ! -f "$astage" ]; then
       if ! stage_env_file "$appenv" "$astage" "$appkey" "$newpw"; then unset newpw; echo "Could not stage the application credential. Recovery record kept; retry reset-password." >&2; exit 1; fi
