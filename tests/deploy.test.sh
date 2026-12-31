@@ -123,7 +123,7 @@ test_copy_failure_reports_the_failed_step_and_completed_steps() {
 }
 
 transaction_setup() {
-  setup; passthrough rsync; T="$FAKE/scripts/deploy-transaction.sh"
+  setup; . "$FAKE/lib/brand.sh"; hs_brand_load; passthrough rsync; T="$FAKE/scripts/deploy-transaction.sh"
   Q="$HOME/.config/containers/systemd"; TIMER="$HOME/.config/systemd/user/podman-auto-update.timer.d"
   mkdir -p "$Q/jellyfin.container.d" "$TIMER" "$SB/active" "$SB/stage" "$SB/timer-stage" "$HOME/homeserver/data"
   printf 'Image=example/old:1\nContainerName=jellyfin\n' > "$Q/jellyfin.container"

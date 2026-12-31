@@ -11,6 +11,8 @@
 # Machine-specific settings go in ~/.config/containers/systemd/<unit>.container.d/*.conf on the
 # server (see host/quadlet-overrides.example). Those folders are never touched or deleted here.
 set -euo pipefail
+. "$(dirname "$0")/../lib/brand.sh"
+hs_brand_load || exit 1
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load host services || exit 1   # the settings: scripts/config.sh show
 . "$(dirname "$0")/../lib/render.sh"
 . "$(dirname "$0")/../lib/remote.sh"
