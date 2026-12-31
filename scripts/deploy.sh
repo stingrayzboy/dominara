@@ -28,7 +28,7 @@ if [ "${1:-}" = --rollback ]; then
     shift; hs_confirm_host "$HOST" "$@" || exit 2; apply=1
   fi
   action=preview; [ "$apply" = 0 ] || action=rollback
-  ssh "$HOST" "bash -s -- $action '$rollback_id'" < "$(dirname "$0")/deploy-transaction.sh"
+  ssh "$HOST" "bash -s -- $action '$rollback_id' '$HS_BRAND_COMMAND'" < "$(dirname "$0")/deploy-transaction.sh"
   [ "$apply" = 0 ] || echo "Rollback finished for deployment $rollback_id."
   exit 0
 elif [ "$#" -gt 0 ]; then
@@ -47,8 +47,8 @@ deploy_exit() {
   local rc="$1" done_steps=""
   trap - EXIT
   if [ "$rc" != 0 ] && [ -n "$transaction_id" ]; then
-    ssh "$HOST" "bash -s -- fail '$transaction_id' '$current_step' '$rc'" < scripts/deploy-transaction.sh >/dev/null 2>&1 || true
-    done_steps="$(ssh "$HOST" "cat ~/.local/state/dominara/deployments/$transaction_id/completed.log" 2>/dev/null || true)"
+    ssh "$HOST" "bash -s -- fail '$transaction_id' '$HS_BRAND_COMMAND' '$current_step' '$rc'" < scripts/deploy-transaction.sh >/dev/null 2>&1 || true
+    done_steps="$(ssh "$HOST" "cat ~/.local/state/$HS_BRAND_COMMAND/deployments/$transaction_id/completed.log" 2>/dev/null || true)"
     echo "Deployment $transaction_id failed during: $current_step." >&2
     echo "Completed steps: $(printf '%s' "$done_steps" | tr '\n' ' ' | sed 's/ *$//')." >&2
     echo "Inspect with: scripts/deploy.sh --rollback $transaction_id" >&2
@@ -98,7 +98,7 @@ need=$(grep -h '^EnvironmentFile=' "$stage"/*.container | sed 's/^EnvironmentFil
 missing=$(ssh "$HOST" 'cd ~; for f in '"$(echo $need)"'; do [ -s "$f" ] || echo "$f"; done')
 
 mark_step() {
-  ssh "$HOST" "bash -s -- mark '$transaction_id' '$1'" < scripts/deploy-transaction.sh
+  ssh "$HOST" "bash -s -- mark '$transaction_id' '$HS_BRAND_COMMAND' '$1'" < scripts/deploy-transaction.sh
 }
 
 # Prepare both the before and intended snapshots before creating secrets or changing units.
@@ -108,7 +108,7 @@ rdir=$(ssh "$HOST" 'mktemp -d')
 ssh "$HOST" "mkdir -p '$rdir/stage' '$rdir/timer'"
 rsync -a --delete "$stage/" "$HOST:$rdir/stage/"
 rsync -a --delete systemd-user/podman-auto-update.timer.d/ "$HOST:$rdir/timer/"
-ssh "$HOST" "bash -s -- prepare '$transaction_id' '$HOST' '$rdir/stage' '$rdir/timer'" < scripts/deploy-transaction.sh
+ssh "$HOST" "bash -s -- prepare '$transaction_id' '$HS_BRAND_COMMAND' '$HOST' '$rdir/stage' '$rdir/timer'" < scripts/deploy-transaction.sh
 mark_step prepared
 
 current_step="preparing secrets"
@@ -129,8 +129,8 @@ fi
 mark_step secrets-ready
 
 current_step="reading deployment plan"
-unit_plan=$(ssh "$HOST" "bash -s -- units '$transaction_id'" < scripts/deploy-transaction.sh)
-changed=$(ssh "$HOST" "bash -s -- files '$transaction_id'" < scripts/deploy-transaction.sh | sed 's#^quadlet/##')
+unit_plan=$(ssh "$HOST" "bash -s -- units '$transaction_id' '$HS_BRAND_COMMAND'" < scripts/deploy-transaction.sh)
+changed=$(ssh "$HOST" "bash -s -- files '$transaction_id' '$HS_BRAND_COMMAND'" < scripts/deploy-transaction.sh | sed 's#^quadlet/##')
 units=""; removed_units=""
 while IFS=$'\t' read -r unit old_state new_present images; do
   [ -n "$unit" ] || continue
@@ -186,5 +186,5 @@ else
   echo "No container units changed. Nothing to restart."
 fi
 current_step="recording successful deployment"
-ssh "$HOST" "bash -s -- complete '$transaction_id'" < scripts/deploy-transaction.sh
+ssh "$HOST" "bash -s -- complete '$transaction_id' '$HS_BRAND_COMMAND'" < scripts/deploy-transaction.sh
 echo "Recovery record: $transaction_id (inspect or roll back with scripts/deploy.sh --rollback $transaction_id)."

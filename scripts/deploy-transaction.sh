@@ -4,14 +4,15 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: deploy-transaction.sh prepare ID HOST STAGE TIMER | mark ID STEP | fail ID STEP EXIT | preview ID | rollback ID" >&2
+  echo "usage: deploy-transaction.sh ACTION ID COMMAND [ACTION ARGUMENTS...]" >&2
   exit 2
 }
 
-[ "$#" -ge 2 ] || usage
-action="$1"; id="$2"; shift 2
+[ "$#" -ge 3 ] || usage
+action="$1"; id="$2"; brand_command="$3"; shift 3
 case "$id" in ''|*[!A-Za-z0-9._-]*|.*) echo "deploy: invalid recovery ID" >&2; exit 2 ;; esac
-state_root="$HOME/.local/state/dominara/deployments"
+case "$brand_command" in ''|[!a-z]*|*[!a-z0-9_-]*) echo "deploy: invalid command name" >&2; exit 2 ;; esac
+state_root="$HOME/.local/state/$brand_command/deployments"
 record="$state_root/$id"
 quadlet="$HOME/.config/containers/systemd"
 timer="$HOME/.config/systemd/user/podman-auto-update.timer.d"

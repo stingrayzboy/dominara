@@ -102,7 +102,7 @@ test_an_enabled_optional_unit_that_does_not_exist_is_an_error() {
 }
 test_apply_backs_up_then_copies_then_restarts_only_what_changed() {
   require_linux || return 0; setup; changed jellyfin.container; apply; assert_rc 0
-  assert_called 'bash -s -- prepare [0-9]{8}T[0-9]{6}Z-[0-9]+ tester@192.0.2.10 /tmp/rdir/stage /tmp/rdir/timer'
+  assert_called 'bash -s -- prepare [0-9]{8}T[0-9]{6}Z-[0-9]+ dominara tester@192.0.2.10 /tmp/rdir/stage /tmp/rdir/timer'
   assert_called 'daemon-reload'; assert_called 'systemctl --user restart jellyfin.service$'
   assert_not_called 'restart.*grafana'
   assert_before 'bash -s -- prepare' '^rsync -ai '; assert_before '^rsync -ai ' 'daemon-reload'; assert_before 'daemon-reload' 'restart jellyfin'
@@ -110,7 +110,7 @@ test_apply_backs_up_then_copies_then_restarts_only_what_changed() {
 }
 test_successful_deploy_keeps_a_completed_recovery_record() {
   require_linux || return 0; setup; changed jellyfin.container; apply; assert_rc 0
-  assert_called 'bash -s -- complete [0-9]{8}T[0-9]{6}Z-[0-9]+'
+  assert_called 'bash -s -- complete [0-9]{8}T[0-9]{6}Z-[0-9]+ dominara'
   assert_out 'Recovery record:'
 }
 test_copy_failure_reports_the_failed_step_and_completed_steps() {
@@ -141,18 +141,18 @@ transaction_setup() {
   esac; exit 0'
   TX=20261231T120000Z-501
 }
-tx_prepare() { run bash "$T" prepare "$TX" "$HOMESERVER" "$SB/stage" "$SB/timer-stage"; }
+tx_prepare() { run bash "$T" prepare "$TX" "$HS_BRAND_COMMAND" "$HOMESERVER" "$SB/stage" "$SB/timer-stage"; }
 
 test_recovery_record_captures_previous_intended_files_units_and_images() {
   require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
-  local record="$HOME/.local/state/dominara/deployments/$TX"
+  local record="$HOME/.local/state/$HS_BRAND_COMMAND/deployments/$TX"
   assert_file_has "$record/manifest" 'STATE=prepared'
   assert_file_has "$record/plan.tsv" 'quadlet/jellyfin.container'
   assert_file_has "$record/units.tsv" 'jellyfin'
   assert_file_has "$record/images.tsv" 'example/old:1'
   assert_file_has "$record/images.tsv" 'example/new:2'
-  run bash "$T" mark "$TX" files-copied; assert_rc 0
-  run bash "$T" fail "$TX" restarting-services 17; assert_rc 0
+  run bash "$T" mark "$TX" "$HS_BRAND_COMMAND" files-copied; assert_rc 0
+  run bash "$T" fail "$TX" "$HS_BRAND_COMMAND" restarting-services 17; assert_rc 0
   assert_file_has "$record/manifest" 'STATE=failed'
   assert_file_has "$record/manifest" 'FAILED_STEP=restarting-services'
   assert_file_has "$record/completed.log" 'files-copied'
@@ -160,7 +160,7 @@ test_recovery_record_captures_previous_intended_files_units_and_images() {
 
 test_rollback_after_a_partial_apply_restores_units_but_keeps_overrides_and_data() {
   require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
-  local record="$HOME/.local/state/dominara/deployments/$TX"
+  local record="$HOME/.local/state/$HS_BRAND_COMMAND/deployments/$TX"
   cp "$record/intended/quadlet/jellyfin.container" "$Q/jellyfin.container"
   touch "$SB/active/grafana.service"
   run bash "$T" preview "$TX"; assert_rc 0; assert_out 'previous or intended state'
@@ -183,7 +183,7 @@ test_rollback_refuses_unrecorded_unit_edits_without_changing_them() {
 
 test_interrupted_rollback_can_be_retried_after_service_start_fails() {
   require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
-  local record="$HOME/.local/state/dominara/deployments/$TX"
+  local record="$HOME/.local/state/$HS_BRAND_COMMAND/deployments/$TX"
   cp "$record/intended/quadlet/jellyfin.container" "$Q/jellyfin.container"
   touch "$SB/active/jellyfin.service" "$SB/fail-start"
   run bash "$T" rollback "$TX"; assert_rc 17
