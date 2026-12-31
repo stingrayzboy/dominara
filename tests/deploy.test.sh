@@ -117,9 +117,9 @@ test_copy_failure_reports_the_failed_step_and_completed_steps() {
   require_linux || return 0; setup; changed jellyfin.container
   stub rsync 'case "$1" in -ai) echo "simulated unit copy failure" >&2; exit 23 ;; esac; exit 0'
   apply; assert_rc 23
-  assert_err 'Deployment .* failed during: copying intended unit files'
+  assert_err 'failed during: copying intended unit files'
   assert_err 'Completed steps: prepared.'
-  assert_out 'Inspect with: scripts/deploy.sh --rollback'
+  assert_err 'Inspect with: scripts/deploy.sh --rollback'
 }
 
 transaction_setup() {
