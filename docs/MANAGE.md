@@ -90,7 +90,16 @@ For contributors, [MCP OBSERVE and PLAN](MCP_OBSERVE.md) documents the optional 
 
 For `APP`, use `immich` or `nextcloud`. `dominara db APP shell` opens a database prompt, `dominara db APP dump` writes a private copy, and `dominara db APP reset-password` updates every consumer and verifies the new password. Database credentials are generated and kept in mode-600 files. Use the command to reset them rather than editing files by hand.
 
-If a reset reports that it kept a recovery state, rerun the same command after resolving the reported service or permission problem. Dominara keeps a private staged credential and a recovery marker under `~/homeserver/appdata/APP`; the marker contains only a pending state, never the credential. A retry checks the database first and resumes the same rotation, so do not edit or remove the staged files or marker by hand. For Nextcloud, keep its container running while the reset updates `config.php`.
+Preview the plan, then run the command for the app whose credentials need rotation:
+
+```bash
+dominara db immich reset-password --dry-run
+dominara db immich reset-password
+```
+
+For Nextcloud, use `dominara db nextcloud reset-password`. Confirm the plan when prompted. Dominara generates the credential and updates the database, both env files, and, for Nextcloud, `config.php`; it checks the database logins and restarts the app. The password is not printed. Expect a short app interruption during restart.
+
+If a reset reports that it kept a recovery state, rerun the same command after resolving the reported service or permission problem. Dominara keeps a private staged credential and a recovery marker under `~/homeserver/appdata/APP`; the marker contains only a pending state, never the credential. A retry checks the database first and reuses the staged credential when one exists. If interruption happened before staging, the database was not changed and a fresh rotation starts safely. Do not edit or remove the staged files or marker by hand. For Nextcloud, keep its container running while the reset updates `config.php`.
 
 ## When something stops working
 
