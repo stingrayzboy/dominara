@@ -389,7 +389,7 @@ test_copy_before_stage_update_cannot_be_mistaken_for_a_completed_rotation() {
   printf 'DB_PASSWORD=%s\nDB_USERNAME=immich\n' "$old" > "$HS_APPDATA/immich/server.env"
   printf '%s\n' "$old" > "$SB/role-immich"
   real_python3="$(PATH="$ORIG_PATH" command -v python3)"; export TEST_REAL_PYTHON3="$real_python3"
-  stub python3 'if [ -f "$SB/python-fails" ]; then rm -f "$SB/python-fails"; exit 79; fi; exec "$TEST_REAL_PYTHON3" "$@"'
+  stub python3 'if [ "$1" = "-c" ] && [ -f "$SB/python-fails" ]; then rm -f "$SB/python-fails"; exit 79; fi; exec "$TEST_REAL_PYTHON3" "$@"'
   touch "$SB/python-fails"
   DB immich reset-password --yes; assert_rc 1; assert_err "Could not stage the database credential"
   assert_no_file "$HS_APPDATA/immich/postgres.env.rotation.pending"
@@ -408,7 +408,7 @@ test_concurrent_password_rotations_are_serialized_by_the_lifecycle_lock() {
   assert_eq 1 "$(wc -l < "$SB/db-updates" | tr -d ' ')" "only one rotation reached the database"
 }
 test_partial_nextcloud_env_promotion_keeps_and_reuses_the_same_credential() {
-  dbworld; TEST_REAL_MV="$(PATH="$ORIG_PATH" command -v mv)"; export TEST_REAL_MV; stub mv 'case "$2" in */nextcloud/server.env) if [ -f "$SB/mv-fails" ]; then rm "$SB/mv-fails"; exit 1; fi ;; esac; "$TEST_REAL_MV" "$@"'; touch "$SB/mv-fails"
+  dbworld; TEST_REAL_MV="$(PATH="$ORIG_PATH" command -v mv)"; export TEST_REAL_MV; stub mv 'for arg in "$@"; do case "$arg" in */nextcloud/server.env) if [ -f "$SB/mv-fails" ]; then rm "$SB/mv-fails"; exit 1; fi ;; esac; done; "$TEST_REAL_MV" "$@"'; touch "$SB/mv-fails"
   DB nextcloud reset-password --yes; assert_rc 1; assert_err "one env file remains staged"; assert_file_has "$HS_APPDATA/nextcloud/.dominara-password-rotation" "STATE=pending"
   local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/server.env.rotation.pending")"; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/postgres.env")"; assert_eq "$pending" "$(cat "$SB/config-password")"
   DB nextcloud reset-password --yes; assert_rc 0; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/server.env")"; assert_eq "$pending" "$(cat "$SB/role-oc_admin")"; assert_no_file "$HS_APPDATA/nextcloud/.dominara-password-rotation"
