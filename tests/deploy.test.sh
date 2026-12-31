@@ -102,7 +102,7 @@ test_an_enabled_optional_unit_that_does_not_exist_is_an_error() {
 }
 test_apply_backs_up_then_copies_then_restarts_only_what_changed() {
   require_linux || return 0; setup; changed jellyfin.container; apply; assert_rc 0
-  assert_called 'bash -s -- prepare [0-9]{8}T[0-9]{6}Z-[0-9]+ dominara tester@192.0.2.10 /tmp/rdir/stage /tmp/rdir/timer'
+  assert_called "bash -s -- prepare '[0-9]{8}T[0-9]{6}Z-[0-9]+' 'dominara' 'tester@192.0.2.10' '/tmp/rdir/stage' '/tmp/rdir/timer'"
   assert_called 'daemon-reload'; assert_called 'systemctl --user restart jellyfin.service$'
   assert_not_called 'restart.*grafana'
   assert_before 'bash -s -- prepare' '^rsync -ai '; assert_before '^rsync -ai ' 'daemon-reload'; assert_before 'daemon-reload' 'restart jellyfin'
@@ -110,7 +110,7 @@ test_apply_backs_up_then_copies_then_restarts_only_what_changed() {
 }
 test_successful_deploy_keeps_a_completed_recovery_record() {
   require_linux || return 0; setup; changed jellyfin.container; apply; assert_rc 0
-  assert_called 'bash -s -- complete [0-9]{8}T[0-9]{6}Z-[0-9]+ dominara'
+  assert_called "bash -s -- complete '[0-9]{8}T[0-9]{6}Z-[0-9]+' 'dominara'"
   assert_out 'Recovery record:'
 }
 test_copy_failure_reports_the_failed_step_and_completed_steps() {
@@ -163,8 +163,8 @@ test_rollback_after_a_partial_apply_restores_units_but_keeps_overrides_and_data(
   local record="$HOME/.local/state/$HS_BRAND_COMMAND/deployments/$TX"
   cp "$record/intended/quadlet/jellyfin.container" "$Q/jellyfin.container"
   touch "$SB/active/grafana.service"
-  run bash "$T" preview "$TX"; assert_rc 0; assert_out 'previous or intended state'
-  run bash "$T" rollback "$TX"; assert_rc 0
+  run bash "$T" preview "$TX" "$HS_BRAND_COMMAND"; assert_rc 0; assert_out 'previous or intended state'
+  run bash "$T" rollback "$TX" "$HS_BRAND_COMMAND"; assert_rc 0
   assert_file_has "$Q/jellyfin.container" 'example/old:1'
   assert_no_file "$Q/grafana.container"
   assert_file_has "$Q/jellyfin.container.d/override.conf" 'UserValue=keep'
@@ -176,7 +176,7 @@ test_rollback_after_a_partial_apply_restores_units_but_keeps_overrides_and_data(
 test_rollback_refuses_unrecorded_unit_edits_without_changing_them() {
   require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
   printf 'Image=example/user-edit:9\n' > "$Q/jellyfin.container"
-  run bash "$T" preview "$TX"; assert_rc 1; assert_err 'changed after the deployment'
+  run bash "$T" preview "$TX" "$HS_BRAND_COMMAND"; assert_rc 1; assert_err 'changed after the deployment'
   assert_file_has "$Q/jellyfin.container" 'example/user-edit:9'
   assert_not_called 'systemctl --user stop|systemctl --user start'
 }
@@ -186,10 +186,10 @@ test_interrupted_rollback_can_be_retried_after_service_start_fails() {
   local record="$HOME/.local/state/$HS_BRAND_COMMAND/deployments/$TX"
   cp "$record/intended/quadlet/jellyfin.container" "$Q/jellyfin.container"
   touch "$SB/active/jellyfin.service" "$SB/fail-start"
-  run bash "$T" rollback "$TX"; assert_rc 17
+  run bash "$T" rollback "$TX" "$HS_BRAND_COMMAND"; assert_rc 17
   assert_file_has "$record/manifest" 'STATE=rolling_back'
   assert_file_has "$Q/jellyfin.container" 'example/old:1'
-  run bash "$T" rollback "$TX"; assert_rc 0
+  run bash "$T" rollback "$TX" "$HS_BRAND_COMMAND"; assert_rc 0
   assert_file_has "$record/manifest" 'STATE=rolled_back'
   assert_file "$SB/active/jellyfin.service"
 }
@@ -222,7 +222,7 @@ test_nothing_changed_means_no_restart() {
 test_missing_secret_files_are_created_on_the_server_not_here() {
   require_linux || return 0; setup; echo "homeserver/appdata/grafana/grafana.env" > "$SB/missing"; changed jellyfin.container; apply; assert_rc 0
   assert_out "do not exist on the server yet"; assert_called 'scp .*setup-secrets.sh'; assert_called 'setup-secrets.sh --generate --templates /tmp/rdir'
-  assert_called 'rm -rf -- /tmp/rdir'; assert_before 'setup-secrets.sh --generate' '^rsync -ai '
+  assert_called "rm -rf -- '/tmp/rdir'"; assert_before 'setup-secrets.sh --generate' '^rsync -ai '
   assert_not_out "PASSWORD" "no secret may pass through this machine"
 }
 test_secrets_that_are_still_missing_after_setup_stop_the_deploy() {
