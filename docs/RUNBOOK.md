@@ -29,7 +29,7 @@ the databases are backed up by `scripts/setup-backup.sh` to a USB drive (step 10
 3. **Tailscale.** Install it and run `sudo tailscale up`.
 4. **Data.** With a [backup](../modules/backup/README.md): skip steps 5 to 7 and use `backup/restore-server.sh`. It does packages, data, settings, databases and services in one go and was drilled on a VM. Plug in the backup drive, save the backup password from your password manager as `~/homeserver/appdata/backup/restic-password` (mode 600), and run `restore-server.sh --mode disaster` (plan) then `--apply`. Without a backup: start empty and continue with step 5.
 5. **Everything else, in one script:** from a clone of this repo, `scripts/bootstrap.sh` creates the folders and owners, copies the Prometheus, Loki, Alloy and Grafana configs and dashboards and the service files, sets Jellyfin's address, **asks for the passwords** (or generates them and shows them once; it never overwrites an existing file) and starts everything. Restoring from a backup? Put back the old env files first: the databases keep the passwords they were created with. `scripts/check.sh` then says "All good".
-6. **Or push from another computer:** run `scripts/deploy.sh` to preview the configured host and changes. After checking them, type `scripts/deploy.sh --apply --confirm-host user@address` with the intended destination. A mismatch stops before connecting. This creates missing password files, pulls images, restarts changed units and checks each service. Use the on-server installer for optional media companions.
+6. **Or push from another computer:** run `scripts/deploy.sh` to preview the configured host and changes. After checking them, type `scripts/deploy.sh --apply --confirm-host user@address` with the intended destination. A mismatch stops before connecting. This records the previous and intended unit state, creates missing password files, pulls images, restarts changed units and checks each service. The recovery record stays under `~/.local/state/<command>/deployments/` on the server.
 7. **Logs and dashboards are loaded from files** (`monitoring/grafana/provisioning`): nothing to import except dashboard 1860, if you want it.
 8. **Samba:** copy `host/smb.conf.example` to `/etc/samba/smb.conf` and review it (passwords and
    some lines were stripped), then `sudo smbpasswd -a <user>` and `sudo systemctl restart smbd`.
@@ -55,10 +55,11 @@ If `install.sh` reports a missing, invalid, untrusted or expired release signatu
 
 ## Rolling back
 
-- A bad deploy, fastest: the deployment saved the old units in `~/.config/containers/systemd.bak-<time>` on the server (the newest 5 are kept).
-  `rsync -a --delete --exclude='*.d' ~/.config/containers/systemd.bak-<time>/ ~/.config/containers/systemd/`, then
-  `systemctl --user daemon-reload`, then restart the units that changed (a copy plus `daemon-reload` alone does not restart anything;
-  tested: about 33 seconds). Run `scripts/drift.sh` afterwards: it will show the server differs from git until you also revert there (and may list pending restarts for units whose files you just restored).
+- A failed or bad deploy: use the deployment ID printed by `scripts/deploy.sh`. Preview the recorded state first:
+  `scripts/deploy.sh --rollback ID`. If it reports that the live files still match either the recorded previous or intended state, and you want to restore the previous unit files, run
+  `scripts/deploy.sh --rollback ID --apply --confirm-host user@address` with the same configured host. The command refuses if a managed file changed to an unrecorded state. It restores only the recorded Quadlet and auto-update timer files, reloads systemd, and restores which affected user services were active before deployment. It keeps machine-specific `*.d` overrides, secrets, images and application data. The record is retained so an interrupted rollback can be retried.
+- Rollback does not undo an application's data migration and does not remove images. If an updated Immich or Nextcloud image migrated its database, restore a verified backup instead of restarting the old image against the migrated database. A missing old image may need to be pulled from its registry; a failed restore or unit start remains recorded and needs manual diagnosis.
+- Run `scripts/drift.sh` after a rollback. The server will differ from git until you also revert or adjust the checkout and deploy the intended version.
 - A bad tag: `git revert <commit>`, then preview and run `scripts/deploy.sh --apply --confirm-host user@address`. Databases that already
   migrated forward (Immich, Nextcloud) cannot go back: restore their backup.
 - A bad Jellyfin auto-update: Podman rolls the unit back if it is not healthy after restart. To
