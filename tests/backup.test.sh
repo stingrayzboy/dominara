@@ -56,6 +56,8 @@ test_a_missing_repository_points_to_the_setup_script() { require_linux || return
 test_a_failed_dump_fails_the_backup_and_leaves_no_half_file() {
   require_linux || return 0; bk_world; export DUMP_FAIL=1; run bash "$B"; assert_rc 1
   assert_out "dumping the immich database failed"; assert_no_file "$SB/dumps/immich.sql.gz"; assert_not_called 'restic backup'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"operation":"backup"'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"outcome":"failed"'
   assert_eq 0 "$(ls "$SB/dumps" | wc -l | tr -d ' ')" "files left in dumps"
 }
 test_a_cut_off_dump_is_not_accepted() {

@@ -368,6 +368,8 @@ test_a_database_commit_followed_by_an_error_is_detected_and_resumed_without_a_se
 }
 test_a_failed_restart_keeps_recovery_state_and_retry_finishes_the_same_rotation() {
   dbworld; touch "$SB/restart-fails"; DB immich reset-password --yes; assert_rc 1; assert_err "Could not restart immich"; assert_file_has "$HS_APPDATA/immich/.dominara-password-rotation" "STATE=pending"
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"operation":"db-reset"'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"outcome":"failed"'
   local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; rm "$SB/restart-fails"; DB immich reset-password --yes; assert_rc 0; assert_eq "$pending" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; assert_no_file "$HS_APPDATA/immich/.dominara-password-rotation"
 }
 test_partial_nextcloud_env_promotion_keeps_and_reuses_the_same_credential() {

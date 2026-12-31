@@ -8,6 +8,7 @@
 # The password is never printed and never put on a command line. Never change a password by editing a file: that breaks the service (use reset-password).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/../lib/event-log.sh"
 case "${1:-}" in -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; exit 0 ;; esac
 app="${1:-}"; act="${2:-}"; [ $# -lt 2 ] || shift 2 || true
 yes=0; dry=0; out=""
@@ -88,6 +89,8 @@ case "$act" in
       if [ -t 0 ] && [ -t 1 ]; then printf 'Go ahead?  [y/N] '; read -r ans || ans=n; case "$ans" in y|Y|yes) ;; *) echo "Nothing was changed."; exit 1 ;; esac
       else echo "Nothing was changed. Run it again with --yes to confirm (it needs a person at a terminal, or --yes)." >&2; exit 1; fi
     fi
+    hs_event_start db-reset "$app" || true
+    trap 'hs_event_exit $?' EXIT
     # A crash can occur after the secret-free marker is created but before
     # either staged credential is durable. At that point the DB was not
     # touched; a legacy-length env password means a fresh rotation is safe.

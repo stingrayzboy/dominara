@@ -101,6 +101,20 @@ For Nextcloud, use `dominara db nextcloud reset-password`. Confirm the plan when
 
 If a reset reports that it kept a recovery state, rerun the same command after resolving the reported service or permission problem. Dominara keeps a private staged credential and a recovery marker under `~/homeserver/appdata/APP`; the marker contains only a pending state, never the credential. A retry checks the database first and reuses the staged credential when one exists. If interruption happened before staging, the database was not changed and a fresh rotation starts safely. Do not edit or remove the staged files or marker by hand. For Nextcloud, keep its container running while the reset updates `config.php`.
 
+### Operation history
+
+`dominara history` lists the latest 50 events. Filter by operation, module or service target, outcome, or UTC date; for example:
+
+```bash
+dominara history --limit 20
+dominara history --operation backup --outcome failed
+dominara history --target photos --since 2026-01-01
+```
+
+The log is local to the account that runs Dominara, at `~/.local/state/dominara/event-history.jsonl` (or `$XDG_STATE_HOME/dominara/event-history.jsonl` when set). Dominara restricts the directory to mode `700` and files to `600`. It keeps the current segment plus five rotated segments, each capped at 1 MiB. Events contain only a UTC timestamp, fixed operation name, module or service IDs, outcome, and random run ID. They never contain command arguments, environment values, service output, or secrets. A `started` record without a final outcome means the operation was interrupted or the process stopped before it could report completion. This history is operational context; it is not a backup, restore receipt, or proof that data is recoverable.
+
+Available filters are `--limit N` (1–1000), `--operation NAME`, `--target ID`, `--outcome started|succeeded|failed|interrupted`, and `--since YYYY-MM-DD`.
+
 ## When something stops working
 
 | Symptom | Start with |

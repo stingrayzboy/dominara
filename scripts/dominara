@@ -13,6 +13,7 @@
 #   <command> exec MODULE COMMAND   a module's own commands (for example: exec ai-server list)
 #   <command> update [--dry-run] [--yes]   refresh Dominara and package indexes; show available app changes
 #   <command> upgrade [--dry-run] [--yes]  apply available package and container updates
+#   <command> history [filters]      read recent lifecycle and maintenance events
 #   <command> apply [options]  apply your settings and module choice to the server (bootstrap.sh; options: --no-start, --no-secrets, --address IP)
 #   <command> version | help
 #   options on the screens: --plain (no colour or boxes), --dry-run (show the plan only), --yes (do not ask to confirm)
@@ -33,6 +34,7 @@ case "$sub" in
   exec) exec "$here/exec.sh" "$@" ;;
   update) exec "$here/update.sh" "$@" ;;
   upgrade) exec "$here/upgrade.sh" "$@" ;;
+  history) exec "$here/history.sh" "$@" ;;
   apply) exec "$here/bootstrap.sh" "$@" ;;
   version|--version|-V) echo "$HS_BRAND_NAME ($HS_BRAND_COMMAND) $(cat "$here/../.release-version" 2>/dev/null || git -C "$here/.." describe --tags --always 2>/dev/null || echo unknown)" ;;
   logo) . "$here/../lib/tui.sh"; tui_init; tui_logo ;;   # used by install.sh (first run) and by help

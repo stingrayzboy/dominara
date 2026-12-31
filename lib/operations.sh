@@ -134,7 +134,12 @@ op_begin() {
       if [ -n "$MOD_REQUIRES" ]; then echo "  Related modules (unchanged): $MOD_REQUIRES"; fi
       if op_dry_run "$@"; then exit 0; fi
       op_confirm "$module"
-      if [ "$scope" = system ]; then op_exec sudo systemctl "$verb" "${units[@]}"; fi
-      op_exec "${ctl[@]}" "$verb" "${units[@]}" ;;
+      . "$here/../lib/event-log.sh"
+      if [ "$scope" = system ]; then
+        hs_event_run "service-$verb" "$module" sudo systemctl "$verb" "${units[@]}" || exit 1
+      else
+        hs_event_run "service-$verb" "$module" "${ctl[@]}" "$verb" "${units[@]}" || exit 1
+      fi
+      exit 0 ;;
   esac
 }

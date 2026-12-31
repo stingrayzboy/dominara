@@ -34,6 +34,15 @@ test_discovery_and_service_controls_are_scoped() {
   assert_called 'journalctl --user .* -n 15 -p err -u ai-runtime.service -u ai-config.service'
 }
 
+test_confirmed_service_control_is_recorded() {
+  mkrepo; stub systemctl
+  run_pty --expect 'Type ai-server=>ai-server' -- bash "$FAKE/scripts/dominara" exec ai-server restart
+  assert_rc 0; assert_called 'systemctl --user restart ai-runtime.service ai-config.service$'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"operation":"service-restart"'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"target":"ai-server"'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"outcome":"succeeded"'
+}
+
 test_service_exit_codes_and_help() {
   mkrepo
   stub systemctl 'exit 3'

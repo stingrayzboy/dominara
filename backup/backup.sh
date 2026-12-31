@@ -8,6 +8,7 @@
 # A restic warning about unreadable files counts as a FAILED backup (status 2), not a success.
 set -uo pipefail
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load storage backup || exit 1   # the settings: see scripts/config.sh show
+. "$(dirname "$0")/../lib/event-log.sh"
 MOUNT="$BACKUP_MOUNT"
 export RESTIC_REPOSITORY="$MOUNT/restic"
 export RESTIC_PASSWORD_FILE
@@ -49,6 +50,8 @@ metrics() { # metrics STATUS   (0 ok, 1 failed, 2 finished with warnings)
   } > "$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f" && chmod 644 "$f"
 }
 fail() { log "FAILED: $*"; metrics 1; exit 1; }
+hs_event_start backup server || true
+trap 'hs_event_exit $?' EXIT
 
 # ---- gentleness: the first backup is the heaviest thing this small server does -----------------------------------------------
 # Never start while the system is being upgraded (the first real run froze the machine at the same moment unattended-upgrades was
@@ -143,7 +146,7 @@ if [ "$HS" = "$HOME/homeserver" ]; then
   done
 fi
 heat_guard & guard=$!
-trap 'kill "$guard" 2>/dev/null; pkill -CONT -x restic 2>/dev/null' EXIT
+trap 'rc=$?; kill "$guard" 2>/dev/null; pkill -CONT -x restic 2>/dev/null; hs_event_exit "$rc"' EXIT
 podman unshare restic backup --read-concurrency 1 --tag nightly --host homeserver \
   "${staging[@]}" \
   --exclude "$HS/appdata/*/postgres" --exclude "$HS/appdata/immich/model-cache" --exclude "$HS/appdata/immich/cache" \
