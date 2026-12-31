@@ -187,6 +187,13 @@ install|repair)
     for id in "${sysids[@]}"; do
       hs_mod_read "$id"; inst="$MOD_INSTALLER"
       [ -n "$inst" ] && [ -x "$HS_INSTALLERS/$inst" ] || { echo "$id has no installer script ($inst)." >&2; exit 1; }
+    done
+    if [ "$dry" = 0 ]; then
+      hs_op_begin "$cmd" "${ids[*]}" || exit 1
+      hs_op_write system-installing || exit 1
+    fi
+    for id in "${sysids[@]}"; do
+      hs_mod_read "$id"; inst="$MOD_INSTALLER"
       if [ "$dry" = 1 ]; then echo "$id: would run scripts/$inst ${pass[*]:-}"; continue; fi
       rm -f "$HS_CFG_MACHINE_DIR/removed/$id"; mkdir -p "$(hs_receipt_dir)"; pre=""; for pk in $MOD_SYS_PACKAGES; do _hs_pkg_installed "$pk" && pre="$pre $pk"; done
       [ -f "$(hs_receipt_dir)/$id.pre" ] || printf 'PRE_PACKAGES="%s"\n' "${pre# }" > "$(hs_receipt_dir)/$id.pre"
@@ -196,6 +203,7 @@ install|repair)
         echo "$id is installed."
       else echo "$inst did not finish, so $id is not recorded as installed. Run the command again after reading what it said." >&2; [ -f "$(hs_receipt_dir)/$id.receipt" ] || rm -f "$(hs_receipt_dir)/$id.pre"; exit 1; fi
     done
+    [ "$dry" = 1 ] || hs_op_write system-installed || exit 1
     [ "${#cont[@]}" -gt 0 ] || exit 0
     ids=("${cont[@]}")
   fi
@@ -214,7 +222,7 @@ install|repair)
   [ -n "$words" ] || { echo "Nothing to install here." >&2; exit 1; }
   show_choice
   if [ "$dry" = 1 ]; then echo "(dry run: nothing was written or installed)"; exit 0; fi
-  hs_op_begin "$cmd" "${ids[*]}" || exit 1
+  [ "${HS_OP_ACTIVE:-0}" = 1 ] || hs_op_begin "$cmd" "${ids[*]}" || exit 1
   hs_op_write installing || exit 1
   store_choice || exit 1
   exec "$here/bootstrap.sh" "${pass[@]}" ;;
@@ -224,6 +232,7 @@ remove)
   [ -z "$copy_to" ] || [ "$del" = 1 ] || { echo "--copy-to goes with --delete-data (nothing is deleted otherwise)." >&2; exit 2; }
   [ "$forget" = 0 ] || [ "$all" = 1 ] || { echo "--forget goes with --all." >&2; exit 2; }
   mode=keep; [ "$del" = 0 ] || mode=delete
+  action=remove-keep; [ "$mode" = delete ] && action=remove-delete
   targets=""
   if [ "$all" = 1 ]; then
     for id in $(printf '%s\n' $all_ids | sed '1!G;h;$!d'); do
@@ -240,6 +249,19 @@ remove)
     done
   fi
   targets="${targets# }"
+  requested_targets="$targets"
+  # --all must retry the exact batch already recorded, including modules
+  # whose removal completed before the interrupted process stopped.
+  if [ "$all" = 1 ] && [ -f "$(hs_op_journal)" ]; then
+    old_action="$(sed -n 's/^ACTION=//p' "$(hs_op_journal)" | head -1)"
+    old_targets="$(sed -n 's/^TARGETS=//p' "$(hs_op_journal)" | head -1)"
+    if [ "$old_action" = "$action" ]; then
+      for id in $targets; do
+        case " $old_targets " in *" $id "*) ;; *) echo "The installed modules no longer match the interrupted --all removal. Read $(hs_op_journal) and finish that operation before removing newly installed modules." >&2; exit 1 ;; esac
+      done
+      requested_targets="$old_targets"
+    fi
+  fi
   present=""; for id in $targets; do
     st="$(hs_mod_state "$qdir" "$udir" "$id")"
     if [ -f "$HS_CFG_MACHINE_DIR/removed/$id" ] && [ ! -f "$(hs_lc_marker "$id")" ]; then
@@ -248,7 +270,13 @@ remove)
     elif [ "$st" = found ] && [ ! -f "$(hs_lc_marker "$id")" ]; then echo "$id: the package is on this server, but nothing was set up by this project, so there is nothing to remove (it is left as it is)."
     elif [ "$st" = absent ] && [ ! -f "$(hs_lc_marker "$id")" ]; then echo "$id is not installed: nothing to remove."; else present="$present $id"; fi
   done
-  targets="${present# }"; [ -n "$targets" ] || exit 0
+  targets="${present# }"
+  if [ -z "$targets" ]; then
+    [ -f "$(hs_op_journal)" ] || exit 0
+    hs_op_begin "$action" "$requested_targets" || exit 1
+    echo "Every module in the interrupted removal is already removed."
+    exit 0
+  fi
   # a module another installed module needs cannot go while that one stays
   for id in $targets; do
     for other in $all_ids; do
@@ -283,8 +311,7 @@ remove)
     echo "Some steps need administrator rights (marked in the plan)."
     sudo -n true 2>/dev/null || sudo -v || { echo "No administrator rights: nothing was changed." >&2; exit 1; }
   fi
-  action=remove-keep; [ "$mode" = delete ] && action=remove-delete
-  hs_op_begin "$action" "$targets" || exit 1
+  hs_op_begin "$action" "$requested_targets" || exit 1
   hs_op_write removing || exit 1
   # Even inferred receipts are writes. Authorize the entire batch first.
   for id in $targets; do
