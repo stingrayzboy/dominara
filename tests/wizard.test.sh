@@ -299,10 +299,11 @@ dbworld() {
   : > "$SB/cmds.log"; : > "$SB/db-updates"; : > "$SB/server-statements.log"; rm -f "$SB/psql-fails" "$SB/psql-after-fails" "$SB/php-fails" "$SB/restart-fails"
   stub podman 'echo "podman $*" >> "$SB/cmds.log"; case "$1" in
       ps) cat "$SB/ps" ;;
+      inspect) if [ -f "$SB/health-fails" ]; then echo unhealthy; else echo healthy; fi ;;
       exec) case "$*" in
         *" php -r "*) pw="$(cat)"; [ ! -f "$SB/php-fails" ] || exit 1; printf "%s\n" "$pw" > "$SB/config-password"; printf ok ;;
         *"select 1"*) role=immich; case "$*" in *oc_admin*) role=oc_admin ;; *nextcloud*) role=nextcloud ;; esac; [ "${PGPASSWORD:-}" = "$(cat "$SB/role-$role")" ] || exit 1; echo 1 ;;
-        *psql*) [ ! -f "$SB/psql-fails" ] || exit 1; applied=0; while IFS= read -r line; do case "$line" in "BEGIN;"|"COMMIT;") echo "$line" >> "$SB/server-statements.log" ;; *password*) role="${line##* }"; echo "password-command $role" >> "$SB/server-statements.log"; IFS= read -r pw; IFS= read -r confirm; [ "$pw" = "$confirm" ] || exit 1; printf "%s\n" "$pw" > "$SB/role-$role"; applied=1 ;; esac; done; [ "$applied" = 0 ] || echo update >> "$SB/db-updates"; if [ -f "$SB/psql-after-fails" ]; then exit 1; else exit 0; fi ;;
+        *psql*) if [ -f "$SB/pause-psql" ]; then touch "$SB/psql-entered"; while [ ! -f "$SB/psql-release" ]; do sleep 0.05; done; fi; [ ! -f "$SB/psql-fails" ] || exit 1; applied=0; while IFS= read -r line; do case "$line" in "BEGIN;"|"COMMIT;") echo "$line" >> "$SB/server-statements.log" ;; *password*) role="${line##* }"; echo "password-command $role" >> "$SB/server-statements.log"; IFS= read -r pw; IFS= read -r confirm; [ "$pw" = "$confirm" ] || exit 1; printf "%s\n" "$pw" > "$SB/role-$role"; applied=1 ;; esac; done; [ "$applied" = 0 ] || echo update >> "$SB/db-updates"; if [ -f "$SB/psql-after-fails" ]; then exit 1; else exit 0; fi ;;
         *pg_dump*) [ -f "$SB/dump-empty" ] || echo "-- dump of the database" ;;
       esac ;;
     esac; exit 0'
@@ -372,8 +373,42 @@ test_a_failed_restart_keeps_recovery_state_and_retry_finishes_the_same_rotation(
   assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"outcome":"failed"'
   local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; rm "$SB/restart-fails"; DB immich reset-password --yes; assert_rc 0; assert_eq "$pending" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; assert_no_file "$HS_APPDATA/immich/.dominara-password-rotation"
 }
+test_health_failure_keeps_the_rotation_recoverable_until_the_app_is_healthy() {
+  dbworld; touch "$SB/health-fails"
+  DB immich reset-password --yes; assert_rc 1; assert_err "application health is unhealthy"
+  assert_file_has "$HS_APPDATA/immich/.dominara-password-rotation" "PHASE=database-updated"
+  assert_file "$HS_APPDATA/immich/postgres.env.rotation.pending"
+  rm -f "$SB/health-fails"
+  DB immich reset-password --yes; assert_rc 0; assert_no_file "$HS_APPDATA/immich/.dominara-password-rotation"
+  assert_no_file "$HS_APPDATA/immich/postgres.env.rotation.pending"
+}
+test_copy_before_stage_update_cannot_be_mistaken_for_a_completed_rotation() {
+  dbworld
+  local old=0123456789ABCDEF0123456789ABCDEF real_python3
+  printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_USER=immich\nPOSTGRES_DB=immich\n' "$old" > "$HS_APPDATA/immich/postgres.env"
+  printf 'DB_PASSWORD=%s\nDB_USERNAME=immich\n' "$old" > "$HS_APPDATA/immich/server.env"
+  printf '%s\n' "$old" > "$SB/role-immich"
+  real_python3="$(PATH="$ORIG_PATH" command -v python3)"; export TEST_REAL_PYTHON3="$real_python3"
+  stub python3 'if [ "$1" = "-c" ] && [ -f "$SB/python-fails" ]; then rm -f "$SB/python-fails"; exit 79; fi; exec "$TEST_REAL_PYTHON3" "$@"'
+  touch "$SB/python-fails"
+  DB immich reset-password --yes; assert_rc 1; assert_err "Could not stage the database credential"
+  assert_no_file "$HS_APPDATA/immich/postgres.env.rotation.pending"
+  DB immich reset-password --yes; assert_rc 0
+  local current; current="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"
+  assert_ne "$old" "$current" "retry must create a new credential after an interrupted copy"
+  assert_eq "$current" "$(cat "$SB/role-immich")"
+}
+test_concurrent_password_rotations_are_serialized_by_the_lifecycle_lock() {
+  require_linux || return 0; dbworld; touch "$SB/pause-psql"
+  env HS_APPDATA="$HS_APPDATA" bash "$FAKE/scripts/db.sh" immich reset-password --yes > "$SB/first.out" 2> "$SB/first.err" & local pid=$!
+  for _ in $(seq 1 200); do [ -f "$SB/psql-entered" ] && break; sleep 0.05; done
+  assert_file "$SB/psql-entered"
+  DB immich reset-password --yes; assert_rc 1; assert_err "Another module operation is running"
+  touch "$SB/psql-release"; wait "$pid"; assert_eq 0 "$?" "the first rotation completes"
+  assert_eq 1 "$(wc -l < "$SB/db-updates" | tr -d ' ')" "only one rotation reached the database"
+}
 test_partial_nextcloud_env_promotion_keeps_and_reuses_the_same_credential() {
-  dbworld; TEST_REAL_MV="$(PATH="$ORIG_PATH" command -v mv)"; export TEST_REAL_MV; stub mv 'case "$2" in *server.env.rotation.pending) if [ -f "$SB/mv-fails" ]; then rm "$SB/mv-fails"; exit 1; fi ;; esac; "$TEST_REAL_MV" "$@"'; touch "$SB/mv-fails"
+  dbworld; TEST_REAL_MV="$(PATH="$ORIG_PATH" command -v mv)"; export TEST_REAL_MV; stub mv 'for arg in "$@"; do case "$arg" in */nextcloud/server.env) if [ -f "$SB/mv-fails" ]; then rm "$SB/mv-fails"; exit 1; fi ;; esac; done; "$TEST_REAL_MV" "$@"'; touch "$SB/mv-fails"
   DB nextcloud reset-password --yes; assert_rc 1; assert_err "one env file remains staged"; assert_file_has "$HS_APPDATA/nextcloud/.dominara-password-rotation" "STATE=pending"
   local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/server.env.rotation.pending")"; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/postgres.env")"; assert_eq "$pending" "$(cat "$SB/config-password")"
   DB nextcloud reset-password --yes; assert_rc 0; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/server.env")"; assert_eq "$pending" "$(cat "$SB/role-oc_admin")"; assert_no_file "$HS_APPDATA/nextcloud/.dominara-password-rotation"
