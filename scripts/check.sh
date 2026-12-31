@@ -8,10 +8,6 @@ root="$(cd "$(dirname "$0")/.." && pwd)"; q="$root/quadlet"; optional_dir="$root
 hs_services_validate "$q" || exit 1
 hs_optional_validate "$root" || exit 1
 enabled_units="$(hs_services_enabled_units "$root")"
-if [ -z "$enabled_units" ]; then
-  echo "No service is chosen on this server, so there is nothing to check. (scripts/module.sh status shows what is installed)"
-  exit 0
-fi
 enabled_words="$(printf '%s\n' "$enabled_units" | tr '\n' ' ')"
 set -- $(hs_services_expected "$q" "$root"); want_n=$1; want_h=$2
 expected_names=""; health_names=""

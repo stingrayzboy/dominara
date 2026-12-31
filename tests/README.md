@@ -141,7 +141,7 @@ GitHub Actions still checks pushed changes independently.
 | `module.test.sh` | module discovery and receipts, plus lifecycle lock contention, recovery after signals and simulated process death, and refusal of a different operation while recovery is pending |
 | `bootstrap.test.sh` | `bootstrap.sh`: folders, units, configs, address detection, idempotence; the storage check runs first and a failure stops everything; the weekly auto-update timer is installed and switched on |
 | `preflight.test.sh` | `preflight.sh` against pretend disks: unassigned LVM space, an unpartitioned tail, a filesystem smaller than its volume, read-only, low space, unmounted fstab drives, dangling links |
-| `deploy.test.sh` | `deploy.sh`: dry run, `--apply` order (backup, copy, pre-pull, restart), optional units, secrets created on the server |
+| `deploy.test.sh` | `deploy.sh`: dry run, staged previous and intended deployment manifests, per-step failure reporting, guarded rollback, refusal of unmanaged edits, interrupted rollback retry, preservation of overrides and application data, optional units and server-side secrets |
 | `drift.test.sh` | `drift.sh`: what counts as drift, optional files, secret masking |
 | `backup.test.sh` | `backup.sh`: dumps, failure statuses, heat guard, upgrade wait, metrics |
 | `restore.test.sh` | `restore.sh`: never overwrites live data, dump checks, the confirmation and the order of a database load |

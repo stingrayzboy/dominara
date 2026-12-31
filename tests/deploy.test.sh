@@ -5,9 +5,14 @@ JELLY_IMG="$(sed -n 's/^Image=//p' "$REPO/quadlet/jellyfin.container" | head -1)
 
 setup() {
   mkrepo; D="$FAKE/scripts/deploy.sh"; export HOMESERVER=tester@192.0.2.10
+  : > "$SB/unitplan"; : > "$SB/deploy-files"; : > "$SB/completed"
   stub ssh 'case "$*" in
     *"for f in"*) cat "$SB/missing" 2>/dev/null ;;
     *"mktemp -d"*) echo /tmp/rdir ;;
+    *"bash -s -- units "*) cat "$SB/unitplan" ;;
+    *"bash -s -- files "*) cat "$SB/deploy-files" ;;
+    *"bash -s -- mark "*) echo prepared > "$SB/completed" ;;
+    *"completed.log"*) cat "$SB/completed" ;;
     *setup-secrets.sh*) [ -n "$KEEP_MISSING" ] || rm -f "$SB/missing" ;;
     *"podman ps"*) printf "jellyfin\tUp 2 minutes\n" ;;
   esac; exit 0'
@@ -19,7 +24,19 @@ setup() {
 }
 dry()   { run bash "$D" "$@"; }
 apply() { run bash "$D" --apply --confirm-host tester@192.0.2.10 "$@"; }
-changed() { printf '%s\n' "$@" | sed 's/^/>f.st...... /' > "$SB/changes_apply"; cp "$SB/changes_apply" "$SB/changes_dry"; }
+changed() {
+  local f unit image
+  printf '%s\n' "$@" | sed 's/^/>f.st...... /' > "$SB/changes_apply"; cp "$SB/changes_apply" "$SB/changes_dry"
+  : > "$SB/unitplan"; : > "$SB/deploy-files"
+  for f in "$@"; do
+    printf 'quadlet/%s\n' "$f" >> "$SB/deploy-files"
+    case "$f" in *.container)
+      unit="${f%.container}"; image="$(sed -n 's/^Image=//p' "$REPO/quadlet/$f" | head -1)"
+      printf '%s\t1:1\t1\t%s\t%s\n' "$unit" "$image" "$image" >> "$SB/unitplan"
+      ;;
+    esac
+  done
+}
 
 test_needs_the_server_address() { require_linux || return 0; setup; unset HOMESERVER; dry; assert_rc 1; assert_err "set HOMESERVER"; }
 test_remote_writes_require_exact_target_before_connecting() {
@@ -41,7 +58,12 @@ test_failed_preview_never_proceeds_to_apply() {
 }
 test_every_restarted_service_must_be_active() {
   require_linux || return 0; setup; changed grafana.container jellyfin.container
-  stub ssh 'case "$*" in *"is-active --quiet jellyfin.service") exit 3 ;; esac; exit 0'
+  stub ssh 'case "$*" in
+    *"mktemp -d"*) echo /tmp/rdir ;;
+    *"bash -s -- units "*) cat "$SB/unitplan" ;;
+    *"bash -s -- files "*) cat "$SB/deploy-files" ;;
+    *"is-active --quiet jellyfin.service") exit 3 ;;
+  esac; exit 0'
   apply; assert_rc 1; assert_err "Could not verify jellyfin.service"; assert_not_out "Verified active services"
   assert_called 'is-active --quiet grafana.service'
   assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"operation":"deploy"'
@@ -80,13 +102,97 @@ test_an_enabled_optional_unit_that_does_not_exist_is_an_error() {
 }
 test_apply_backs_up_then_copies_then_restarts_only_what_changed() {
   require_linux || return 0; setup; changed jellyfin.container; apply; assert_rc 0
-  assert_called 'cp -a .config/containers/systemd .config/containers/systemd.bak-[0-9]{8}-[0-9]{6}'
+  assert_called 'bash -s -- prepare [0-9]{8}T[0-9]{6}Z-[0-9]+ tester@192.0.2.10 /tmp/rdir/stage /tmp/rdir/timer'
   assert_called 'daemon-reload'; assert_called 'systemctl --user restart jellyfin.service$'
   assert_not_called 'restart.*grafana'
-  assert_before 'cp -a' '^rsync -ai '; assert_before '^rsync -ai ' 'daemon-reload'; assert_before 'daemon-reload' 'restart jellyfin'
+  assert_before 'bash -s -- prepare' '^rsync -ai '; assert_before '^rsync -ai ' 'daemon-reload'; assert_before 'daemon-reload' 'restart jellyfin'
   assert_out "container health"
 }
-test_old_backups_are_pruned_to_five() { require_linux || return 0; setup; changed jellyfin.container; apply; assert_called "tail -n \+6"; }
+test_successful_deploy_keeps_a_completed_recovery_record() {
+  require_linux || return 0; setup; changed jellyfin.container; apply; assert_rc 0
+  assert_called 'bash -s -- complete [0-9]{8}T[0-9]{6}Z-[0-9]+'
+  assert_out 'Recovery record:'
+}
+test_copy_failure_reports_the_failed_step_and_completed_steps() {
+  require_linux || return 0; setup; changed jellyfin.container
+  stub rsync 'case "$1" in -ai) echo "simulated unit copy failure" >&2; exit 23 ;; esac; exit 0'
+  apply; assert_rc 23
+  assert_err 'Deployment .* failed during: copying intended unit files'
+  assert_err 'Completed steps: prepared.'
+  assert_out 'Inspect with: scripts/deploy.sh --rollback'
+}
+
+transaction_setup() {
+  setup; passthrough rsync; T="$FAKE/scripts/deploy-transaction.sh"
+  Q="$HOME/.config/containers/systemd"; TIMER="$HOME/.config/systemd/user/podman-auto-update.timer.d"
+  mkdir -p "$Q/jellyfin.container.d" "$TIMER" "$SB/active" "$SB/stage" "$SB/timer-stage" "$HOME/homeserver/data"
+  printf 'Image=example/old:1\nContainerName=jellyfin\n' > "$Q/jellyfin.container"
+  printf 'UserValue=keep\n' > "$Q/jellyfin.container.d/override.conf"
+  printf 'OnCalendar=weekly\n' > "$TIMER/schedule.conf"
+  printf 'keep\n' > "$HOME/homeserver/data/important.txt"
+  touch "$SB/active/jellyfin.service"
+  printf 'Image=example/new:2\nContainerName=jellyfin\n' > "$SB/stage/jellyfin.container"
+  printf 'Image=example/grafana:3\nContainerName=grafana\n' > "$SB/stage/grafana.container"
+  printf 'OnCalendar=daily\n' > "$SB/timer-stage/schedule.conf"
+  stub systemctl 'case "$*" in
+    *"is-active --quiet"*) unit="${@: -1}"; [ -f "$SB/active/$unit" ] && exit 0 || exit 3 ;;
+    *" stop "*) rm -f "$SB/active/${@: -1}" ;;
+    *" start "*) if [ -f "$SB/fail-start" ]; then rm -f "$SB/fail-start"; exit 17; fi; touch "$SB/active/${@: -1}" ;;
+  esac; exit 0'
+  TX=20261231T120000Z-501
+}
+tx_prepare() { run bash "$T" prepare "$TX" "$HOMESERVER" "$SB/stage" "$SB/timer-stage"; }
+
+test_recovery_record_captures_previous_intended_files_units_and_images() {
+  require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
+  local record="$HOME/.local/state/dominara/deployments/$TX"
+  assert_file_has "$record/manifest" 'STATE=prepared'
+  assert_file_has "$record/plan.tsv" 'quadlet/jellyfin.container'
+  assert_file_has "$record/units.tsv" 'jellyfin'
+  assert_file_has "$record/images.tsv" 'example/old:1'
+  assert_file_has "$record/images.tsv" 'example/new:2'
+  run bash "$T" mark "$TX" files-copied; assert_rc 0
+  run bash "$T" fail "$TX" restarting-services 17; assert_rc 0
+  assert_file_has "$record/manifest" 'STATE=failed'
+  assert_file_has "$record/manifest" 'FAILED_STEP=restarting-services'
+  assert_file_has "$record/completed.log" 'files-copied'
+}
+
+test_rollback_after_a_partial_apply_restores_units_but_keeps_overrides_and_data() {
+  require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
+  local record="$HOME/.local/state/dominara/deployments/$TX"
+  cp "$record/intended/quadlet/jellyfin.container" "$Q/jellyfin.container"
+  touch "$SB/active/grafana.service"
+  run bash "$T" preview "$TX"; assert_rc 0; assert_out 'previous or intended state'
+  run bash "$T" rollback "$TX"; assert_rc 0
+  assert_file_has "$Q/jellyfin.container" 'example/old:1'
+  assert_no_file "$Q/grafana.container"
+  assert_file_has "$Q/jellyfin.container.d/override.conf" 'UserValue=keep'
+  assert_file_has "$TIMER/schedule.conf" 'OnCalendar=weekly'
+  assert_file_has "$HOME/homeserver/data/important.txt" 'keep'
+  assert_file_has "$record/manifest" 'STATE=rolled_back'
+}
+
+test_rollback_refuses_unrecorded_unit_edits_without_changing_them() {
+  require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
+  printf 'Image=example/user-edit:9\n' > "$Q/jellyfin.container"
+  run bash "$T" preview "$TX"; assert_rc 1; assert_err 'changed after the deployment'
+  assert_file_has "$Q/jellyfin.container" 'example/user-edit:9'
+  assert_not_called 'systemctl --user stop|systemctl --user start'
+}
+
+test_interrupted_rollback_can_be_retried_after_service_start_fails() {
+  require_linux || return 0; transaction_setup; tx_prepare; assert_rc 0
+  local record="$HOME/.local/state/dominara/deployments/$TX"
+  cp "$record/intended/quadlet/jellyfin.container" "$Q/jellyfin.container"
+  touch "$SB/active/jellyfin.service" "$SB/fail-start"
+  run bash "$T" rollback "$TX"; assert_rc 17
+  assert_file_has "$record/manifest" 'STATE=rolling_back'
+  assert_file_has "$Q/jellyfin.container" 'example/old:1'
+  run bash "$T" rollback "$TX"; assert_rc 0
+  assert_file_has "$record/manifest" 'STATE=rolled_back'
+  assert_file "$SB/active/jellyfin.service"
+}
 test_images_are_pulled_before_the_restart() {
   require_linux || return 0; setup; changed jellyfin.container; apply; assert_rc 0
   assert_called "podman image exists '$JELLY_IMG' \|\| podman pull -q '$JELLY_IMG'"; assert_before "podman image exists" "restart jellyfin"
@@ -116,12 +222,12 @@ test_nothing_changed_means_no_restart() {
 test_missing_secret_files_are_created_on_the_server_not_here() {
   require_linux || return 0; setup; echo "homeserver/appdata/grafana/grafana.env" > "$SB/missing"; changed jellyfin.container; apply; assert_rc 0
   assert_out "do not exist on the server yet"; assert_called 'scp .*setup-secrets.sh'; assert_called 'setup-secrets.sh --generate --templates /tmp/rdir'
-  assert_called 'rm -rf /tmp/rdir'; assert_before 'setup-secrets.sh --generate' 'cp -a'
+  assert_called 'rm -rf -- /tmp/rdir'; assert_before 'setup-secrets.sh --generate' '^rsync -ai '
   assert_not_out "PASSWORD" "no secret may pass through this machine"
 }
 test_secrets_that_are_still_missing_after_setup_stop_the_deploy() {
   require_linux || return 0; setup; export KEEP_MISSING=1; echo "homeserver/appdata/grafana/grafana.env" > "$SB/missing"; changed jellyfin.container; apply
-  assert_rc 1; assert_out "Still missing after setup"; assert_not_called 'restart'; assert_not_called 'cp -a'
+  assert_rc 1; assert_out "Still missing after setup"; assert_not_called 'restart'; assert_not_called '^rsync -ai '
 }
 test_the_timer_dropin_is_synced_too() {
   require_linux || return 0; setup; changed jellyfin.container; apply; assert_called 'rsync -a --checksum systemd-user/podman-auto-update.timer.d/'

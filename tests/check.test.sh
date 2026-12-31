@@ -3,13 +3,6 @@
 . "$(dirname "$0")/lib.sh"
 C="$REPO/scripts/check.sh"
 
-check_repo() {
-  if [ -z "${FAKE:-}" ] || [ ! -d "$FAKE" ]; then
-    mkrepo
-    C="$FAKE/scripts/check.sh"
-  fi
-}
-
 default_rows() {
   cat <<'ROWS'
 jellyfin|running|Up 3 hours (healthy)
@@ -29,7 +22,6 @@ ROWS
 }
 
 world() {
-  check_repo
   export T_ROWS="$1"; shift
   stub podman 'case "$*" in
     "exec prometheus wget "*) [ "${CODE_9090:-200}" = 200 ] ;;
@@ -90,7 +82,6 @@ jellyfin|running|Up 3 hours (healthy)"; run bash "$C"; assert_rc 1; assert_out "
 }
 
 test_an_enabled_optional_service_is_expected() {
-  check_repo
   printf '[Container]\nImage=example/extra:1\nContainerName=extra\nHealthCmd=true\n' > "$FAKE/optional/extra.container"
   printf 'extra\n' > "$FAKE/optional/enabled"
   usercfg services 'SERVICES_ENABLED="loki alloy"'
@@ -105,7 +96,6 @@ ROWS
 }
 
 test_optional_services_enabled_in_settings_are_expected() {
-  check_repo
   printf '[Container]\nImage=example/extra:1\nContainerName=extra\nHealthCmd=true\n' > "$FAKE/optional/extra.container"
   usercfg services 'SERVICES_ENABLED="loki alloy"' 'SERVICES_OPTIONAL="extra"'
   world "$(cat <<'ROWS'
@@ -119,7 +109,6 @@ ROWS
 }
 
 test_an_available_optional_service_is_intentionally_disabled_until_selected() {
-  check_repo
   printf '[Container]\nImage=example/extra:1\nContainerName=extra\nHealthCmd=true\n' > "$FAKE/optional/extra.container"
   usercfg services 'SERVICES_ENABLED="loki alloy"'
   world "$(cat <<'ROWS'
@@ -154,13 +143,13 @@ test_ports_still_follow_settings_and_a_failed_endpoint_still_fails() {
   assert_called 'curl .*http://127.0.0.1:8920/health'; assert_called 'curl .*http://127.0.0.1:3300/api/health'
   assert_not_called 'curl .*:8096/'; assert_not_called 'curl .*:3000/'
   assert_out "port 8920"; assert_out "http://192.168.1.50:8920"
-  world "$(default_rows)" 3300=503; run bash "$C"; assert_rc 1; assert_out "NOT YET"; assert_out "503"
+  world "$(default_rows)" 3000=503; run bash "$C"; assert_rc 1; assert_out "NOT YET"; assert_out "503"
   echo "$O" | grep -E 'Grafana' | grep -q 'NOT YET' || _fail "the line for Grafana should say NOT YET"
   echo "$O" | grep -E 'Jellyfin' | grep -q 'OK' || _fail "Jellyfin is up and should say OK"
 }
 
 test_prometheus_internal_readiness_failure_is_still_reported() {
-  world "$(default_rows)" 9090=502; run bash "$C"; assert_rc 1; assert_out "Prometheus  internal   NOT YET"; assert_out "Not all up yet"
+  world "$(default_rows)" 9090=502; run bash "$C"; assert_rc 1; assert_out "Prometheus   internal   NOT YET"; assert_out "Not all up yet"
 }
 
 usercfg() { local g="$1"; shift; mkdir -p "$HOME/.config/homeserver"; printf '%s\n' "$@" > "$HOME/.config/homeserver/$g.conf"; }
