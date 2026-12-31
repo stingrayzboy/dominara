@@ -44,6 +44,8 @@ test_every_restarted_service_must_be_active() {
   stub ssh 'case "$*" in *"is-active --quiet jellyfin.service") exit 3 ;; esac; exit 0'
   apply; assert_rc 1; assert_err "Could not verify jellyfin.service"; assert_not_out "Verified active services"
   assert_called 'is-active --quiet grafana.service'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"operation":"deploy"'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"outcome":"failed"'
 }
 test_dry_run_changes_nothing_and_says_so() {
   require_linux || return 0; setup; dry; assert_rc 0

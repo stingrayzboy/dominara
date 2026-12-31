@@ -4,6 +4,7 @@
 #   scripts/upgrade.sh --dry-run        show the plan; change nothing
 #   scripts/upgrade.sh --yes            apply without a prompt
 set -euo pipefail
+. "$(dirname "$0")/../lib/event-log.sh"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 dry=0; yes=0; brief=0
 while [ "$#" -gt 0 ]; do
@@ -192,6 +193,9 @@ if [ "$yes" = 0 ]; then
   read -r answer || answer=n
   case "$answer" in y|Y|yes|YES) ;; *) echo "No app units, images or services were changed."; exit 0 ;; esac
 fi
+
+hs_event_start upgrade server || true
+trap 'hs_event_exit $?' EXIT
 
 if [ "$package_updates" = 1 ] && [ "$package_apply" = 1 ]; then
   echo 'Applying the simulated APT upgrade plan.'

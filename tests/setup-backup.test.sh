@@ -147,6 +147,7 @@ usercfg() { local g="$1"; shift; mkdir -p "$HOME/.config/homeserver"; printf '%s
 test_the_settings_loader_and_defaults_are_installed_next_to_the_backup_scripts() {
   require_linux || return 0; setup; sb --generate; assert_rc 0
   assert_file "$HOME/homelab/lib/config.sh"; local f; for f in "$REPO"/config/*.example.conf; do assert_file "$HOME/homelab/config/$(basename "$f")"; done
+  assert_file "$HOME/homelab/lib/event-log.sh"; assert_file "$HOME/homelab/event-history.py"
   assert_eq "$(sum_of "$REPO/lib/config.sh")" "$(sum_of "$HOME/homelab/lib/config.sh")" "the installed loader differs from git"
 }
 test_the_mount_default_and_the_password_file_come_from_the_settings() {

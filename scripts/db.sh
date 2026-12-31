@@ -8,6 +8,7 @@
 # The password is never printed and never put on a command line. Never change a password by editing a file: that breaks the service (use reset-password).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/../lib/event-log.sh"
 case "${1:-}" in -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; exit 0 ;; esac
 app="${1:-}"; act="${2:-}"; [ $# -lt 2 ] || shift 2 || true
 yes=0; dry=0; out=""
@@ -44,6 +45,9 @@ case "$act" in
       if [ -t 0 ] && [ -t 1 ]; then printf 'Go ahead?  [y/N] '; read -r ans || ans=n; case "$ans" in y|Y|yes) ;; *) echo "Nothing was changed."; exit 1 ;; esac
       else echo "Nothing was changed. Run it again with --yes to confirm (it needs a person at a terminal, or --yes)." >&2; exit 1; fi
     fi
+    hs_event_start db-reset "$app" || true
+    trap 'hs_event_exit $?' EXIT
+    operation_status=0
     newpw="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)"; [ "${#newpw}" = 32 ] || { echo "Could not make a password. Nothing was changed." >&2; exit 1; }
     ts="$(date +%s)"; cp -p "$pgenv" "$pgenv.new.$ts"; cp -p "$appenv" "$appenv.new.$ts"
     sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$newpw/" "$pgenv.new.$ts"; sed -i "s/^$appkey=.*/$appkey=$newpw/" "$appenv.new.$ts"
@@ -60,17 +64,19 @@ $(printf "ALTER USER oc_admin PASSWORD '%s';\n" "$newpw")"
       php_edit='$p = trim(fgets(STDIN)); $f = "/var/www/html/config/config.php"; $c = file_get_contents($f); $n = preg_replace("/(\x27dbpassword\x27\s*=>\s*)\x27[^\x27]*\x27/", "\${1}\x27" . $p . "\x27", $c, 1, $cnt); if ($cnt !== 1) { fwrite(STDERR, "no dbpassword line\n"); exit(1); } file_put_contents($f, $n); echo "ok";'
       if running nextcloud; then
         if [ "$(printf '%s\n' "$newpw" | podman exec -i -u www-data nextcloud php -r "$php_edit" 2>/dev/null)" = ok ]; then echo "Updated the copy in Nextcloud's config.php."
-        else echo "WARNING: Nextcloud's config.php still has the old password. Run reset-password again; it sets everything together." >&2; fi
-      else echo "WARNING: Nextcloud is not running, so its config.php still has the old password. Start it and run reset-password again." >&2; fi
+        else echo "WARNING: Nextcloud's config.php still has the old password. Run reset-password again; it sets everything together." >&2; operation_status=1; fi
+      else echo "WARNING: Nextcloud is not running, so its config.php still has the old password. Start it and run reset-password again." >&2; operation_status=1; fi
     fi
     mv -f "$pgenv.new.$ts" "$pgenv" && mv -f "$appenv.new.$ts" "$appenv" || { echo "The database has the new password but the files could not be written. Run:  $0 $app reset-password --yes  again to set them together." >&2; unset newpw; exit 1; }
     # proof: the password is only enforced on a connection over the network address (inside the container the loopback is trusted)
-    if PGPASSWORD="$newpw" podman exec -i -e PGPASSWORD "$ctr" sh -c "psql -h \"\$(hostname -i)\" -U '$dbuser' -d '$dbname' -tAc 'select 1'" 2>/dev/null | grep -qx 1; then echo "The new password works: checked over the network address."; else echo "WARNING: the new password did not pass the check. Run reset-password again." >&2; fi
+    if PGPASSWORD="$newpw" podman exec -i -e PGPASSWORD "$ctr" sh -c "psql -h \"\$(hostname -i)\" -U '$dbuser' -d '$dbname' -tAc 'select 1'" 2>/dev/null | grep -qx 1; then echo "The new password works: checked over the network address."; else echo "WARNING: the new password did not pass the check. Run reset-password again." >&2; operation_status=1; fi
     if [ "$app" = nextcloud ]; then
-      if PGPASSWORD="$newpw" podman exec -i -e PGPASSWORD "$ctr" sh -c "psql -h \"\$(hostname -i)\" -U oc_admin -d '$dbname' -tAc 'select 1'" 2>/dev/null | grep -qx 1; then echo "Nextcloud's own login works with it too."; else echo "WARNING: Nextcloud's own login did not pass the check." >&2; fi
+      if PGPASSWORD="$newpw" podman exec -i -e PGPASSWORD "$ctr" sh -c "psql -h \"\$(hostname -i)\" -U oc_admin -d '$dbname' -tAc 'select 1'" 2>/dev/null | grep -qx 1; then echo "Nextcloud's own login works with it too."; else echo "WARNING: Nextcloud's own login did not pass the check." >&2; operation_status=1; fi
     fi
     unset newpw
-    systemctl --user restart "$restart.service" && echo "Restarted $restart." || echo "Could not restart $restart: run  systemctl --user restart $restart" >&2
-    echo "Done. The new password is in $pgenv and $appenv (mode 600) and was never shown." ;;
+    if systemctl --user restart "$restart.service"; then echo "Restarted $restart."; else echo "Could not restart $restart: run  systemctl --user restart $restart" >&2; operation_status=1; fi
+    if [ "$operation_status" = 0 ]; then echo "Done. The new password is in $pgenv and $appenv (mode 600) and was never shown."
+    else echo "Password reset finished with a verification or restart problem; review the warning above." >&2; fi
+    exit "$operation_status" ;;
   *) echo "db: what do you want to do? shell, dump or reset-password (db.sh --help)" >&2; exit 2 ;;
 esac

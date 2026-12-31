@@ -7,6 +7,7 @@
 # Writes backup_verify.prom. Nothing live is touched: restores go to a scratch folder that is deleted afterwards.
 set -uo pipefail
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load storage backup || exit 1   # the settings: see scripts/config.sh show
+. "$(dirname "$0")/../lib/event-log.sh"
 MOUNT="$BACKUP_MOUNT"
 export RESTIC_REPOSITORY="$MOUNT/restic"
 export RESTIC_PASSWORD_FILE
@@ -50,8 +51,12 @@ metrics() {
 }
 fail() { log "VERIFY FAILED: $*"; status=1; metrics; exit 1; }
 
+hs_event_start backup-verify server || true
+verify_exit() { local rc="$1"; [ -z "${tmp:-}" ] || podman unshare rm -rf "$tmp"; hs_event_exit "$rc"; }
+trap 'verify_exit $?' EXIT
+
 mountpoint -q "$MOUNT" && [ -f "$MOUNT/.homeserver-backup" ] || fail "the backup drive is not mounted"
-tmp=$(mktemp -d "$STATE/verify.XXXXXX"); trap 'podman unshare rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d "$STATE/verify.XXXXXX")
 
 log "restic check (reading $SUBSET of the data)"
 restic check --read-data-subset="$SUBSET" || fail "restic check found a problem"

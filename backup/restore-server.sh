@@ -23,6 +23,7 @@
 #           --force                go on although ~/homeserver already has files in it
 set -euo pipefail
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load storage backup || exit 1   # the settings: see scripts/config.sh show
+. "$(dirname "$0")/../lib/event-log.sh"
 MODE=""; APPLY=0; FORCE=0; REPO_DIR=""; SNAP=latest; SKIP=""; ROOT=/
 MOUNT="$BACKUP_MOUNT"; PWF="$RESTIC_PASSWORD_FILE"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -73,6 +74,10 @@ if [ -n "$(ls -A "$HOME/homeserver" 2>/dev/null)" ] && [ "$FORCE" = 0 ] && ! ski
   echo "$HOME/homeserver already has files in it. This script is for a fresh install; it will not write over a live server (--force overrides, or --skip data)." >&2; exit 1; fi
 say "Mode: $MODE.  $([ "$APPLY" = 1 ] && echo 'APPLYING.' || echo 'Plan only: nothing is changed. Add --apply to do it.')"
 if [ "$APPLY" = 1 ]; then read -r -p "Type  REBUILD  to go on: " ans; [ "$ans" = REBUILD ] || { say "Cancelled."; exit 1; }; fi
+if [ "$APPLY" = 1 ]; then
+  hs_event_start restore-server server || true
+  trap 'hs_event_exit $?' EXIT
+fi
 
 if ! skip packages; then
   step "1. Packages"

@@ -42,6 +42,7 @@ For a single bookmark to the apps reachable at your server address, add the [ser
 | `dominara exec MODULE VERB` | Run an app-specific command; see the [module manual](MODULE_COMMANDS.md). |
 | `dominara update [--dry-run]` | Refresh Dominara and APT indexes, then report available package and app image changes. |
 | `dominara upgrade [--dry-run] [--yes]` | Apply APT package updates and eligible app container image updates. |
+| `dominara history [filters]` | Read recent lifecycle, deployment, backup and maintenance events. |
 | `dominara db APP VERB` | Manage the Immich or Nextcloud database; see [Database access](#database-access). |
 | `dominara module --help` / `dominara help` | Get lifecycle options or list top-level commands. |
 
@@ -89,6 +90,20 @@ For contributors, [MCP OBSERVE and PLAN](MCP_OBSERVE.md) documents the optional 
 ### Database access
 
 For `APP`, use `immich` or `nextcloud`. `dominara db APP shell` opens a database prompt, `dominara db APP dump` writes a private copy, and `dominara db APP reset-password` updates every consumer and verifies the new password. Database credentials are generated and kept in mode-600 files. Use the command to reset them rather than editing files by hand.
+
+### Operation history
+
+`dominara history` lists the latest 50 events. Filter by operation, module or service target, outcome, or UTC date; for example:
+
+```bash
+dominara history --limit 20
+dominara history --operation backup --outcome failed
+dominara history --target photos --since 2026-01-01
+```
+
+The log is local to the account that runs Dominara, at `~/.local/state/dominara/event-history.jsonl` (or `$XDG_STATE_HOME/dominara/event-history.jsonl` when set). Dominara restricts the directory to mode `700` and files to `600`. It keeps the current segment plus five rotated segments, each capped at 1 MiB. Events contain only a UTC timestamp, fixed operation name, module or service IDs, outcome, and random run ID. They never contain command arguments, environment values, service output, or secrets. A `started` record without a final outcome means the operation was interrupted or the process stopped before it could report completion. This history is operational context; it is not a backup, restore receipt, or proof that data is recoverable.
+
+Available filters are `--limit N` (1–1000), `--operation NAME`, `--target ID`, `--outcome started|succeeded|failed|interrupted`, and `--since YYYY-MM-DD`.
 
 ## When something stops working
 

@@ -11,6 +11,7 @@
 set -euo pipefail
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; }
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load storage backup || exit 1   # the settings: see scripts/config.sh show
+. "$(dirname "$0")/../lib/event-log.sh"
 MOUNT="$BACKUP_MOUNT"
 export RESTIC_REPOSITORY="$MOUNT/restic"
 export RESTIC_PASSWORD_FILE
@@ -45,6 +46,8 @@ case "$cmd" in
     fi
     echo "This STOPS $svc, DELETES the live $name database and loads the dump above. Everything written since that snapshot is lost."
     if [ "$yes" = 0 ]; then read -r -p "Type  REPLACE $name  to go on: " ans; [ "$ans" = "REPLACE $name" ] || { echo "Cancelled."; exit 1; }; fi
+    hs_event_start restore "$name" || true
+    trap 'hs_event_exit $?' EXIT
     systemctl --user stop "$svc.service"
     # database users first (a dump says "OWNER TO <role>"); "already exists" for the built-in user is expected
     if [ -s "$roles" ]; then

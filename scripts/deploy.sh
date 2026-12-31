@@ -12,6 +12,7 @@ set -euo pipefail
 . "$(dirname "$0")/../lib/config.sh" && hs_config_load host services || exit 1   # the settings: scripts/config.sh show
 . "$(dirname "$0")/../lib/render.sh"
 . "$(dirname "$0")/../lib/remote.sh"
+. "$(dirname "$0")/../lib/event-log.sh"
 HOST="$HOMESERVER"
 [ -n "$HOST" ] || { echo "$0: set HOMESERVER=<user>@<server-ip>, for example: export HOMESERVER=me@192.168.1.50 (or HOMESERVER=... in ~/.config/homeserver/host.conf)" >&2; exit 1; }
 apply=0
@@ -28,7 +29,7 @@ RSYNC_Q=(--checksum --delete --exclude='*.d/' --exclude='*.d')
 
 # The units to deploy: Quadlet files plus the optional ones you switched on in optional/enabled (a local file, not committed:
 # one name per line, each with an optional/<name>.container). Nothing optional is ever deployed unless you list it.
-stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
+stage=$(mktemp -d); trap 'rc=$?; rm -rf "$stage"; hs_event_exit "$rc"' EXIT
 cp -a quadlet/. "$stage/"
 rm -f "$stage/README.md" "$stage/AGENTS.md"
 # Companions require local storage and first-login setup. Only bootstrap on
@@ -51,6 +52,7 @@ timer_changes=$(rsync -ain --checksum systemd-user/podman-auto-update.timer.d/ "
 echo "${timer_changes:-(timer: no changes)}"
 
 [ "$apply" = 1 ] || { echo; echo "Dry run only. Re-run with --apply --confirm-host $HOST."; exit 0; }
+hs_event_start deploy server || true
 
 # A Quadlet-only upgrade would strand the old scrape targets and data source.
 if grep -q ' prometheus\.container$' <<< "$changes"; then

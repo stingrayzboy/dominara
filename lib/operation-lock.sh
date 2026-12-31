@@ -4,6 +4,7 @@
 # exit or reboot; the record is deliberately kept until a successful retry.
 
 : "${HS_CFG_MACHINE_DIR:=$HOME/.config/homeserver}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/event-log.sh"
 
 hs_op_journal() { printf '%s/lifecycle-operation.state' "$HS_CFG_MACHINE_DIR"; }
 
@@ -34,6 +35,7 @@ hs_op_arm_traps() {
 hs_op_signal() {
   local signal="$1" code="$2"
   trap - "$signal"
+  hs_event_finish interrupted || true
   echo "Module operation interrupted by $signal; its recovery record was kept. After checking the output, retry: $(hs_op_recovery "$HS_OP_ACTION" "$HS_OP_TARGETS")" >&2
   exit "$code"
 }
@@ -42,6 +44,11 @@ hs_op_finish() {
   local rc="$1" journal
   trap - EXIT
   [ "${HS_OP_ACTIVE:-0}" = 1 ] || return "$rc"
+  if [ -n "${HS_EVENT_RUN_ID:-}" ]; then
+    if [ -n "${HS_EVENT_SIGNAL_OUTCOME:-}" ]; then hs_event_finish interrupted || true
+    elif [ "$rc" = 0 ]; then hs_event_finish succeeded || true
+    else hs_event_finish failed || true; fi
+  fi
   journal="$(hs_op_journal)"
   if [ "$rc" = 0 ]; then
     rm -f "$journal"
@@ -60,7 +67,7 @@ hs_op_write() {
 }
 
 hs_op_begin() {
-  local action="$1" targets="$2" journal old_action old_targets old_phase id
+  local action="$1" targets="$2" journal old_action old_targets old_phase id event_action event_target
   targets="$(printf '%s\n' $targets | sed '/^$/d' | sort -u | tr '\n' ' ' | sed 's/ $//')"
   [ "${HS_OP_LOCKED:-0}" = 1 ] || { echo "Lifecycle lock was not acquired; nothing was changed." >&2; return 1; }
   mkdir -p "$HS_CFG_MACHINE_DIR" || return 1
@@ -83,6 +90,11 @@ hs_op_begin() {
   else
     hs_op_write starting || return 1
   fi
+  event_action="$action"
+  case "$action" in remove-keep|remove-delete) event_action=remove ;; esac
+  event_target="$(printf '%s' "$targets" | tr ' ' ',')"
+  [ -n "$event_target" ] || event_target=server
+  hs_event_start "$event_action" "$event_target" || true
   hs_op_arm_traps
 }
 

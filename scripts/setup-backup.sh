@@ -129,6 +129,8 @@ rule; say "4. Scripts and timers"; rule
 install -d "$HOME/homelab/backup" "$HOME/homelab/lib" "$HOME/homelab/config" "$HOME/.config/systemd/user" "$HOME/homelab/monitoring/textfile"
 # the scripts below run from ~/homelab, outside this checkout, so the settings loader and the defaults travel with them (the same layout: backup/ lib/ config/)
 install -m 644 "$root/lib/config.sh" "$HOME/homelab/lib/config.sh"
+install -m 644 "$root/lib/event-log.sh" "$HOME/homelab/lib/event-log.sh"
+install -m 755 "$root/scripts/event-history.py" "$HOME/homelab/event-history.py"
 for f in "$root"/config/*.example.conf; do install -m 644 "$f" "$HOME/homelab/config/$(basename "$f")"; done
 for f in backup restore verify restore-server; do install -m 755 "$root/backup/$f.sh" "$HOME/homelab/backup/$f.sh"; done
 # the root-level half: a nightly snapshot of /etc and other files only root can read. The script is installed root-owned: a file you can edit must never run as root.

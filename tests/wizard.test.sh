@@ -338,12 +338,18 @@ test_nextclouds_config_copy_is_edited_without_needing_the_database_which_already
   dbworld; DB nextcloud reset-password --yes; assert_not_contains "$(cat "$SB/cmds.log")" " occ "; assert_not_contains "$(cat "$SB/cmds.log")" "config:system:set"
 }
 test_if_the_config_copy_cannot_be_updated_it_is_said_loudly_and_a_rerun_sets_everything_together() {
-  dbworld; touch "$SB/php-fails"; DB nextcloud reset-password --yes; assert_err "config.php still has the old password"; assert_err "Run reset-password again"
+  dbworld; touch "$SB/php-fails"; DB nextcloud reset-password --yes; assert_rc 1; assert_err "config.php still has the old password"; assert_err "Run reset-password again"
 }
 test_if_the_database_refuses_nothing_else_is_changed() {
   dbworld; touch "$SB/psql-fails"; DB immich reset-password --yes; assert_rc 1; assert_err "refused the change. Nothing was changed."
   assert_eq "oldpassword1111" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; assert_eq "oldpassword1111" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; if ls "$HS_APPDATA"/immich/*.new.* >/dev/null 2>&1; then _fail "a temporary file was left"; fi
   assert_not_contains "$(cat "$SB/cmds.log")" "systemctl"
+}
+test_reset_password_restart_failure_is_reported_and_recorded_as_failed() {
+  dbworld; stub systemctl 'exit 1'
+  DB immich reset-password --yes; assert_rc 1; assert_err "Could not restart immich"; assert_err "finished with a verification or restart problem"
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"operation":"db-reset"'
+  assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"outcome":"failed"'
 }
 # ---- hardware offers (the NVIDIA card, disk health) ----
 nvstub() { printf '#!/usr/bin/env bash\necho "setup-nvidia $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-nvidia.sh"; printf '#!/usr/bin/env bash\necho "setup-smart $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-smart.sh"; chmod +x "$FAKE/scripts/setup-nvidia.sh" "$FAKE/scripts/setup-smart.sh"; : > "$SB/nv.log"; mkdir -p "$SB/nvempty"; export HS_NV_ROOT="$SB/nvempty"; }
