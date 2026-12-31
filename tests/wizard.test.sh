@@ -294,12 +294,19 @@ dbworld() {
   world; export HS_APPDATA="$HOME/homeserver/appdata"; mkdir -p "$HS_APPDATA/immich" "$HS_APPDATA/nextcloud"
   printf 'POSTGRES_PASSWORD=oldpassword1111\nPOSTGRES_USER=immich\nPOSTGRES_DB=immich\n' > "$HS_APPDATA/immich/postgres.env"; printf 'DB_PASSWORD=oldpassword1111\nDB_USERNAME=immich\n' > "$HS_APPDATA/immich/server.env"
   printf 'POSTGRES_PASSWORD=oldpassword2222\nPOSTGRES_USER=nextcloud\n' > "$HS_APPDATA/nextcloud/postgres.env"; printf 'POSTGRES_PASSWORD=oldpassword2222\nNEXTCLOUD_ADMIN_PASSWORD=adminsecret3333\n' > "$HS_APPDATA/nextcloud/server.env"; chmod 600 "$HS_APPDATA"/*/*.env
-  printf '%s\n' immich-database nextcloud-database nextcloud > "$SB/ps"; : > "$SB/cmds.log"; : > "$SB/stdin.log"; : > "$SB/php-stdin.log"; rm -f "$SB/psql-fails" "$SB/php-fails"
-  stub podman 'echo "podman $*" >> "$SB/cmds.log"
-    case "$1" in
+  printf '%s\n' immich-database nextcloud-database nextcloud > "$SB/ps"
+  printf 'oldpassword1111\n' > "$SB/role-immich"; printf 'oldpassword2222\n' > "$SB/role-nextcloud"; printf 'oldpassword2222\n' > "$SB/role-oc_admin"; printf 'oldpassword2222\n' > "$SB/config-password"
+  : > "$SB/cmds.log"; : > "$SB/db-updates"; : > "$SB/server-statements.log"; rm -f "$SB/psql-fails" "$SB/psql-after-fails" "$SB/php-fails" "$SB/restart-fails"
+  stub podman 'echo "podman $*" >> "$SB/cmds.log"; case "$1" in
       ps) cat "$SB/ps" ;;
-      exec) case "$*" in *" php -r "*) cat >> "$SB/php-stdin.log"; [ ! -f "$SB/php-fails" ] || exit 1; printf ok ;; *pg_dump*) [ -f "$SB/dump-empty" ] || echo "-- dump of the database" ;; *"select 1"*) echo 1 ;; *psql*) [ ! -f "$SB/psql-fails" ] || exit 1; case "$*" in *" -i "*) cat >> "$SB/stdin.log" ;; esac ;; esac ;;
+      exec) case "$*" in
+        *" php -r "*) pw="$(cat)"; [ ! -f "$SB/php-fails" ] || exit 1; printf "%s\n" "$pw" > "$SB/config-password"; printf ok ;;
+        *"select 1"*) role=immich; case "$*" in *oc_admin*) role=oc_admin ;; *nextcloud*) role=nextcloud ;; esac; [ "${PGPASSWORD:-}" = "$(cat "$SB/role-$role")" ] || exit 1; echo 1 ;;
+        *psql*) [ ! -f "$SB/psql-fails" ] || exit 1; applied=0; while IFS= read -r line; do case "$line" in "BEGIN;"|"COMMIT;") echo "$line" >> "$SB/server-statements.log" ;; *password*) role="${line##* }"; echo "password-command $role" >> "$SB/server-statements.log"; IFS= read -r pw; IFS= read -r confirm; [ "$pw" = "$confirm" ] || exit 1; printf "%s\n" "$pw" > "$SB/role-$role"; applied=1 ;; esac; done; [ "$applied" = 0 ] || echo update >> "$SB/db-updates"; if [ -f "$SB/psql-after-fails" ]; then exit 1; else exit 0; fi ;;
+        *pg_dump*) [ -f "$SB/dump-empty" ] || echo "-- dump of the database" ;;
+      esac ;;
     esac; exit 0'
+  stub systemctl 'echo "systemctl $*" >> "$SB/cmds.log"; case "$*" in *"restart immich-server.service"|*"restart nextcloud.service") [ ! -f "$SB/restart-fails" ] || exit 1 ;; esac; exit 0'
 }
 DB() { run env HS_APPDATA="$HS_APPDATA" bash "$FAKE/scripts/db.sh" "$@"; }
 test_db_help_and_wrong_words_are_explained() { dbworld; DB --help; assert_rc 0; assert_out "reset-password"; DB oracle shell; assert_rc 2; assert_err "which database"; DB immich fly; assert_rc 2; assert_err "what do you want to do"; DB immich dump --nope; assert_rc 2; }
@@ -318,18 +325,20 @@ test_reset_password_shows_the_plan_and_a_dry_run_changes_nothing() {
 }
 test_reset_password_needs_a_yes() { dbworld; DB immich reset-password; assert_rc 1; assert_err "--yes"; assert_eq "oldpassword1111" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; }
 test_reset_password_changes_the_database_and_both_files_together_and_never_shows_the_password() {
-  dbworld; DB immich reset-password --yes; assert_rc 0; assert_out "The new password works"; assert_out "never shown"
+  dbworld; DB immich reset-password --yes; assert_rc 0; assert_out "Database credential verified"; assert_out "never shown"
   local new1 new2; new1="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; new2="$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"
   assert_eq "$new1" "$new2" "both files hold the same password"; assert_eq "32" "${#new1}" "a strong password"; [ "$new1" != oldpassword1111 ] || _fail "the password did not change"
-  assert_contains "$(cat "$SB/stdin.log")" "ALTER USER immich PASSWORD '$new1'"; assert_not_contains "$O$E" "$new1" "the password was printed"; assert_not_contains "$(cat "$SB/cmds.log")" "$new1" "the password is on a command line"
+  assert_eq "$new1" "$(cat "$SB/role-immich")" "the database accepted the new credential"; assert_not_contains "$O$E" "$new1" "the password was printed"; assert_not_contains "$(cat "$SB/cmds.log")" "$new1" "the password is on a command line"
+  assert_contains "$(cat "$SB/server-statements.log")" "password-command immich"; assert_not_contains "$(cat "$SB/server-statements.log")" "$new1" "cleartext was sent as a SQL statement"
   assert_eq "600" "$(stat -c %a "$HS_APPDATA/immich/postgres.env" 2>/dev/null || stat -f %Lp "$HS_APPDATA/immich/postgres.env")" "the file stays private"; assert_file_has "$HS_APPDATA/immich/postgres.env" "POSTGRES_USER=immich"
-  assert_contains "$(cat "$SB/cmds.log")" "systemctl"; if ls "$HS_APPDATA"/immich/*.new.* >/dev/null 2>&1; then _fail "a temporary file was left"; fi
+  assert_contains "$(cat "$SB/cmds.log")" "systemctl"; assert_no_file "$HS_APPDATA/immich/.dominara-password-rotation"; assert_no_file "$HS_APPDATA/immich/postgres.env.rotation.pending"; assert_no_file "$HS_APPDATA/immich/server.env.rotation.pending"
 }
 test_for_nextcloud_its_own_login_and_its_config_copy_change_too() {
   dbworld; DB nextcloud reset-password --yes; assert_rc 0
   local new; new="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/postgres.env")"; assert_eq "$new" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/server.env")"
-  assert_contains "$(cat "$SB/stdin.log")" "ALTER USER nextcloud PASSWORD '$new'"; assert_contains "$(cat "$SB/stdin.log")" "ALTER USER oc_admin PASSWORD '$new'"
-  assert_contains "$(cat "$SB/php-stdin.log")" "$new" "the new password reaches config.php through standard input"; assert_out "Updated the copy in Nextcloud's config.php."; assert_out "Nextcloud's own login works with it too."
+  assert_eq "$new" "$(cat "$SB/role-nextcloud")"; assert_eq "$new" "$(cat "$SB/role-oc_admin")"; assert_eq "$new" "$(cat "$SB/config-password")" "the config.php adapter received the credential through stdin"
+  assert_contains "$(cat "$SB/server-statements.log")" "password-command nextcloud"; assert_contains "$(cat "$SB/server-statements.log")" "password-command oc_admin"; assert_not_contains "$(cat "$SB/server-statements.log")" "$new"
+  assert_out "Updated the copy in Nextcloud's config.php."; assert_out "Database credential verified"
   assert_not_contains "$(cat "$SB/cmds.log")" "$new" "the password is on a command line"; assert_not_contains "$O$E" "$new"; assert_contains "$(cat "$SB/cmds.log")" "-u www-data nextcloud php -r"
   assert_file_has "$HS_APPDATA/nextcloud/server.env" "NEXTCLOUD_ADMIN_PASSWORD=adminsecret3333"
 }
@@ -337,19 +346,37 @@ test_nextclouds_config_copy_is_edited_without_needing_the_database_which_already
   # found on the real server: occ needs the database, so changing the database first made occ unable to write the new password
   dbworld; DB nextcloud reset-password --yes; assert_not_contains "$(cat "$SB/cmds.log")" " occ "; assert_not_contains "$(cat "$SB/cmds.log")" "config:system:set"
 }
-test_if_the_config_copy_cannot_be_updated_it_is_said_loudly_and_a_rerun_sets_everything_together() {
-  dbworld; touch "$SB/php-fails"; DB nextcloud reset-password --yes; assert_rc 1; assert_err "config.php still has the old password"; assert_err "Run reset-password again"
+test_if_nextcloud_config_update_fails_the_same_credential_is_reused_on_retry() {
+  dbworld; touch "$SB/php-fails"; DB nextcloud reset-password --yes; assert_rc 1; assert_err "config.php could not be updated"; assert_file_has "$HS_APPDATA/nextcloud/.dominara-password-rotation" "STATE=pending"
+  local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/postgres.env.rotation.pending")"; assert_eq "$pending" "$(cat "$SB/role-nextcloud")"; assert_eq "oldpassword2222" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/postgres.env")"; assert_eq "600" "$(file_mode "$HS_APPDATA/nextcloud/postgres.env.rotation.pending")"; assert_eq "600" "$(file_mode "$HS_APPDATA/nextcloud/server.env.rotation.pending")"; assert_eq "600" "$(file_mode "$HS_APPDATA/nextcloud/.dominara-password-rotation")"; assert_not_contains "$O$E" "$pending"; assert_not_contains "$(cat "$SB/cmds.log")" "$pending"
+  rm "$SB/php-fails"; DB nextcloud reset-password --yes; assert_rc 0; assert_out "Resuming the pending password rotation"; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/postgres.env")"; assert_no_file "$HS_APPDATA/nextcloud/.dominara-password-rotation"
 }
 test_if_the_database_refuses_nothing_else_is_changed() {
-  dbworld; touch "$SB/psql-fails"; DB immich reset-password --yes; assert_rc 1; assert_err "refused the change. Nothing was changed."
-  assert_eq "oldpassword1111" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; assert_eq "oldpassword1111" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; if ls "$HS_APPDATA"/immich/*.new.* >/dev/null 2>&1; then _fail "a temporary file was left"; fi
-  assert_not_contains "$(cat "$SB/cmds.log")" "systemctl"
+  dbworld; touch "$SB/psql-fails"; DB immich reset-password --yes; assert_rc 1; assert_err "database refused the change; pending recovery state was kept"
+  assert_eq "oldpassword1111" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; assert_eq "oldpassword1111" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; assert_file_has "$HS_APPDATA/immich/.dominara-password-rotation" "STATE=pending"
+  local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env.rotation.pending")"; assert_not_contains "$O$E" "$pending"; assert_not_contains "$(cat "$SB/cmds.log")" "$pending"; rm "$SB/psql-fails"; DB immich reset-password --yes; assert_rc 0; assert_eq "$pending" "$(cat "$SB/role-immich")"; assert_eq "$pending" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"
 }
-test_reset_password_restart_failure_is_reported_and_recorded_as_failed() {
-  dbworld; stub systemctl 'exit 1'
-  DB immich reset-password --yes; assert_rc 1; assert_err "Could not restart immich"; assert_err "finished with a verification or restart problem"
+test_an_empty_recovery_marker_before_staging_can_start_a_fresh_rotation() {
+  dbworld; printf 'STATE=pending\n' > "$HS_APPDATA/immich/.dominara-password-rotation"; chmod 600 "$HS_APPDATA/immich/.dominara-password-rotation"
+  DB immich reset-password --yes; assert_rc 0; assert_out "Database credential verified"; assert_no_file "$HS_APPDATA/immich/.dominara-password-rotation"
+  local current; current="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; assert_eq "$current" "$(cat "$SB/role-immich")"; [ "$current" != oldpassword1111 ] || _fail "fresh rotation did not generate a new credential"
+}
+test_a_database_commit_followed_by_an_error_is_detected_and_resumed_without_a_second_password() {
+  dbworld; touch "$SB/psql-after-fails"; DB immich reset-password --yes; assert_rc 1; assert_file_has "$HS_APPDATA/immich/.dominara-password-rotation" "STATE=pending"
+  local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env.rotation.pending")"; assert_eq "$pending" "$(cat "$SB/role-immich")"; assert_not_contains "$O$E" "$pending"; assert_not_contains "$(cat "$SB/cmds.log")" "$pending"
+  rm "$SB/psql-after-fails"; DB immich reset-password --yes; assert_rc 0; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; assert_eq "1" "$(wc -l < "$SB/db-updates" | tr -d ' ')" "retry detects the committed DB change"
+}
+test_a_failed_restart_keeps_recovery_state_and_retry_finishes_the_same_rotation() {
+  dbworld; touch "$SB/restart-fails"; DB immich reset-password --yes; assert_rc 1; assert_err "Could not restart immich"; assert_file_has "$HS_APPDATA/immich/.dominara-password-rotation" "STATE=pending"
   assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"operation":"db-reset"'
   assert_file_has "$HOME/.local/state/dominara/event-history.jsonl" '"outcome":"failed"'
+  local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/immich/postgres.env")"; rm "$SB/restart-fails"; DB immich reset-password --yes; assert_rc 0; assert_eq "$pending" "$(sed -n 's/^DB_PASSWORD=//p' "$HS_APPDATA/immich/server.env")"; assert_no_file "$HS_APPDATA/immich/.dominara-password-rotation"
+}
+test_partial_nextcloud_env_promotion_keeps_and_reuses_the_same_credential() {
+  dbworld; TEST_REAL_MV="$(PATH="$ORIG_PATH" command -v mv)"; export TEST_REAL_MV; stub mv 'case "$2" in *server.env.rotation.pending) if [ -f "$SB/mv-fails" ]; then rm "$SB/mv-fails"; exit 1; fi ;; esac; "$TEST_REAL_MV" "$@"'; touch "$SB/mv-fails"
+  DB nextcloud reset-password --yes; assert_rc 1; assert_err "one env file remains staged"; assert_file_has "$HS_APPDATA/nextcloud/.dominara-password-rotation" "STATE=pending"
+  local pending; pending="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/server.env.rotation.pending")"; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/postgres.env")"; assert_eq "$pending" "$(cat "$SB/config-password")"
+  DB nextcloud reset-password --yes; assert_rc 0; assert_eq "$pending" "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$HS_APPDATA/nextcloud/server.env")"; assert_eq "$pending" "$(cat "$SB/role-oc_admin")"; assert_no_file "$HS_APPDATA/nextcloud/.dominara-password-rotation"
 }
 # ---- hardware offers (the NVIDIA card, disk health) ----
 nvstub() { printf '#!/usr/bin/env bash\necho "setup-nvidia $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-nvidia.sh"; printf '#!/usr/bin/env bash\necho "setup-smart $*" >> "$SB/nv.log"\n' > "$FAKE/scripts/setup-smart.sh"; chmod +x "$FAKE/scripts/setup-nvidia.sh" "$FAKE/scripts/setup-smart.sh"; : > "$SB/nv.log"; mkdir -p "$SB/nvempty"; export HS_NV_ROOT="$SB/nvempty"; }
