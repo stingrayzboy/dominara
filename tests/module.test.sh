@@ -50,7 +50,7 @@ test_graph_lists_declared_and_overlapping_resources_in_plain_mode() {
   graph_module graph-resource "" "homeserver/appdata/graph-resource" "" "homeserver/media/movies" "media" 91
   mod graph --plain graph-resource
   assert_rc 0; assert_out "$(printf 'module\tid\tdirect_dependencies\ttransitive_dependencies')"
-  assert_out "$(printf 'module\tgraph-resource\t-\t-\t-\t-\t-\t-\thomeserver/media/movies\tmedia')"
+  assert_out "$(printf 'module\tgraph-resource\t-\t-\t-\t-\thomeserver/appdata/graph-resource\t-\thomeserver/media/movies\tmedia')"
   assert_out "$(printf 'shared-path\tmedia\tdata\thomeserver/media/movies\tgraph-resource\tshared\thomeserver/media/movies')"
   local first="$O"; mod graph --plain graph-resource; assert_eq "$first" "$O" "plain graph output changed between reads"
   assert_not_called 'systemctl|podman|sudo|apt-get'
