@@ -30,7 +30,8 @@ mkdir -p "$unit_dir"
 cleanup() {
   systemctl --user stop issue40-failed.service issue40.service >/dev/null 2>&1 || true
   podman rm -f dominara-issue40-smoke issue40-failed >/dev/null 2>&1 || true
-  rm -f "$unit_dir/issue40.container"
+  rm -f "$unit_dir/issue40.container" "$unit_dir/issue40-failed.container"
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -85,16 +86,10 @@ write_unit docker.io/library/busybox:1.36.1 one
 HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" install media -- --no-start --skip-storage-check
 grep -q '^Image=docker.io/library/busybox:1.36.1$' "$unit_dir/issue40.container" ||
   fail "module install did not write its selected container image"
-start_module_service() {
-  local image revision
-  image=$(sed -n 's/^Image=//p' "$unit_dir/issue40.container")
-  revision=$(sed -n 's/^Label=integration.revision=//p' "$unit_dir/issue40.container")
-  [ -n "$image" ] && [ -n "$revision" ] || fail "the installed module Quadlet is missing test values"
-  systemd-run --user --unit=issue40 --collect --property=Type=oneshot \
-    --property=RemainAfterExit=yes -- /usr/bin/podman run --name dominara-issue40-smoke \
-    --replace --rm --pull=missing -d --label "integration.revision=$revision" "$image" sleep 1d
-}
-start_module_service
+systemctl --user daemon-reload
+systemctl --user show issue40.service -p LoadState --value | grep -qx loaded ||
+  fail "module install did not produce a systemd service from its Quadlet"
+systemctl --user start issue40.service
 for _ in $(seq 1 60); do
   state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
   [ "$state" = running ] && break
@@ -109,9 +104,8 @@ write_unit docker.io/library/busybox:1.37.0 two
 HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" install media -- --no-start --skip-storage-check
 grep -q '^Image=docker.io/library/busybox:1.37.0$' "$unit_dir/issue40.container" ||
   fail "module update did not write its selected container image"
-systemctl --user stop issue40.service >/dev/null 2>&1 || true
-podman rm -f dominara-issue40-smoke >/dev/null 2>&1 || true
-start_module_service
+systemctl --user daemon-reload
+systemctl --user restart issue40.service
 for _ in $(seq 1 60); do
   state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
   image="$(podman inspect --format '{{.ImageName}}' dominara-issue40-smoke 2>/dev/null || true)"
@@ -127,13 +121,26 @@ echo "Module update passed: systemd started the updated container from the rewri
 echo "Removing the module through the real lifecycle command"
 HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" remove media --yes --units "$fixture/quadlet" --installed "$unit_dir"
 [ ! -e "$unit_dir/issue40.container" ] || fail "module removal left its Quadlet behind"
+systemctl --user daemon-reload
 if podman container exists dominara-issue40-smoke; then fail "module removal left its container behind"; fi
 echo "Module removal passed: generated service, container and module unit were removed"
 
 echo "Checking a real systemd unit-start failure"
-if systemd-run --user --unit=issue40-failed --wait --property=Type=oneshot -- \
-    /usr/bin/podman run --pull=never --name issue40-failed \
-    docker.io/library/dominara-issue40-image-does-not-exist:missing sleep 1d > "$work/failed-start.out" 2>&1; then
+cat > "$unit_dir/issue40-failed.container" <<'UNIT'
+[Unit]
+Description=Issue 40 expected start failure
+
+[Container]
+Image=docker.io/library/dominara-issue40-image-does-not-exist:missing
+ContainerName=issue40-failed
+Pull=never
+Exec=sleep 1d
+
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload
+if systemctl --user start issue40-failed.service > "$work/failed-start.out" 2>&1; then
   fail "systemd unexpectedly started a unit whose image is absent and Pull=never"
 fi
 grep -q 'failed' < <(systemctl --user show issue40-failed.service -p ActiveState --value) ||
