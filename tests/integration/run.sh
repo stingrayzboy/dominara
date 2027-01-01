@@ -88,6 +88,12 @@ systemctl --user daemon-reload
 if ! systemctl --user show issue40.service -p LoadState --value | grep -qx loaded; then
   echo "Installed user Quadlet files:" >&2
   find "$unit_dir" -maxdepth 1 -type f -print >&2
+  echo "Installed Podman user generators:" >&2
+  ls -la /usr/lib/systemd/user-generators >&2 || true
+  echo "Generated user unit candidates:" >&2
+  find "$XDG_RUNTIME_DIR/systemd" -maxdepth 4 -iname '*issue40*' -print >&2 2>/dev/null || true
+  systemctl --user status issue40.service --no-pager >&2 || true
+  journalctl --user -b --no-pager -n 40 >&2 || true
   [ ! -f "$unit_dir/issue40.container" ] || cat "$unit_dir/issue40.container" >&2
   QUADLET_UNIT_DIRS="$unit_dir" "$generator" -dryrun -user >&2 || true
   fail "module install did not produce a systemd service from its Quadlet"
