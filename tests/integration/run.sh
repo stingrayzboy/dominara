@@ -183,7 +183,7 @@ restic init >/dev/null
 real_podman="$(command -v podman)"
 stubbin="$work/stubbin"
 mkdir -p "$stubbin"
-cat > "$stubbin/podman" <<STUB
+cat > "$stubbin/podman" <<'STUB'
 #!/usr/bin/env bash
 if [ "${1:-}" = exec ]; then
   case "$*" in
@@ -191,8 +191,9 @@ if [ "${1:-}" = exec ]; then
     *pg_dump*) printf '%s\\n' '-- synthetic database dump complete'; exit 0 ;;
   esac
 fi
-exec "$real_podman" "$@"
+exec __REAL_PODMAN__ "$@"
 STUB
+sed -i "s|__REAL_PODMAN__|$real_podman|" "$stubbin/podman"
 chmod 755 "$stubbin/podman"
 PATH="$stubbin:$PATH" bash "$repo/backup/backup.sh"
 restic check --read-data >/dev/null
