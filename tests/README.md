@@ -20,8 +20,8 @@ manager. It installs, updates and removes a synthetic media module with real
 BusyBox containers, checks an expected failed unit start, then runs the backup,
 verification and restore commands against a synthetic Restic repository on a
 temporary `tmpfs`. It has no production mounts, credentials or persistent user
-data. The workflow cleans up the user and the temporary backup filesystem even
-when a check fails.
+data. The workflow removes its temporary user and unmounts the backup filesystem
+even when a check fails.
 
 ## Optional media apps
 

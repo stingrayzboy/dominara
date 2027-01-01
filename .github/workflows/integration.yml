@@ -38,31 +38,42 @@ jobs:
           sudo useradd --create-home --shell /bin/bash "$test_user"
           test_uid="$(id -u "$test_user")"
           sudo usermod --add-subuids 200000-265535 --add-subgids 200000-265535 "$test_user"
-          test_repo="/home/$test_user/dominara"
+          test_home="$(getent passwd "$test_user" | cut -d: -f6)"
+          test_repo="$test_home/dominara"
           sudo cp -a "$GITHUB_WORKSPACE" "$test_repo"
           sudo chown -R "$test_user:$test_user" "$test_repo"
+          dropin_dir="/etc/systemd/system/user@$test_uid.service.d"
+          sudo mkdir -p "$dropin_dir"
+          sudo tee "$dropin_dir/90-dominara-integration.conf" >/dev/null <<EOF
+          [Service]
+          Environment=HOME=$test_home
+          Environment=XDG_CONFIG_HOME=$test_home/.config
+          Environment=XDG_RUNTIME_DIR=/run/user/$test_uid
+          EOF
+          sudo systemctl daemon-reload
           echo "TEST_USER=$test_user" >> "$GITHUB_ENV"
           echo "TEST_UID=$test_uid" >> "$GITHUB_ENV"
+          echo "TEST_HOME=$test_home" >> "$GITHUB_ENV"
           echo "TEST_REPO=$test_repo" >> "$GITHUB_ENV"
 
           sudo loginctl enable-linger "$test_user"
           sudo systemctl start "user@$test_uid.service"
           for _ in $(seq 1 30); do
-            if sudo -u "$test_user" env HOME="/home/$test_user" \
+            if sudo -u "$test_user" env HOME="$test_home" \
                 XDG_RUNTIME_DIR="/run/user/$test_uid" \
                 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$test_uid/bus" \
                 systemctl --user show-environment >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          sudo -u "$test_user" env HOME="/home/$test_user" \
+          sudo -u "$test_user" env HOME="$test_home" \
             XDG_RUNTIME_DIR="/run/user/$test_uid" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$test_uid/bus" \
             systemctl --user show-environment >/dev/null
-          sudo -u "$test_user" env HOME="/home/$test_user" \
+          sudo -u "$test_user" env HOME="$test_home" \
             XDG_RUNTIME_DIR="/run/user/$test_uid" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$test_uid/bus" \
             systemctl --user set-environment \
-              HOME="/home/$test_user" XDG_CONFIG_HOME="/home/$test_user/.config" \
+              HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" \
               USER="$test_user" LOGNAME="$test_user"
 
           backup_mount="/tmp/dominara-integration-${GITHUB_RUN_ID}"
@@ -76,8 +87,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo -u "$TEST_USER" env \
-            HOME="/home/$TEST_USER" USER="$TEST_USER" LOGNAME="$TEST_USER" \
+          sudo -u "$TEST_USER" env HOME="$TEST_HOME" USER="$TEST_USER" LOGNAME="$TEST_USER" \
             XDG_RUNTIME_DIR="/run/user/$TEST_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TEST_UID/bus" \
             BACKUP_MOUNT="$BACKUP_MOUNT" \
@@ -97,5 +107,10 @@ jobs:
           if [ -n "${TEST_USER:-}" ]; then
             sudo loginctl disable-linger "$TEST_USER"
             sudo userdel --remove "$TEST_USER"
+          fi
+          if [ -n "${TEST_UID:-}" ]; then
+            sudo rm -f "/etc/systemd/system/user@$TEST_UID.service.d/90-dominara-integration.conf"
+            sudo rmdir "/etc/systemd/system/user@$TEST_UID.service.d" 2>/dev/null || true
+            sudo systemctl daemon-reload
           fi
           if [ -n "${BACKUP_MOUNT:-}" ]; then sudo rmdir "$BACKUP_MOUNT"; fi
