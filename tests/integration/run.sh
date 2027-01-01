@@ -42,7 +42,7 @@ echo "Validating tracked Quadlet units with the installed generator"
 generator=/usr/lib/systemd/system-generators/podman-system-generator
 [ -x "$generator" ] || fail "Podman did not install its systemd generator"
 QUADLET_UNIT_DIRS="$repo/quadlet" "$generator" -dryrun -user > "$work/quadlet.generated" 2>&1 ||
-  fail "the installed Quadlet generator rejected the repository units (see job output)"
+  { cat "$work/quadlet.generated" >&2; fail "the installed Quadlet generator rejected the repository units"; }
 grep -q 'jellyfin.service' "$work/quadlet.generated" || fail "the generator did not render jellyfin.service"
 grep -q 'immich-server.service' "$work/quadlet.generated" || fail "the generator did not render immich-server.service"
 echo "Tracked Quadlets rendered successfully"
