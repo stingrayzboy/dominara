@@ -64,6 +64,7 @@ Each row is a module you can choose in setup or add later.
 | --- | --- |
 | Prepare a machine or choose an install method | [Installation](docs/INSTALL.md) |
 | Understand security boundaries, threats and current gaps | [Home-server threat model](docs/THREAT_MODEL.md) |
+| See every listener and its intended audience | [Network exposure inventory](docs/NETWORK_EXPOSURE.md) |
 | Find app addresses, finish setup, add or remove a module, or fix a stopped service | [Manage your server](docs/MANAGE.md) |
 | Rotate an Immich or Nextcloud database password | [Database access and recovery](docs/MANAGE.md#database-access) |
 | Look up my server's IP from a Mac or Windows PC | [Find your server](docs/NETWORK_DISCOVERY.md) |
