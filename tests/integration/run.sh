@@ -84,8 +84,13 @@ UNIT
 write_unit docker.io/library/busybox:1.36.1 one
 HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" install media -- --no-start --skip-storage-check
 systemctl --user daemon-reload
-systemctl --user show jellyfin.service -p LoadState --value | grep -qx loaded ||
+if ! systemctl --user show jellyfin.service -p LoadState --value | grep -qx loaded; then
+  echo "Installed user Quadlet files:" >&2
+  find "$unit_dir" -maxdepth 1 -type f -print >&2
+  [ ! -f "$unit_dir/jellyfin.container" ] || cat "$unit_dir/jellyfin.container" >&2
+  QUADLET_UNIT_DIRS="$unit_dir" "$generator" -dryrun -user >&2 || true
   fail "module install did not produce a systemd service from its Quadlet"
+fi
 systemctl --user start jellyfin.service
 for _ in $(seq 1 60); do
   state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
