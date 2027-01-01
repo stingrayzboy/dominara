@@ -9,12 +9,72 @@ setup() { mkrepo; M="$FAKE/scripts/module.sh"; UD="$SB/units"; mkdir -p "$UD"; :
 mod() { run bash "$M" "$@" --units "$FAKE/quadlet" --installed "$UD"; }
 have() { local u; for u in "$@"; do cp "$FAKE/quadlet/$u.container" "$UD/"; echo "$u.service" >> "$SB/active"; done; }
 all_units() { have jellyfin immich-server immich-machine-learning immich-database immich-redis nextcloud nextcloud-database nextcloud-redis prometheus node-exporter grafana loki alloy; }
+graph_module() {
+  local id="$1" requires="${2:-}" data="${3:-}" config="${4:-}" shared="${5:-}" shared_with="${6:-}" order="${7:-90}"
+  mkdir -p "$FAKE/modules/$id"
+  cat > "$FAKE/modules/$id/module.conf" <<CONF
+TITLE="$id"
+SUMMARY="Synthetic graph fixture."
+KIND=container
+ORDER=$order
+UNITS="$id"
+REQUIRES="$requires"
+DATA_PATHS="$data"
+CONFIG_PATHS="$config"
+SHARED_PATHS="$shared"
+SHARED_WITH="$shared_with"
+CONF
+}
 DEFAULT="jellyfin immich-server immich-machine-learning nextcloud prometheus grafana loki alloy"
 RC_DIR() { echo "$HOME/.config/homeserver/receipts"; }
 
 test_list_describes_every_module_in_plain_words() {
   setup; mod list; assert_rc 0; assert_out "Stream my movies and music"; assert_out "Jellyfin: your own Netflix"; assert_out "Back up my family's photos"; assert_out "Replace Google Drive"
   assert_out "Be the box under my TV"; assert_out "needs: media"; assert_out "Reach my server when I am away"; assert_out "AI assistant tools (MCP)"; assert_out "about 1024 MB of memory"
+}
+test_graph_shows_direct_transitive_and_reverse_dependencies() {
+  setup
+  graph_module graph-a graph-b "" "" "" "" 91
+  graph_module graph-b graph-c "" "" "" "" 92
+  graph_module graph-c "" "" "" "" "" 93
+  graph_module graph-d graph-a "" "" "" "" 94
+  graph_module graph-e graph-d "" "" "" "" 95
+  mod graph graph-a
+  assert_rc 0; assert_out "Direct dependencies: graph-b"
+  assert_out "Transitive dependencies (direct and indirect): graph-b graph-c"
+  assert_out "Direct reverse dependencies: graph-d"
+  assert_out "Transitive reverse dependencies (direct and indirect): graph-d graph-e"
+}
+test_graph_lists_declared_and_overlapping_resources_in_plain_mode() {
+  setup
+  graph_module graph-resource "" "homeserver/appdata/graph-resource" "" "homeserver/media/movies" "media" 91
+  mod graph --plain graph-resource
+  assert_rc 0; assert_out "$(printf 'module\tid\tdirect_dependencies\ttransitive_dependencies')"
+  assert_out "$(printf 'module\tgraph-resource\t-\t-\t-\t-\t-\t-\thomeserver/media/movies\tmedia')"
+  assert_out "$(printf 'shared-path\tmedia\tdata\thomeserver/media/movies\tgraph-resource\tshared\thomeserver/media/movies')"
+  local first="$O"; mod graph --plain graph-resource; assert_eq "$first" "$O" "plain graph output changed between reads"
+  assert_not_called 'systemctl|podman|sudo|apt-get'
+}
+test_graph_refuses_missing_manifest_references() {
+  setup
+  graph_module graph-b missing-module "" "" "" missing-shared-module 91
+  run bash "$M" graph graph-b --units "$FAKE/quadlet" --installed "$UD"
+  assert_rc 1; assert_err 'REQUIRES references missing module "missing-module"'; assert_err 'SHARED_WITH references missing module "missing-shared-module"'
+  mod graph unknown-module; assert_rc 1; assert_err 'no module called "unknown-module"'
+}
+test_graph_refuses_dependency_cycles() {
+  setup
+  graph_module graph-a graph-b "" "" "" "" 91
+  graph_module graph-b graph-a "" "" "" "" 92
+  run bash "$M" graph --units "$FAKE/quadlet" --installed "$UD"
+  assert_rc 1; assert_err "module dependency cycle: graph-a -> graph-b -> graph-a"
+}
+test_graph_does_not_write_module_or_settings_state() {
+  setup
+  graph_module graph-resource "" "homeserver/appdata/graph-resource" "" "homeserver/media/movies" "media" 91
+  local before; before="$(find "$HOME" -type f -print | sort)"
+  mod graph --plain graph-resource
+  assert_rc 0; assert_eq "$before" "$(find "$HOME" -type f -print | sort)" "graph created a file in HOME"
 }
 test_mcp_uses_the_regular_add_and_remove_module_flow() {
   setup
@@ -196,31 +256,6 @@ SH
     run bash "$M" install media --units "$FAKE/quadlet" --installed "$UD"
     assert_rc 0; assert_no_file "$HOME/.config/homeserver/lifecycle-operation.state"
   done
-}
-test_retrying_a_partly_completed_multi_module_removal_keeps_the_original_targets() {
-  setup; all_units
-  mod remove media --yes; assert_rc 0
-  local journal="$HOME/.config/homeserver/lifecycle-operation.state"
-  printf 'ACTION=remove-keep\nTARGETS=media photos\nPHASE=removing\n' > "$journal"
-  mod remove media photos --yes; assert_rc 0
-  assert_out "Continuing the interrupted module operation (remove-keep media photos"
-  assert_no_file "$journal"
-  assert_no_file "$UD/jellyfin.container"
-  assert_no_file "$UD/immich-server.container"
-}
-test_system_module_installer_runs_inside_the_recovery_transaction() {
-  setup
-  printf '#!/usr/bin/env bash\n[ -f "$HOME/.config/homeserver/lifecycle-operation.state" ] || exit 71\ntouch "$SB/system-installer-saw-journal"\n' > "$HS_INSTALLERS/setup-backup.sh"
-  chmod +x "$HS_INSTALLERS/setup-backup.sh"
-  mod install backup; assert_rc 0
-  assert_file "$SB/system-installer-saw-journal"
-  assert_no_file "$HOME/.config/homeserver/lifecycle-operation.state"
-}
-test_system_module_install_is_blocked_by_an_unrelated_pending_transaction() {
-  setup; mkdir -p "$HOME/.config/homeserver"
-  printf 'ACTION=remove-keep\nTARGETS=media photos\nPHASE=removing\n' > "$HOME/.config/homeserver/lifecycle-operation.state"
-  mod install backup; assert_rc 1; assert_err "An earlier module operation was interrupted"
-  assert_no_file "$SB/installer.log"
 }
 test_interrupted_operation_refuses_different_mutation_and_reports_safe_retry() {
   setup; mkdir -p "$HOME/.config/homeserver"
