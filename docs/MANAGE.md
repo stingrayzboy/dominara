@@ -44,8 +44,21 @@ For a single bookmark to the apps reachable at your server address, add the [ser
 | `dominara upgrade [--dry-run] [--yes]` | Apply APT package updates and eligible app container image updates. |
 | `dominara db APP VERB` | Manage the Immich or Nextcloud database; see [Database access](#database-access). |
 | `dominara module --help` / `dominara help` | Get lifecycle options or list top-level commands. |
+| `dominara module graph [ID...]` | Read module dependencies, reverse dependencies and shared resources. Add `--plain` for tab-separated output. |
 
 Wizard screens support `--plain` for plain text. For changes that offer `--dry-run`, use it to preview the plan. `--yes`, where supported, skips the ordinary confirmation.
+
+### Understand module relationships
+
+`dominara module graph` reads the same module manifests as install and removal.
+It lists direct and transitive dependencies, direct and transitive reverse
+dependencies, each module's declared data/configuration/borrowed paths, and
+overlapping paths between modules. A module-specific view is available with
+`dominara module graph media`. Use `--plain` for deterministic tab-separated
+records that can be filtered with tools such as `awk`. The command validates
+all dependency and shared-with references and reports missing modules or
+dependency cycles. It only reads manifests; it does not inspect or change
+installed services, files, or module selections.
 
 ### Update metadata and upgrade app images
 
@@ -125,4 +138,4 @@ Available filters are `--limit N` (1–1000), `--operation NAME`, `--target ID`,
 | A Samba share refuses your login | Use the Samba password. See the [network shares manual](MODULE_COMMANDS.md#network-shares) for the terminal password command. |
 | Grafana works but SMART metrics are missing | SMART is optional. Check the [monitoring targets](MODULE_COMMANDS.md#monitoring). |
 
-From the checkout, `scripts/check.sh` builds the expected container set from `SERVICES_ENABLED` (the services saved by module selection) and the optional services explicitly enabled through `SERVICES_OPTIONAL` or `optional/enabled`. It follows each selected Quadlet's `Requires=` dependencies, then compares those expected container names with Podman's installed and running containers. It reports missing or stopped required services, unhealthy containers with a `HealthCmd=`, unexpected containers, and known services intentionally left disabled. Web apps keep their own HTTP readiness checks, so a running container alone does not count as a working feature. `scripts/drift.sh` compares the running server with the checkout. For deployment previews, image updates, rollback and recovery, see the [runbook](RUNBOOK.md). See also the [Troubleshooting wiki](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting) and [hardware extras](https://github.com/stingrayzboy/dominara/wiki/Extras).
+From the checkout, `scripts/check.sh` checks configured services, and `scripts/drift.sh` compares the running server with the checkout. For deployment previews, image updates, rollback and recovery, see the [runbook](RUNBOOK.md). See also the [Troubleshooting wiki](https://github.com/stingrayzboy/dominara/wiki/Troubleshooting) and [hardware extras](https://github.com/stingrayzboy/dominara/wiki/Extras).
