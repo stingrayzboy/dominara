@@ -4,6 +4,7 @@
 | --- | --- |
 | [Install on Ubuntu Server](INSTALL.md) | Requirements, installation choices and first setup. |
 | [Manage your server](MANAGE.md) and [module commands](MODULE_COMMANDS.md) | Everyday operations, service checks and troubleshooting. |
+| [Home-server threat model](THREAT_MODEL.md) | Security assets, boundaries, current controls, assumptions and gaps. |
 | [Find your server](NETWORK_DISCOVERY.md) | Look up and remember a server from a macOS or Windows workstation. |
 | [Runbook](RUNBOOK.md) | Deployment, upgrading, rollback and recovery. |
 | [Release signing](RELEASE_SIGNING.md) | Signed release assets, installer verification, trust-key rotation and failure recovery. |
