@@ -10,6 +10,7 @@
 #   <command> db immich|nextcloud shell|dump|reset-password    the way into a database (their passwords are generated; you never type them)
 #   <command> probe            what this computer is, and what the server should do about it
 #   <command> module ...       the engine underneath, for every option (module.sh --help)
+#   <command> module graph [ID...] [--plain]  read dependencies and shared-resource relationships
 #   <command> exec MODULE COMMAND   a module's own commands (for example: exec ai-server list)
 #   <command> update [--dry-run] [--yes]   refresh Dominara and package indexes; show available app changes
 #   <command> upgrade [--dry-run] [--yes]  apply available package and container updates

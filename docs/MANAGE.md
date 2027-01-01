@@ -44,8 +44,21 @@ For a single bookmark to the apps reachable at your server address, add the [ser
 | `dominara upgrade [--dry-run] [--yes]` | Apply APT package updates and eligible app container image updates. |
 | `dominara db APP VERB` | Manage the Immich or Nextcloud database; see [Database access](#database-access). |
 | `dominara module --help` / `dominara help` | Get lifecycle options or list top-level commands. |
+| `dominara module graph [ID...]` | Read module dependencies, reverse dependencies and shared resources. Add `--plain` for tab-separated output. |
 
 Wizard screens support `--plain` for plain text. For changes that offer `--dry-run`, use it to preview the plan. `--yes`, where supported, skips the ordinary confirmation.
+
+### Understand module relationships
+
+`dominara module graph` reads the same module manifests as install and removal.
+It lists direct and transitive dependencies, direct and transitive reverse
+dependencies, each module's declared data/configuration/borrowed paths, and
+overlapping paths between modules. A module-specific view is available with
+`dominara module graph media`. Use `--plain` for deterministic tab-separated
+records that can be filtered with tools such as `awk`. The command validates
+all dependency and shared-with references and reports missing modules or
+dependency cycles. It only reads manifests; it does not inspect or change
+installed services, files, or module selections.
 
 ### Update metadata and upgrade app images
 

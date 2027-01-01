@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # What this server can do (modules), what is installed of each, and adding or removing them. Design: docs/WIZARD_PLAN.md
 #   scripts/module.sh list                  every module: what it is, what it needs
+#   scripts/module.sh graph [ID...] [--plain] dependency and shared-resource relationships (read-only)
 #   scripts/module.sh status [--sizes]      what is installed and running, per module (read-only; --sizes also measures the data, which can be slow)
 #   scripts/module.sh adopt [ID...] [--dry-run] [--refresh]   record a receipt for each module that is installed but has none (a server set up by hand or the
 #                                           README way); --refresh rewrites receipts that exist
@@ -28,13 +29,13 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/operation-lock.sh
 . "$here/../lib/operation-lock.sh"
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; }
-case "${1:-}" in -h|--help) usage; exit 0 ;; list|status|adopt|receipt|select|install|repair|remove) cmd="$1"; shift ;; "") usage; exit 2 ;; *) echo "unknown command: $1 (try --help)" >&2; exit 2 ;; esac
-qdir="$here/../quadlet"; udir="$HOME/.config/containers/systemd"; dry=0; sizes=0; json=0; source_word=inferred; clear=0; refresh=0; keep=0; del=0; yes=0; all=0; forget=0
+case "${1:-}" in -h|--help) usage; exit 0 ;; list|graph|status|adopt|receipt|select|install|repair|remove) cmd="$1"; shift ;; "") usage; exit 2 ;; *) echo "unknown command: $1 (try --help)" >&2; exit 2 ;; esac
+qdir="$here/../quadlet"; udir="$HOME/.config/containers/systemd"; dry=0; sizes=0; json=0; plain=0; source_word=inferred; clear=0; refresh=0; keep=0; del=0; yes=0; all=0; forget=0
 confirm_del=""; copy_to=""; ids=(); pass=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --) shift; pass=("$@"); break ;;
-    --dry-run) dry=1 ;; --sizes) sizes=1 ;; --json) json=1 ;; --clear) clear=1 ;; --refresh) refresh=1 ;; --keep-data) keep=1 ;; --delete-data) del=1 ;; --yes) yes=1 ;; --all) all=1 ;; --forget) forget=1 ;; --remove-packages) export LC_REMOVE_PACKAGES=1 ;; --allow-disconnect) export LC_ALLOW_CUT=1 ;; --autoremove) export LC_AUTOREMOVE=1 ;;
+    --dry-run) dry=1 ;; --sizes) sizes=1 ;; --json) json=1 ;; --plain) plain=1 ;; --clear) clear=1 ;; --refresh) refresh=1 ;; --keep-data) keep=1 ;; --delete-data) del=1 ;; --yes) yes=1 ;; --all) all=1 ;; --forget) forget=1 ;; --remove-packages) export LC_REMOVE_PACKAGES=1 ;; --allow-disconnect) export LC_ALLOW_CUT=1 ;; --autoremove) export LC_AUTOREMOVE=1 ;;
     --confirm-delete) confirm_del="$confirm_del $2"; shift ;; --copy-to) copy_to="$2"; shift ;; --units) qdir="$2"; shift ;; --installed) udir="$2"; shift ;; --source) source_word="$2"; shift ;;
     -*) echo "unknown option: $1 (try --help)" >&2; exit 2 ;; *) ids+=("$1") ;;
   esac; shift
@@ -105,6 +106,21 @@ list)
     printf '%-11s %s\n' "$id" "$(hs_mod_display_title "$id")"; printf '%-11s %s\n' "" "$MOD_SUMMARY"
     printf '%-11s about %s MB of memory; %s%s\n\n' "" "$MOD_RAM_MB" "$MOD_DISK_NOTE" "${MOD_REQUIRES:+; needs: $MOD_REQUIRES}"
   done ;;
+
+graph)
+  # Serialize the already validated manifest variables. The graph renderer
+  # never reads a second manifest format or inspects/mutates installed state.
+  graph_data=""
+  for id in $all_ids; do
+    hs_mod_read "$id" || exit 1
+    graph_data="${graph_data}${id}"$'\t'"${MOD_REQUIRES}"$'\t'"${MOD_DATA_PATHS}"$'\t'"${MOD_CONFIG_PATHS}"$'\t'"${MOD_SHARED_PATHS}"$'\t'"${MOD_SHARED_WITH}"$'\n'
+  done
+  if [ "$plain" = 1 ]; then
+    python3 "$here/../lib/module-graph.py" --plain "${ids[@]}" <<< "$graph_data"
+  else
+    python3 "$here/../lib/module-graph.py" "${ids[@]}" <<< "$graph_data"
+  fi
+  ;;
 
 status)
   [ "$json" = 0 ] || [ "$sizes" = 0 ] || { echo "--json cannot be combined with --sizes" >&2; exit 2; }
