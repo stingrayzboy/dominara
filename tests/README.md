@@ -14,7 +14,7 @@ Both GitHub Actions and local CI run the suite inside the same unprivileged
 Ubuntu 26.04 image with the network disabled and no host mounts.
 
 The slower [integration workflow](../.github/workflows/integration.yml) runs
-separately on a disposable Ubuntu 24.04 GitHub-hosted VM. It uses a fresh
+separately on a disposable Ubuntu 26.04 GitHub-hosted VM. It uses a fresh
 rootless user, the installed Podman Quadlet generator and that user's systemd
 manager. It installs, updates and removes a synthetic media module with real
 BusyBox containers, checks an expected failed unit start, then runs the backup,
@@ -115,7 +115,7 @@ GitHub Actions still checks pushed changes independently.
 
 ## Disposable Ubuntu integration checks
 
-`tests/integration/run.sh` needs a disposable Ubuntu 24.04 VM, an active
+`tests/integration/run.sh` needs a disposable Ubuntu 26.04 VM, an active
 rootless `systemd --user` manager, Podman with its Quadlet generator, and
 Restic. Run it only as a dedicated disposable account with an empty
 `~/homeserver`, `~/homelab`, `~/backup-dumps`, `~/backup-host` and user
