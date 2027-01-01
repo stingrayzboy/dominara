@@ -28,9 +28,9 @@ mkdir -p "$HOME/.cache"
 work="$(mktemp -d "$HOME/.cache/dominara-integration.XXXXXXXX")"
 mkdir -p "$unit_dir"
 cleanup() {
-  systemctl --user stop issue40-failed.service jellyfin.service >/dev/null 2>&1 || true
+  systemctl --user stop issue40-failed.service issue40.service >/dev/null 2>&1 || true
   podman rm -f dominara-issue40-smoke issue40-failed >/dev/null 2>&1 || true
-  rm -f "$unit_dir/jellyfin.container" "$unit_dir/issue40-failed.container"
+  rm -f "$unit_dir/issue40.container" "$unit_dir/issue40-failed.container"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -58,14 +58,14 @@ TITLE="Synthetic media service"
 SUMMARY="Disposable service used by the Ubuntu integration lane."
 KIND=container
 ORDER=1
-UNITS="jellyfin"
+UNITS="issue40"
 FOLDERS="appdata/media"
 CONF
-sed -i 's/^SERVICES_ENABLED=.*/SERVICES_ENABLED="jellyfin"   # list/' "$fixture/config/services.example.conf"
+sed -i 's/^SERVICES_ENABLED=.*/SERVICES_ENABLED="issue40"   # list/' "$fixture/config/services.example.conf"
 
 write_unit() {
   local image="$1" revision="$2"
-  cat > "$fixture/quadlet/jellyfin.container" <<UNIT
+  cat > "$fixture/quadlet/issue40.container" <<UNIT
 [Unit]
 Description=Issue 40 disposable module lifecycle
 
@@ -84,14 +84,14 @@ UNIT
 write_unit docker.io/library/busybox:1.36.1 one
 HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" install media -- --no-start --skip-storage-check
 systemctl --user daemon-reload
-if ! systemctl --user show jellyfin.service -p LoadState --value | grep -qx loaded; then
+if ! systemctl --user show issue40.service -p LoadState --value | grep -qx loaded; then
   echo "Installed user Quadlet files:" >&2
   find "$unit_dir" -maxdepth 1 -type f -print >&2
-  [ ! -f "$unit_dir/jellyfin.container" ] || cat "$unit_dir/jellyfin.container" >&2
+  [ ! -f "$unit_dir/issue40.container" ] || cat "$unit_dir/issue40.container" >&2
   QUADLET_UNIT_DIRS="$unit_dir" "$generator" -dryrun -user >&2 || true
   fail "module install did not produce a systemd service from its Quadlet"
 fi
-systemctl --user start jellyfin.service
+systemctl --user start issue40.service
 for _ in $(seq 1 60); do
   state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
   [ "$state" = running ] && break
@@ -105,7 +105,7 @@ echo "Updating the selected module and restarting its generated service"
 write_unit docker.io/library/busybox:1.37.0 two
 HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" install media -- --no-start --skip-storage-check
 systemctl --user daemon-reload
-systemctl --user restart jellyfin.service
+systemctl --user restart issue40.service
 for _ in $(seq 1 60); do
   state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
   image="$(podman inspect --format '{{.ImageName}}' dominara-issue40-smoke 2>/dev/null || true)"
@@ -121,7 +121,7 @@ echo "Module update passed: systemd replaced the running image from the updated 
 echo "Removing the module through the real lifecycle command"
 HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" remove media --yes --units "$fixture/quadlet" --installed "$unit_dir"
 systemctl --user daemon-reload
-[ ! -e "$unit_dir/jellyfin.container" ] || fail "module removal left its Quadlet behind"
+[ ! -e "$unit_dir/issue40.container" ] || fail "module removal left its Quadlet behind"
 if podman container exists dominara-issue40-smoke; then fail "module removal left its container behind"; fi
 echo "Module removal passed: generated service, container and module unit were removed"
 
