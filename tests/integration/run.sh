@@ -1,4 +1,3 @@
-/Users/faraznoor/.rvm/scripts/rvm:29: operation not permitted: ps
 #!/usr/bin/env bash
 # Real systemd/Quadlet and Restic checks on a disposable Ubuntu runner.
 set -euo pipefail
@@ -99,7 +98,11 @@ if ! systemctl --user show issue40.service -p LoadState --value | grep -qx loade
   QUADLET_UNIT_DIRS="$unit_dir" "$generator" -dryrun -user >&2 || true
   fail "module install did not produce a systemd service from its Quadlet"
 fi
-systemctl --user start issue40.service
+if ! systemctl --user start issue40.service; then
+  systemctl --user status issue40.service --no-pager >&2 || true
+  journalctl --user -b -u issue40.service --no-pager -n 80 >&2 || true
+  fail "systemd could not start the installed module service"
+fi
 for _ in $(seq 1 60); do
   state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
   [ "$state" = running ] && break
