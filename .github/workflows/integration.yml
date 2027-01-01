@@ -38,8 +38,12 @@ jobs:
           sudo useradd --create-home --shell /bin/bash "$test_user"
           test_uid="$(id -u "$test_user")"
           sudo usermod --add-subuids 200000-265535 --add-subgids 200000-265535 "$test_user"
+          test_repo="/home/$test_user/dominara"
+          sudo cp -a "$GITHUB_WORKSPACE" "$test_repo"
+          sudo chown -R "$test_user:$test_user" "$test_repo"
           echo "TEST_USER=$test_user" >> "$GITHUB_ENV"
           echo "TEST_UID=$test_uid" >> "$GITHUB_ENV"
+          echo "TEST_REPO=$test_repo" >> "$GITHUB_ENV"
 
           sudo loginctl enable-linger "$test_user"
           sudo systemctl start "user@$test_uid.service"
@@ -71,7 +75,7 @@ jobs:
             XDG_RUNTIME_DIR="/run/user/$TEST_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TEST_UID/bus" \
             BACKUP_MOUNT="$BACKUP_MOUNT" \
-            bash tests/integration/run.sh
+            bash "$TEST_REPO/tests/integration/run.sh"
 
       - name: Remove the temporary user and backup filesystem
         if: always()
