@@ -30,7 +30,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             dbus-user-session fuse-overlayfs podman restic slirp4netns uidmap
 
-      - name: Prepare an isolated rootless user and tmpfs backup drive
+      - name: Prepare the ephemeral runner account and tmpfs backup drive
         shell: bash
         run: |
           set -euo pipefail
@@ -78,7 +78,7 @@ jobs:
             BACKUP_MOUNT="$BACKUP_MOUNT" \
             bash "$GITHUB_WORKSPACE/tests/integration/run.sh"
 
-      - name: Remove the temporary manager and backup filesystem
+      - name: Stop the temporary user manager and unmount the backup filesystem
         if: always()
         shell: bash
         run: |

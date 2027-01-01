@@ -32,7 +32,7 @@ cleanup() {
   podman rm -f dominara-issue40-smoke issue40-failed >/dev/null 2>&1 || true
   rm -f "$unit_dir/issue40.container" "$unit_dir/issue40-failed.container"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
-  rm -rf "$work"
+  podman unshare rm -rf "$work" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -174,8 +174,8 @@ cat > "$stubbin/podman" <<'STUB'
 #!/usr/bin/env bash
 if [ "${1:-}" = exec ]; then
   case "$*" in
-    *pg_dumpall*) printf '%s\\n' '-- synthetic roles dump complete'; exit 0 ;;
-    *pg_dump*) printf '%s\\n' '-- synthetic database dump complete'; exit 0 ;;
+    *pg_dumpall*) printf '%s\n' '-- synthetic roles dump complete'; exit 0 ;;
+    *pg_dump*) printf '%s\n' '-- synthetic database dump complete'; exit 0 ;;
   esac
 fi
 exec __REAL_PODMAN__ "$@"

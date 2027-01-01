@@ -15,13 +15,13 @@ Ubuntu 26.04 image with the network disabled and no host mounts.
 
 The slower [integration workflow](../.github/workflows/integration.yml) runs
 separately on a disposable Ubuntu 26.04 GitHub-hosted VM. It uses the
-ephemeral runner's rootless account, the installed Podman Quadlet generator and that user's systemd
-manager. It installs, updates and removes a synthetic media module with real
+ephemeral runner's rootless account, the installed Podman Quadlet generator
+and that account's systemd manager. It installs, updates and removes a synthetic media module with real
 BusyBox containers, checks an expected failed unit start, then runs the backup,
 verification and restore commands against a synthetic Restic repository on a
 temporary `tmpfs`. It has no production mounts, credentials or persistent user
-data. The workflow removes its temporary user and unmounts the backup filesystem
-even when a check fails.
+data. The workflow stops its temporary user manager and unmounts the backup
+filesystem even when a check fails.
 
 ## Optional media apps
 
@@ -87,7 +87,7 @@ checkout is private to the container and disappears on exit. The runner
 returns the test command's exit status.
 
 This uses Ubuntu 26.04 userspace on the Podman machine's kernel. GitHub Actions
-uses Ubuntu 24.04. Use a booted Ubuntu Server VM for real installer, reboot,
+uses Ubuntu 26.04 for the integration lane. Use a booted Ubuntu Server VM for real installer, reboot,
 systemd and service integration checks.
 
 ### Pre-commit hook
