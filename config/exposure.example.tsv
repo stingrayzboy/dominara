@@ -1,0 +1,22 @@
+# kind|file|listener|bind address|default audience|setting|purpose
+publish|quadlet/jellyfin.container|8096:8096|wildcard|lan|EXPOSE_JELLYFIN|Jellyfin web interface
+publish|quadlet/jellyfin.container|7359:7359/udp|wildcard|lan|EXPOSE_JELLYFIN|Jellyfin LAN discovery
+publish|quadlet/immich-server.container|2283:2283|wildcard|lan|EXPOSE_IMMICH|Immich photo library
+publish|quadlet/nextcloud.container|8081:80|wildcard|lan|EXPOSE_NEXTCLOUD|Nextcloud web interface
+publish|quadlet/grafana.container|3000:3000|wildcard|lan|EXPOSE_GRAFANA|Grafana dashboards
+publish|quadlet/ai-runtime.container|11434:11434|wildcard|lan|EXPOSE_AI_SERVER|Ollama API; no built-in login
+publish|quadlet/ai-config.container|11435:11435|wildcard|lan|EXPOSE_AI_SERVER|OpenCode configuration endpoint
+publish|quadlet/ai-client.container|8080:8080|wildcard|lan|EXPOSE_AI_CLIENT|Open WebUI; first account becomes administrator
+publish|quadlet/loki.container|127.0.0.1:3100:3100|127.0.0.1|localhost|EXPOSE_LOKI|Log query API; no login
+publish|quadlet/alloy.container|127.0.0.1:12345:12345|127.0.0.1|localhost|EXPOSE_ALLOY|Alloy HTTP and debug endpoint
+publish|quadlet/qbittorrent.container|127.0.0.1:8180:8180|127.0.0.1|localhost|EXPOSE_QBITTORRENT|qBittorrent web interface
+publish|quadlet/radarr.container|127.0.0.1:7878:7878|127.0.0.1|localhost|EXPOSE_RADARR|Radarr web interface
+publish|quadlet/sonarr.container|127.0.0.1:8989:8989|127.0.0.1|localhost|EXPOSE_SONARR|Sonarr web interface
+publish|quadlet/prowlarr.container|127.0.0.1:9696:9696|127.0.0.1|localhost|EXPOSE_PROWLARR|Prowlarr web interface
+publish|quadlet/bazarr.container|127.0.0.1:6767:6767|127.0.0.1|localhost|EXPOSE_BAZARR|Bazarr web interface
+publish|quadlet/jellyseerr.container|127.0.0.1:5055:5055|127.0.0.1|localhost|EXPOSE_JELLYSEERR|Seerr request interface
+publish|host/system/smartctl-exporter.container|127.0.0.1:9633:9633|127.0.0.1|localhost|-|SMART metrics; read by local Prometheus
+hostnet|quadlet/node-exporter.container|--web.listen-address=127.0.0.1:9100|host network; process binds 127.0.0.1|localhost|-|Host metrics require host networking; listener stays on loopback
+socket|host/system/homeserver-homepage.socket|0.0.0.0:80|wildcard plus systemd source filter|lan+tailscale|-|Private homepage; systemd IP filter allows private and Tailscale sources
+socket|host/system/cockpit.socket.d/listen.conf|*:9091|wildcard plus systemd source filter|lan+tailscale|-|Privileged web console; systemd IP filter allows private and Tailscale sources
+system|host/smb.conf.example|445,139/tcp|wildcard host service|lan+tailscale|-|Samba file shares; NetBIOS is disabled

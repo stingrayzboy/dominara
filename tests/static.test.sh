@@ -61,6 +61,38 @@ test_no_unit_publishes_ports_to_the_whole_internet_by_accident() {
   while read -r l; do case "$l" in [0-9]*:[0-9]*|[0-9]*.[0-9]*.[0-9]*.[0-9]*:[0-9]*:[0-9]*) ;; *) bad="$bad [$l]" ;; esac; done < <(grep -h '^PublishPort=' quadlet/*.container optional/enabled.example 2>/dev/null | sed 's/^PublishPort=//; s#/\(tcp\|udp\)$##')
   assert_eq "" "$bad" "PublishPort lines of an unexpected shape"
 }
+test_exposure_inventory_matches_published_ports_and_marks_host_network_exceptions() {
+  run bash scripts/check-exposure.sh; assert_rc 0; assert_out "tracked listeners match the inventory"
+  assert_out "host firewall and router rules are not managed or verified"
+}
+test_exposure_check_rejects_a_new_wildcard_publish_and_unlisted_host_network() {
+  local fake="$SB/exposure-repo"
+  mkdir -p "$fake/scripts" "$fake/config" "$fake/quadlet" "$fake/host/system"
+  cp scripts/check-exposure.sh "$fake/scripts/"
+  cp config/exposure.example.tsv config/network.example.conf "$fake/config/"
+  cp -R quadlet/. "$fake/quadlet/"
+  cp -R host/system/. "$fake/host/system/"
+  printf '\nPublishPort=0.0.0.0:9999:9999\n' >> "$fake/quadlet/grafana.container"
+  run bash "$fake/scripts/check-exposure.sh" --root "$fake"; assert_rc 1
+  assert_err "quadlet/grafana.container has PublishPort=0.0.0.0:9999:9999 but the inventory has 0 matching rows"
+
+  sed -i.bak '/^PublishPort=0.0.0.0:9999:9999$/d' "$fake/quadlet/grafana.container"; rm -f "$fake/quadlet/grafana.container.bak"
+  cp -R quadlet/. "$fake/quadlet/"
+  printf '\nNetwork=host\n' >> "$fake/quadlet/grafana.container"
+  run bash "$fake/scripts/check-exposure.sh" --root "$fake"; assert_rc 1
+  assert_err "quadlet/grafana.container uses Network=host but has 0 host-network inventory rows"
+}
+test_exposure_check_rejects_a_host_socket_without_a_private_source_filter() {
+  local fake="$SB/exposure-repo"
+  mkdir -p "$fake/scripts" "$fake/config" "$fake/quadlet" "$fake/host/system/cockpit.socket.d"
+  cp scripts/check-exposure.sh "$fake/scripts/"
+  cp config/exposure.example.tsv config/network.example.conf "$fake/config/"
+  cp -R quadlet/. "$fake/quadlet/"
+  cp -R host/system/. "$fake/host/system/"
+  sed -i.bak '/^IPAddressDeny=any$/d' "$fake/host/system/cockpit.socket.d/listen.conf"; rm -f "$fake/host/system/cockpit.socket.d/listen.conf.bak"
+  run bash "$fake/scripts/check-exposure.sh" --root "$fake"; assert_rc 1
+  assert_err "host/system/cockpit.socket.d/listen.conf must deny addresses by default"
+}
 test_networks_used_by_units_exist() {
   local f n bad=""
   for f in quadlet/*.container; do for n in $(sed -n 's/^Network=\(.*\)\.network$/\1/p' "$f"); do [ -f "quadlet/$n.network" ] || bad="$bad $f->$n"; done; done
@@ -307,7 +339,7 @@ test_the_example_files_hold_no_secret_looking_names() {
   assert_eq "" "$bad" "secret-looking names in committed configuration"
 }
 test_only_examples_guides_and_public_release_trust_anchors_are_tracked() {
-  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|README\.md|AGENTS\.md|release-ed25519-[0-9]{4}-[0-9]{2}-[0-9]{2}\.pub|release-signing-current)$')" "unexpected tracked files in config/"
+  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|exposure\.example\.tsv|README\.md|AGENTS\.md|release-ed25519-[0-9]{4}-[0-9]{2}-[0-9]{2}\.pub|release-signing-current)$')" "unexpected tracked files in config/"
   grep -qxF 'config/local/' .gitignore || _fail "config/local/ is not in .gitignore"
   [ -n "$(git ls-files 'config/*.example.conf')" ] || _fail "no example files are tracked"
   if git ls-files config | grep -E 'private|secret|\.key$'; then _fail "a release signing private key must never be tracked"; fi

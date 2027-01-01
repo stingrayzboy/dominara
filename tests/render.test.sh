@@ -226,6 +226,25 @@ test_exposure_changes_the_address_a_port_is_published_on_and_only_that() {
 test_exposure_to_tailscale_uses_the_tailscale_address() {
   require_linux || return 0; setup; stub tailscale 'echo 100.64.0.7; exit 0'; usercfg network 'EXPOSE_GRAFANA=tailscale'; pr grafana; assert_rc 0; assert_out "PublishPort=100.64.0.7:3000:3000"
 }
+test_every_inventoried_publish_uses_its_exposure_setting_in_the_rendered_drop_in() {
+  require_linux || return 0; setup
+  local kind file listener bind audience setting purpose unit spec proto address rest host container target mode
+  while IFS='|' read -r kind file listener bind audience setting purpose || [ -n "${kind:-}" ]; do
+    [ "$kind" = publish ] && [ "$setting" != "-" ] || continue
+    unit="${file##*/}"; unit="${unit%.container}"
+    spec="$listener"; proto=""; case "$spec" in */*) proto="/${spec#*/}"; spec="${spec%%/*}" ;; esac
+    case "$spec" in
+      *:*:*) address="${spec%%:*}"; rest="${spec#*:}"; host="${rest%%:*}"; container="${rest#*:}" ;;
+      *:*) address=""; host="${spec%%:*}"; container="${spec#*:}" ;;
+      *) _fail "$file inventory listener is not host:container: $listener"; continue ;;
+    esac
+    [ -n "$address" ] || address="lan"
+    if [ "$audience" = lan ]; then mode=localhost; target="127.0.0.1:$host:$container$proto"
+    else mode=lan; target="$host:$container$proto"; fi
+    usercfg network "$setting=$mode"
+    pr "$unit"; assert_rc 0 "$unit $setting=$mode"; assert_out "PublishPort=$target" "$unit $setting=$mode render"
+  done < "$Q/../config/exposure.example.tsv"
+}
 test_tailscale_exposure_without_an_address_stops_before_a_single_file_is_written() {
   require_linux || return 0; setup; usercfg network 'EXPOSE_GRAFANA=tailscale' 'PORT_JELLYFIN=8920'; rn apply; assert_rc 1; assert_err "EXPOSE_GRAFANA=tailscale, but this machine has no Tailscale address"; assert_eq "" "$(files_in_dest)" "a drop-in was written although another could not be"
   rn validate; assert_rc 1; stub tailscale 'echo 100.64.0.7'; rn validate; assert_rc 0; assert_eq "" "$(files_in_dest)" "validate wrote something"

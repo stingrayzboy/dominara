@@ -26,4 +26,6 @@ Use settings for port numbers, network access, storage, service limits, monitori
    `check` reports invalid values with the file and line number. `show` includes each value's source. Files are parsed as data and never executed. Keep passwords in the private secret files; a setting can refer to a secret file path if the setting supports it.
 3. Run `dominara apply` to write generated configuration. This can start services. To apply without pulling images or starting services, use `dominara apply --no-start`. Follow the output for any units that need a restart, then verify the affected app with its [module commands](../docs/MODULE_COMMANDS.md).
 
+See the [network exposure inventory](../docs/NETWORK_EXPOSURE.md) for every listener, its default audience and how to check for unexpected exposure.
+
 See the [platform plan](../docs/PLATFORM_PLAN.md) for the settings design.
