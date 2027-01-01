@@ -339,7 +339,7 @@ test_the_example_files_hold_no_secret_looking_names() {
   assert_eq "" "$bad" "secret-looking names in committed configuration"
 }
 test_only_examples_guides_and_public_release_trust_anchors_are_tracked() {
-  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|exposure\.example\.tsv|README\.md|AGENTS\.md|release-ed25519-[0-9]{4}-[0-9]{2}-[0-9]{2}\.pub|release-signing-current)$')" "unexpected tracked files in config/"
+  assert_eq "" "$(git ls-files config | grep -vE '^config/([a-z]+\.example\.conf|README\.md|AGENTS\.md|release-ed25519-[0-9]{4}-[0-9]{2}-[0-9]{2}\.pub|release-signing-current)$')" "unexpected tracked files in config/"
   grep -qxF 'config/local/' .gitignore || _fail "config/local/ is not in .gitignore"
   [ -n "$(git ls-files 'config/*.example.conf')" ] || _fail "no example files are tracked"
   if git ls-files config | grep -E 'private|secret|\.key$'; then _fail "a release signing private key must never be tracked"; fi
@@ -391,7 +391,83 @@ test_every_module_manifest_is_wired_to_real_things() {
 }
 test_the_install_scripts_that_run_on_the_mac_still_use_nothing_newer_than_bash_3_2_now_including_the_module_library() {
   local f bad=""
-  for f in lib/modules.sh li…1286 tokens truncated…nstall" not in line: continue
+  for f in lib/modules.sh lib/render.sh; do
+    grep -v '^[[:space:]]*#' "$f" | grep -nE 'declare +-[A-Za-z]*A|local +-[A-Za-z]*A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^|,|\^)\}|\$\{[A-Za-z_]+@[UuLQEPAa]\}|\[\[ +-v |coproc|&>>|\|&' >/dev/null && bad="$bad $f"
+  done
+  assert_eq "" "$bad" "Bash 4 only constructs in"
+}
+test_every_folder_a_modules_units_mount_is_accounted_for_in_its_manifest() {
+  # so that removing a module can never leave a folder of it behind unnoticed: each mounted home folder is data, configuration, or the parent of data
+  local d id u v ok bad="" w p
+  for d in modules/*/; do
+    id=$(basename "$d"); grep -q '^KIND=container' "modules/$id/module.conf" || continue
+    for u in $(bash -c '. lib/config.sh; hs_config_load services; . lib/render.sh; . lib/modules.sh; hs_mod_units quadlet "$1"' _ "$id"); do
+      for v in $(sed -n 's/^Volume=%h\/\([^:]*\):.*/\1/p' "quadlet/$u.container"); do
+        [ "$v" = "homelab/monitoring/textfile" ] && continue            # the shared metrics folder belongs to no module
+        ok=0
+        # A borrowed subdirectory never authorizes a mount of its parent.
+        for w in $(sed -n 's/^SHARED_PATHS="\(.*\)".*/\1/p' "modules/$id/module.conf"); do
+          case "$v" in "$w"|"$w"/*) ok=1 ;; esac
+        done
+        for w in $(sed -n 's/^DATA_PATHS="\(.*\)".*/\1/p;s/^CONFIG_PATHS="\(.*\)".*/\1/p' "modules/$id/module.conf"); do
+          case "$v" in "$w"|"$w"/*) ok=1 ;; esac; case "$w" in "$v"/*) ok=1 ;; esac
+        done
+        [ "$ok" = 1 ] || bad="$bad $id:$u:$v"
+      done
+    done
+  done
+  assert_eq "" "$bad" "mounted folders missing from DATA_PATHS, CONFIG_PATHS or SHARED_PATHS"
+}
+test_the_paths_a_manifest_may_delete_are_all_inside_the_projects_folders() {
+  local d id rel bad=""
+  for d in modules/*/; do id=$(basename "$d")
+    for rel in $(sed -n 's/^DATA_PATHS="\(.*\)".*/\1/p;s/^CONFIG_PATHS="\(.*\)".*/\1/p' "modules/$id/module.conf"); do
+      case "$rel" in homeserver/?*|homelab/?*|backup-host) ;; *) bad="$bad $id:$rel" ;; esac; case "$rel" in *..*|/*) bad="$bad $id:$rel" ;; esac
+    done
+  done
+  assert_eq "" "$bad" "manifest paths outside ~/homeserver, ~/homelab and ~/backup-host"
+}
+test_the_root_owned_paths_a_manifest_may_remove_are_specific_files_under_etc_or_usr_local() {
+  local d id p bad="" f
+  for d in modules/*/; do id=$(basename "$d"); f="modules/$id/module.conf"
+    for p in $(sed -n 's/^SYS_FILES="\(.*\)".*/\1/p;s/^SYS_CONFIG="\(.*\)".*/\1/p' "$f"); do
+      case "$p" in /etc/?*/?*|/etc/?*.*|/usr/local/?*/?*|/etc/kodi-appliance) ;; *) bad="$bad $id:$p" ;; esac
+      case "$p" in *..*|*\**|*\?*|/etc/systemd/system|/etc/systemd|/etc/default|/etc/sudoers.d|/usr/local/lib|/usr/local/sbin|/usr/local/bin) bad="$bad $id:$p" ;; esac
+    done
+    for p in $(sed -n 's/^USER_UNIT_FILES="\(.*\)".*/\1/p' "$f"); do case "$p" in */*|..*) bad="$bad $id:$p" ;; esac; done
+    for p in $(sed -n 's/^KEEP_PATHS="\(.*\)".*/\1/p' "$f"); do case "$p" in homeserver/?*|homelab/?*) ;; *) bad="$bad $id:$p" ;; esac; done
+    # a system module that removes anything must say how it is installed, so install and remove stay a pair
+    if grep -q '^KIND=system' "$f" && grep -qE '^SYS_(PACKAGES|FILES|CONFIG)="[^"]' "$f"; then
+      i=$(sed -n 's/^INSTALLER="\(.*\)".*/\1/p' "$f"); [ -n "$i" ] && [ -x "scripts/$i" ] || bad="$bad $id:no-installer"
+    fi
+  done
+  assert_eq "" "$bad" "root-owned paths a manifest may remove must be specific files or folders under /etc or /usr/local (not the shared folders themselves)"
+}
+test_the_readme_only_shows_commands_that_exist_and_links_that_resolve() {
+  local bad="" sub l
+  # every "dominara <word>" the README shows is a word the command knows (a case label in scripts/dominara)
+  for sub in $(grep -o 'dominara [a-z]*' README.md | awk '{print $2}' | sort -u); do
+    grep -qE "(^|[ |])${sub}([|)]| *\))" scripts/dominara || bad="$bad cmd:$sub"
+  done
+  # every local link points at something that is there
+  for l in $(grep -oE '\]\((\.?/?[A-Za-z0-9_./-]+)(#[A-Za-z0-9_-]*)?\)' README.md | sed 's/^](//; s/)$//; s/#.*//' | sort -u); do
+    case "$l" in http*|"") continue ;; esac
+    [ -e "$l" ] || bad="$bad link:$l"
+  done
+  assert_eq "" "$bad" "README problems:"
+}
+test_every_installer_installs_only_the_packages_its_manifest_lists() {
+  # what a module's installer adds must be what the manifest says it adds (and what removal therefore knows about): no stowaways
+  cat > "$SB/pk.py" <<'PY'
+import re, sys, glob, os
+bad = []
+for conf in glob.glob("modules/*/module.conf"):
+    t = open(conf).read(); g = lambda k: (re.search(r'^%s="([^"]*)"' % k, t, re.M) or [None, ""])[1]
+    inst = g("INSTALLER")
+    if not inst or not os.path.exists("scripts/" + inst): continue
+    listed = set(g("SYS_PACKAGES").split())
+    for line in open("scripts/" + inst):
+        if line.lstrip().startswith("#") or "apt-get install" not in line: continue
         after = line.split("apt-get install", 1)[1]
         after = re.split(r">|\|\||;|&&", after)[0]
         for w in after.split():
