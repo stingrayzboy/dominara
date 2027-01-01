@@ -62,6 +62,7 @@ UNITS="issue40"
 FOLDERS="appdata/media"
 CONF
 sed -i 's/^SERVICES_ENABLED=.*/SERVICES_ENABLED="issue40"   # list/' "$fixture/config/services.example.conf"
+sed -i 's/^UPDATE_UNITS=.*/UPDATE_UNITS=issue40   # list/' "$fixture/config/services.example.conf"
 
 write_unit() {
   local image="$1" revision="$2"
