@@ -1,1 +1,198 @@
-ýK®Ïßj¶³žŠ+þ»æþÇ+Š›lþ»æÛÚ)z¶­Š‰ç¢Ú^®h­µçi°Œ„½ÕÍÈ½‰¥¸½•¹Ø‰…Í (ŒI•…°ÍåÍÑ•µ½EÕ…‘±•Ð…¹I•ÍÑ¥Œ¡•­Ì½¸„‘¥ÍÁ½Í…‰±”U‰Õ¹ÑÔÉÕ¹¹•È¸)Í•Ð€µ•Õ¼Á¥Á•™…¥°()É•Á¼ôˆ¡€ˆ¡‘¥É¹…µ”€ˆÀˆ¤¼¸¸¼¸¸ˆ€˜˜ÁÝ¤ˆ)ÕÍ•É}¡½µ”ôˆ¡•Ñ•¹ÐÁ…ÍÍÝ€ˆ¡¥€µÕ¸¤ˆðÕÐ€µè€µ˜Ø¤ˆ)‰…­ÕÁ}µ½Õ¹Ðôˆ‘í	-UA}5=U9Pèµôˆ)™…¥° ¤ì•¡¼€‰¥¹Ñ•É…Ñ¥½¸è€¨ˆ€ø˜Èì•á¥Ð€Äìô()l€ˆ¡Õ¹…µ”€µÌ¤ˆ€ô1¥¹Õàtñð™…¥°€‰ÉÕ¸½¹±ä½¸„‘¥ÍÁ½Í…‰±”1¥¹ÕàY4ˆ)l€ˆ¡¥€µÔ¤ˆ€„ô€Àtñð™…¥°€‰ÉÕ¸…Ì„‘•‘¥…Ñ•É½½Ñ±•ÍÌÕÍ•Èˆ)l€µ¸€ˆ‘ÕÍ•É}¡½µ”ˆt€˜˜l€ˆ‘!=5ˆ€ô€ˆ‘ÕÍ•É}¡½µ”ˆtñð™…¥°€‰!=5µÕÍÐ‰•±½¹œÑ¼Ñ¡”‘¥ÍÁ½Í…‰±”Ñ•ÍÐÕÍ•Èˆ)™½È½µµ…¹¥¸Á½‘µ…¸É•ÍÑ¥ŒÍåÍÑ•µÑ°™¥¹‘µ¹Ð¥Ðì‘¼½µµ…¹€µØ€ˆ‘½µµ…¹ˆ€ø½‘•Ø½¹Õ±°ñð™…¥°€‰µ¥ÍÍ¥¹œ€‘½µµ…¹ˆì‘½¹”)l€µ¸€ˆ‘‰…­ÕÁ}µ½Õ¹Ðˆt€˜˜µ½Õ¹ÑÁ½¥¹Ð€µÄ€ˆ‘‰…­ÕÁ}µ½Õ¹Ðˆñð™…¥°€‰	-UA}5=U9PµÕÍÐ‰”„µ½Õ¹Ñ•Ñ•µÁ½É…Éä™¥±•ÍåÍÑ•´ˆ)l€ˆ¡™¥¹‘µ¹Ð€µ¸€µ¼MQeA€´µÑ…É•Ð€ˆ‘‰…­ÕÁ}µ½Õ¹Ðˆ¤ˆ€ôÑµÁ™Ìtñð™…¥°€‰	-UA}5=U9PµÕÍÐ‰”ÑµÁ™Ìˆ)l€µ˜€ˆ‘‰…­ÕÁ}µ½Õ¹Ð¼¹¡½µ•Í•ÉÙ•Èµ‰…­ÕÀˆtñð™…¥°€‰Ñ¡”Ñ•µÁ½É…Éä‰…­ÕÀ™¥±•ÍåÍÑ•´¥Ì¹½Ðµ…É­•™½ÈÑ¡¥ÌÑ•ÍÐˆ)ÍåÍÑ•µÑ°€´µÕÍ•ÈÍ¡½Üµ•¹Ù¥É½¹µ•¹Ð€ø½‘•Ø½¹Õ±°ñð™…¥°€‰Ñ¡”‘¥ÍÁ½Í…‰±”ÕÍ•ÈÌÍåÍÑ•µµ…¹…•È¥Ì¹½ÐÉÕ¹¹¥¹œˆ()Õ¹¥Ñ}‘¥Èôˆ‘!=5¼¹½¹™¥œ½½¹Ñ…¥¹•ÉÌ½ÍåÍÑ•µˆ)™½ÈÁ…Ñ ¥¸€ˆ‘!=5½¡½µ•Í•ÉÙ•Èˆ€ˆ‘!=5½¡½µ•±…ˆˆ€ˆ‘!=5½‰…­ÕÀµ‘ÕµÁÌˆ€ˆ‘!=5½‰…­ÕÀµ¡½ÍÐˆì‘¼(€l€„€µ”€ˆ‘Á…Ñ ˆtñð™…¥°€‰É•™ÕÍ¥¹œ„¹½¸µ•µÁÑäÑ•ÍÐ¡½µ”€ ‘Á…Ñ …±É•…‘ä•á¥ÍÑÌ¤ˆ)‘½¹”)¥˜l€µ€ˆ‘Õ¹¥Ñ}‘¥Èˆt€˜˜™¥¹€ˆ‘Õ¹¥Ñ}‘¥Èˆ€µµ…á‘•ÁÑ €Ä€µÑåÁ”˜p €µ¹…µ”€œ¨¹½¹Ñ…¥¹•Èœ€µ¼€µ¹…µ”€œ¨¹¹•ÑÝ½É¬œ€µ¼€µ¹…µ”€œ¨¹Ù½±Õµ”œp¤€µÁÉ¥¹Ð€µÅÕ¥ÐðÉ•À€µÄ€¸ìÑ¡•¸(€™…¥°€‰É•™ÕÍ¥¹œÑ¼É•Á±…”•á¥ÍÑ¥¹œEÕ…‘±•ÐÕ¹¥ÑÌ¥¸€‘Õ¹¥Ñ}‘¥Èˆ)™¤()µ­‘¥È€µÀ€ˆ‘!=5¼¹…¡”ˆ)Ý½É¬ôˆ¡µ­Ñ•µÀ€µ€ˆ‘!=5¼¹…¡”½‘½µ¥¹…É„µ¥¹Ñ•É…Ñ¥½¸¹aaaaaaa`ˆ¤ˆ)µ­‘¥È€µÀ€ˆ‘Õ¹¥Ñ}‘¥Èˆ)±•…¹ÕÀ ¤ì(€ÍåÍÑ•µÑ°€´µÕÍ•ÈÍÑ½À¥ÍÍÕ”ÐÀµ™…¥±•¹Í•ÉÙ¥”©•±±å™¥¸¹Í•ÉÙ¥”€ø½‘•Ø½¹Õ±°€Èø˜ÄñðÑÉÕ”(€Á½‘µ…¸É´€µ˜‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”¥ÍÍÕ”ÐÀµ™…¥±•€ø½‘•Ø½¹Õ±°€Èø˜ÄñðÑÉÕ”(€É´€µ˜€ˆ‘Õ¹¥Ñ}‘¥È½©•±±å™¥¸¹½¹Ñ…¥¹•Èˆ€ˆ‘Õ¹¥Ñ}‘¥È½¥ÍÍÕ”ÐÀµ™…¥±•¹½¹Ñ…¥¹•Èˆ(€ÍåÍÑ•µÑ°€´µÕÍ•È‘…•µ½¸µÉ•±½…€ø½‘•Ø½¹Õ±°€Èø˜ÄñðÑÉÕ”(€É´€µÉ˜€ˆ‘Ý½É¬ˆ)ô)ÑÉ…À±•…¹ÕÀa%P)ÑÉ…À€•á¥Ð€ÄÌÀœ%9P)ÑÉ…À€•á¥Ð€ÄÐÌœQI4()•¡¼€‰Y…±¥‘…Ñ¥¹œÑÉ…­•EÕ…‘±•ÐÕ¹¥ÑÌÝ¥Ñ Ñ¡”¥¹ÍÑ…±±••¹•É…Ñ½Èˆ)•¹•É…Ñ½Èô½ÕÍÈ½±¥ˆ½ÍåÍÑ•µ½ÍåÍÑ•´µ•¹•É…Ñ½ÉÌ½Á½‘µ…¸µÍåÍÑ•´µ•¹•É…Ñ½È)l€µà€ˆ‘•¹•É…Ñ½Èˆtñð™…¥°€‰A½‘µ…¸‘¥¹½Ð¥¹ÍÑ…±°¥ÑÌÍåÍÑ•µ•¹•É…Ñ½Èˆ)EU1Q}U9%Q}%ILôˆ‘É•Á¼½ÅÕ…‘±•Ðˆ€ˆ‘•¹•É…Ñ½Èˆ€µ‘ÉåÉÕ¸€µÕÍ•È€ø€ˆ‘Ý½É¬½ÅÕ…‘±•Ð¹•¹•É…Ñ•ˆ€Èø˜Äñð(€™…¥°€‰Ñ¡”¥¹ÍÑ…±±•EÕ…‘±•Ð•¹•É…Ñ½ÈÉ•©•Ñ•Ñ¡”É•Á½Í¥Ñ½ÉäÕ¹¥ÑÌ€¡Í•”©½ˆ½ÕÑÁÕÐ¤ˆ)É•À€µÄ€©•±±å™¥¸¹Í•ÉÙ¥”œ€ˆ‘Ý½É¬½ÅÕ…‘±•Ð¹•¹•É…Ñ•ˆñð™…¥°€‰Ñ¡”•¹•É…Ñ½È‘¥¹½ÐÉ•¹‘•È©•±±å™¥¸¹Í•ÉÙ¥”ˆ)É•À€µÄ€¥µµ¥ µÍ•ÉÙ•È¹Í•ÉÙ¥”œ€ˆ‘Ý½É¬½ÅÕ…‘±•Ð¹•¹•É…Ñ•ˆñð™…¥°€‰Ñ¡”•¹•É…Ñ½È‘¥¹½ÐÉ•¹‘•È¥µµ¥ µÍ•ÉÙ•È¹Í•ÉÙ¥”ˆ)•¡¼€‰QÉ…­•EÕ…‘±•ÑÌÉ•¹‘•É•ÍÕ•ÍÍ™Õ±±äˆ()•¡¼€‰%¹ÍÑ…±±¥¹œ„µ¥¹¥µ…°µ•‘¥„µ½‘Õ±”Ñ¡É½Õ Ñ¡”É•…°µ½‘Õ±”…¹‰½½ÑÍÑÉ…À½µµ…¹‘Ìˆ)™¥áÑÕÉ”ôˆ‘Ý½É¬½ÁÉ½©•Ðˆ)µ­‘¥È€µÀ€ˆ‘™¥áÑÕÉ”ˆ)¥Ð€µ€ˆ‘É•Á¼ˆ…É¡¥Ù”€´µ™½Éµ…ÐõÑ…È!ðÑ…È€µá˜€´€µ€ˆ‘™¥áÑÕÉ”ˆ)É´€µÉ˜€ˆ‘™¥áÑÕÉ”½µ½‘Õ±•Ìˆ€ˆ‘™¥áÑÕÉ”½ÅÕ…‘±•Ðˆ)µ­‘¥È€µÀ€ˆ‘™¥áÑÕÉ”½µ½‘Õ±•Ì½µ•‘¥„ˆ€ˆ‘™¥áÑÕÉ”½ÅÕ…‘±•Ðˆ)…Ð€ø€ˆ‘™¥áÑÕÉ”½µ½‘Õ±•Ì½µ•‘¥„½µ½‘Õ±”¹½¹˜ˆ€ðð=9œ)Q%Q1ô‰Må¹Ñ¡•Ñ¥Œµ•‘¥„Í•ÉÙ¥”ˆ)MU55Idô‰¥ÍÁ½Í…‰±”Í•ÉÙ¥”ÕÍ•‰äÑ¡”U‰Õ¹ÑÔ¥¹Ñ•É…Ñ¥½¸±…¹”¸ˆ)-%9õ½¹Ñ…¥¹•È)=IHôÄ)U9%QLô‰©•±±å™¥¸ˆ)=1ILô‰…ÁÁ‘…Ñ„½µ•‘¥„ˆ)=9)Í•€µ¤€Ì½yMIY%M}9	1ô¸¨½MIY%M}9	1ô‰©•±±å™¥¸ˆ€€€Œ±¥ÍÐ¼œ€ˆ‘™¥áÑÕÉ”½½¹™¥œ½Í•ÉÙ¥•Ì¹•á…µÁ±”¹½¹˜ˆ()ÝÉ¥Ñ•}Õ¹¥Ð ¤ì(€±½…°¥µ…”ôˆÄˆÉ•Ù¥Í¥½¸ôˆÈˆ(€…Ð€ø€ˆ‘™¥áÑÕÉ”½ÅÕ…‘±•Ð½©•±±å™¥¸¹½¹Ñ…¥¹•Èˆ€ðñU9%P)mU¹¥Ñt)•ÍÉ¥ÁÑ¥½¸õ%ÍÍÕ”€ÐÀ‘¥ÍÁ½Í…‰±”µ½‘Õ±”±¥™•å±”()m½¹Ñ…¥¹•Ét)%µ…”ô‘¥µ…”)½¹Ñ…¥¹•É9…µ”õ‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”)á•ŒõÍ±••À€Å)AÕ±°õµ¥ÍÍ¥¹œ)1…‰•°õ¥¹Ñ•É…Ñ¥½¸¹É•Ù¥Í¥½¸ô‘É•Ù¥Í¥½¸()m%¹ÍÑ…±±t)]…¹Ñ•‘	äõ‘•™…Õ±Ð¹Ñ…É•Ð)U9%P)ô()ÝÉ¥Ñ•}Õ¹¥Ð‘½­•È¹¥¼½±¥‰É…Éä½‰ÕÍå‰½àèÄ¸ÌØ¸Ä½¹”)!M}5=U1M}%Hôˆ‘™¥áÑÕÉ”½µ½‘Õ±•Ìˆ‰…Í €ˆ‘™¥áÑÕÉ”½ÍÉ¥ÁÑÌ½µ½‘Õ±”¹Í ˆ¥¹ÍÑ…±°µ•‘¥„€´´€´µ¹¼µÍÑ…ÉÐ€´µÍ­¥ÀµÍÑ½É…”µ¡•¬)ÍåÍÑ•µÑ°€´µÕÍ•È‘…•µ½¸µÉ•±½…)ÍåÍÑ•µÑ°€´µÕÍ•ÈÍ¡½Ü©•±±å™¥¸¹Í•ÉÙ¥”€µÀ1½…‘MÑ…Ñ”€´µÙ…±Õ”ðÉ•À€µÅà±½…‘•ñð(€™…¥°€‰µ½‘Õ±”¥¹ÍÑ…±°‘¥¹½ÐÁÉ½‘Õ”„ÍåÍÑ•µÍ•ÉÙ¥”™É½´¥ÑÌEÕ…‘±•Ðˆ)ÍåÍÑ•µÑ°€´µÕÍ•ÈÍÑ…ÉÐ©•±±å™¥¸¹Í•ÉÙ¥”)™½È|¥¸€¡Í•Ä€Ä€ØÀ¤ì‘¼(€ÍÑ…Ñ”ôˆ¡Á½‘µ…¸¥¹ÍÁ•Ð€´µ™½Éµ…Ð€íì¹MÑ…Ñ”¹MÑ…ÑÕÍõôœ‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”€Èø½‘•Ø½¹Õ±°ñðÑÉÕ”¤ˆ(€l€ˆ‘ÍÑ…Ñ”ˆ€ôÉÕ¹¹¥¹œt€˜˜‰É•…¬(€Í±••À€Ä)‘½¹”)l€ˆ‘íÍÑ…Ñ”èµôˆ€ôÉÕ¹¹¥¹œtñð™…¥°€‰Ñ¡”™¥ÉÍÐµ½‘Õ±”Ù•ÉÍ¥½¸‘¥¹½ÐÍÑ…ÉÐˆ)…Í”€ˆ¡Á½‘µ…¸¥¹ÍÁ•Ð€´µ™½Éµ…Ð€íì¹%µ…•9…µ•õôœ‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”¤ˆ¥¸€©‰ÕÍå‰½àèÄ¸ÌØ¸Ä¤€ìì€¨¤™…¥°€‰Ñ¡”™¥ÉÍÐ¥µ…”Ù•ÉÍ¥½¸Ý…Ì¹½Ð¥¹ÍÑ…±±•ˆ€ìì•Í…Œ)•¡¼€‰5½‘Õ±”¥¹ÍÑ…±°Á…ÍÍ•èÍåÍÑ•µÍÑ…ÉÑ•Ñ¡”™¥ÉÍÐÉ•…°É½½Ñ±•ÍÌ½¹Ñ…¥¹•Èˆ()•¡¼€‰UÁ‘…Ñ¥¹œÑ¡”Í•±•Ñ•µ½‘Õ±”…¹É•ÍÑ…ÉÑ¥¹œ¥ÑÌ•¹•É…Ñ•Í•ÉÙ¥”ˆ)ÝÉ¥Ñ•}Õ¹¥Ð‘½­•È¹¥¼½±¥‰É…Éä½‰ÕÍå‰½àèÄ¸ÌÜ¸ÀÑÝ¼)!M}5=U1M}%Hôˆ‘™¥áÑÕÉ”½µ½‘Õ±•Ìˆ‰…Í €ˆ‘™¥áÑÕÉ”½ÍÉ¥ÁÑÌ½µ½‘Õ±”¹Í ˆ¥¹ÍÑ…±°µ•‘¥„€´´€´µ¹¼µÍÑ…ÉÐ€´µÍ­¥ÀµÍÑ½É…”µ¡•¬)ÍåÍÑ•µÑ°€´µÕÍ•È‘…•µ½¸µÉ•±½…)ÍåÍÑ•µÑ°€´µÕÍ•ÈÉ•ÍÑ…ÉÐ©•±±å™¥¸¹Í•ÉÙ¥”)™½È|¥¸€¡Í•Ä€Ä€ØÀ¤ì‘¼(€ÍÑ…Ñ”ôˆ¡Á½‘µ…¸¥¹ÍÁ•Ð€´µ™½Éµ…Ð€íì¹MÑ…Ñ”¹MÑ…ÑÕÍõôœ‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”€Èø½‘•Ø½¹Õ±°ñðÑÉÕ”¤ˆ(€¥µ…”ôˆ¡Á½‘µ…¸¥¹ÍÁ•Ð€´µ™½Éµ…Ð€íì¹%µ…•9…µ•õôœ‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”€Èø½‘•Ø½¹Õ±°ñðÑÉÕ”¤ˆ(€l€ˆ‘ÍÑ…Ñ”ˆ€ôÉÕ¹¹¥¹œt€˜˜ml€ˆ‘¥µ…”ˆ€ôô€©‰ÕÍå‰½àèÄ¸ÌÜ¸Àut€˜˜‰É•…¬(€Í±••À€Ä)‘½¹”)l€ˆ‘íÍÑ…Ñ”èµôˆ€ôÉÕ¹¹¥¹œt€˜˜ml€ˆ‘í¥µ…”èµôˆ€ôô€©‰ÕÍå‰½àèÄ¸ÌÜ¸Àutñð(€™…¥°€‰Ñ¡”ÕÁ‘…Ñ•EÕ…‘±•Ð‘¥¹½ÐÉ•Á±…”Ñ¡”ÉÕ¹¹¥¹œ¥µ…”ˆ)l€ˆ¡Á½‘µ…¸¥¹ÍÁ•Ð€´µ™½Éµ…Ð€íì¥¹‘•à€¹½¹™¥œ¹1…‰•±Ì€‰¥¹Ñ•É…Ñ¥½¸¹É•Ù¥Í¥½¸ˆõôœ‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”¤ˆ€ôÑÝ¼tñð(€™…¥°€‰Ñ¡”É•ÍÑ…ÉÑ•½¹Ñ…¥¹•È‘¥¹½ÐÉ••¥Ù”Ñ¡”ÕÁ‘…Ñ•Õ¹¥Ðˆ)•¡¼€‰5½‘Õ±”ÕÁ‘…Ñ”Á…ÍÍ•èÍåÍÑ•µÉ•Á±…•Ñ¡”ÉÕ¹¹¥¹œ¥µ…”™É½´Ñ¡”ÕÁ‘…Ñ•EÕ…‘±•Ðˆ()•¡¼€‰I•µ½Ù¥¹œÑ¡”µ½‘Õ±”Ñ¡É½Õ Ñ¡”É•…°±¥™•å±”½µµ…¹ˆ)!M}5=U1M}%Hôˆ‘™¥áÑÕÉ”½µ½‘Õ±•Ìˆ‰…Í €ˆ‘™¥áÑÕÉ”½ÍÉ¥ÁÑÌ½µ½‘Õ±”¹Í ˆÉ•µ½Ù”µ•‘¥„€´µå•Ì€´µÕ¹¥ÑÌ€ˆ‘™¥áÑÕÉ”½ÅÕ…‘±•Ðˆ€´µ¥¹ÍÑ…±±•€ˆ‘Õ¹¥Ñ}‘¥Èˆ)ÍåÍÑ•µÑ°€´µÕÍ•È‘…•µ½¸µÉ•±½…)l€„€µ”€ˆ‘Õ¹¥Ñ}‘¥È½©•±±å™¥¸¹½¹Ñ…¥¹•Èˆtñð™…¥°€‰µ½‘Õ±”É•µ½Ù…°±•™Ð¥ÑÌEÕ…‘±•Ð‰•¡¥¹ˆ)¥˜Á½‘µ…¸½¹Ñ…¥¹•È•á¥ÍÑÌ‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµÍµ½­”ìÑ¡•¸™…¥°€‰µ½‘Õ±”É•µ½Ù…°±•™Ð¥ÑÌ½¹Ñ…¥¹•È‰•¡¥¹ˆì™¤)•¡¼€‰5½‘Õ±”É•µ½Ù…°Á…ÍÍ•è•¹•É…Ñ•Í•ÉÙ¥”°½¹Ñ…¥¹•È…¹µ½‘Õ±”Õ¹¥ÐÝ•É”É•µ½Ù•ˆ()•¡¼€‰¡•­¥¹œ„É•…°ÍåÍÑ•µÕ¹¥ÐµÍÑ…ÉÐ™…¥±ÕÉ”ˆ)…Ð€ø€ˆ‘Õ¹¥Ñ}‘¥È½¥ÍÍÕ”ÐÀµ™…¥±•¹½¹Ñ…¥¹•Èˆ€ððU9%Pœ)mU¹¥Ñt)•ÍÉ¥ÁÑ¥½¸õ%ÍÍÕ”€ÐÀ•áÁ•Ñ•ÍÑ…ÉÐ™…¥±ÕÉ”()m½¹Ñ…¥¹•Ét)%µ…”õ‘½­•È¹¥¼½±¥‰É…Éä½‘½µ¥¹…É„µ¥ÍÍÕ”ÐÀµ¥µ…”µ‘½•Ìµ¹½Ðµ•á¥ÍÐéµ¥ÍÍ¥¹œ)½¹Ñ…¥¹•É9…µ”õ¥ÍÍÕ”ÐÀµ™…¥±•)AÕ±°õ¹•Ù•È)á•ŒõÍ±••À€Å()m%¹ÍÑ…±±t)]…¹Ñ•‘	äõ‘•™…Õ±Ð¹Ñ…É•Ð)U9%P)ÍåÍÑ•µÑ°€´µÕÍ•È‘…•µ½¸µÉ•±½…)¥˜ÍåÍÑ•µÑ°€´µÕÍ•ÈÍÑ…ÉÐ¥ÍÍÕ”ÐÀµ™…¥±•¹Í•ÉÙ¥”€ø€ˆ‘Ý½É¬½™…¥±•µÍÑ…ÉÐ¹½ÕÐˆ€Èø˜ÄìÑ¡•¸(€™…¥°€‰ÍåÍÑ•µÕ¹•áÁ•Ñ•‘±äÍÑ…ÉÑ•„Õ¹¥ÐÝ¡½Í”¥µ…”¥Ì…‰Í•¹Ð…¹AÕ±°õ¹•Ù•Èˆ)™¤)É•À€µÄ€™…¥±•œ€ð€ð¡ÍåÍÑ•µÑ°€´µÕÍ•ÈÍ¡½Ü¥ÍÍÕ”ÐÀµ™…¥±•¹Í•ÉÙ¥”€µÀÑ¥Ù•MÑ…Ñ”€´µÙ…±Õ”¤ñð(€™…¥°€‰ÍåÍÑ•µ‘¥¹½ÐÉ•Ñ…¥¸Ñ¡”•áÁ•Ñ•™…¥±•Õ¹¥ÐÍÑ…Ñ”ˆ)ÍåÍÑ•µÑ°€´µÕÍ•ÈÍÑ½À¥ÍÍÕ”ÐÀµ™…¥±•¹Í•ÉÙ¥”€ø½‘•Ø½¹Õ±°€Èø˜ÄñðÑÉÕ”)É´€µ˜€ˆ‘Õ¹¥Ñ}‘¥È½¥ÍÍÕ”ÐÀµ™…¥±•¹½¹Ñ…¥¹•Èˆ)ÍåÍÑ•µÑ°€´µÕÍ•È‘…•µ½¸µÉ•±½…)•¡¼€‰…¥±•Õ¹¥ÐÍÑ…ÉÐÁ…ÍÍ•èÍåÍÑ•µÉ•Á½ÉÑ•Ñ¡”µ¥ÍÍ¥¹œ¥µ…”…¹É•Ñ…¥¹•™…¥±•ÍÑ…Ñ”ˆ()•¡¼€‰É•…Ñ¥¹œ…¹Ù•É¥™å¥¹œ„Íå¹Ñ¡•Ñ¥ŒI•ÍÑ¥Œ‰…­ÕÀ½¸ÑµÁ™Ìˆ)µ­‘¥È€µÀ€ˆ‘!=5½¡½µ•Í•ÉÙ•È½‘…Ñ„ˆ€ˆ‘!=5½¡½µ•Í•ÉÙ•È½…ÁÁ‘…Ñ„½‰…­ÕÀˆ€ˆ‘!=5½¡½µ•±…ˆ½µ½¹¥Ñ½É¥¹œ½Ñ•áÑ™¥±”ˆ€ˆ‘!=5½‰…­ÕÀµ¡½ÍÐˆ)ÁÉ¥¹Ñ˜€Íå¹Ñ¡•Ñ¥Œ¥ÍÍÕ”€ÐÀÁ…å±½…‘q¸œ€ø€ˆ‘!=5½¡½µ•Í•ÉÙ•È½‘…Ñ„½É•ÍÑ½É”µ¡•¬¹ÑáÐˆ)ÁÉ¥¹Ñ˜€œ•Íq¸œ€ˆ¡‘…Ñ”€¬•Ì¤ˆ€ø€ˆ‘!=5½‰…­ÕÀµ¡½ÍÐ½MQ5@ˆ)É•ÍÑ¥}Á…ÍÍÝ½É‘}™¥±”ôˆ‘!=5½¡½µ•Í•ÉÙ•È½…ÁÁ‘…Ñ„½‰…­ÕÀ½É•ÍÑ¥ŒµÁ…ÍÍÝ½Éˆ)Õµ…Í¬€ÀÜÜ)½Á•¹ÍÍ°É…¹€µ¡•à€ÌÈ€ø€ˆ‘É•ÍÑ¥}Á…ÍÍÝ½É‘}™¥±”ˆ)¡µ½€ØÀÀ€ˆ‘É•ÍÑ¥}Á…ÍÍÝ½É‘}™¥±”ˆ)•áÁ½ÉÐ	-UA}5=U9Pôˆ‘‰…­ÕÁ}µ½Õ¹Ðˆ)•áÁ½ÉÐ	-UA}Q}I==Pôˆ‘!=5½¡½µ•Í•ÉÙ•Èˆ)•áÁ½ÉÐ	-UA}MQQôˆ‘!=5½¡½µ•±…ˆ½‰…­ÕÀˆ)•áÁ½ÉÐ	-UA}U5ALôˆ‘!=5½‰…­ÕÀµ‘ÕµÁÌˆ)•áÁ½ÉÐ	-UA}AI=5}%Hôˆ‘!=5½¡½µ•±…ˆ½µ½¹¥Ñ½É¥¹œ½Ñ•áÑ™¥±”ˆ)•áÁ½ÉÐ	-UA}!=MQ}%Hôˆ‘!=5½‰…­ÕÀµ¡½ÍÐˆ)•áÁ½ÉÐIMQ%}AMM]=I}%1ôˆ‘É•ÍÑ¥}Á…ÍÍÝ½É‘}™¥±”ˆ)•áÁ½ÉÐ	-UA}UI}%9QIY0ôÄ	-UA}AUM}Pôàà	-UA}IMU5}PôàÀYI%e}M5A1ôÔYI%e}MU	MPôÄÀÀ”)•áÁ½ÉÐIMQ%}IA=M%Q=Idôˆ‘	-UA}5=U9P½É•ÍÑ¥Œˆ)É•ÍÑ¥Œ¥¹¥Ð€ø½‘•Ø½¹Õ±°()É•…±}Á½‘µ…¸ôˆ¡½µµ…¹€µØÁ½‘µ…¸¤ˆ)ÍÑÕ‰‰¥¸ôˆ‘Ý½É¬½ÍÑÕ‰‰¥¸ˆ)µ­‘¥È€µÀ€ˆ‘ÍÑÕ‰‰¥¸ˆ)…Ð€ø€ˆ‘ÍÑÕ‰‰¥¸½Á½‘µ…¸ˆ€ðñMQU(Œ„½ÕÍÈ½‰¥¸½•¹Ø‰…Í )¥˜l€ˆ‘ìÄèµôˆ€ô•á•ŒtìÑ¡•¸(€…Í”€ˆ¨ˆ¥¸(€€€€©Á}‘ÕµÁ…±°¨¤ÁÉ¥¹Ñ˜€œ•Íqq¸œ€œ´´Íå¹Ñ¡•Ñ¥ŒÉ½±•Ì‘ÕµÀ½µÁ±•Ñ”œì•á¥Ð€À€ìì(€€€€©Á}‘ÕµÀ¨¤ÁÉ¥¹Ñ˜€œ•Íqq¸œ€œ´´Íå¹Ñ¡•Ñ¥Œ‘…Ñ…‰…Í”‘ÕµÀ½µÁ±•Ñ”œì•á¥Ð€À€ìì(€•Í…Œ)™¤)•á•Œ€ˆ‘É•…±}Á½‘µ…¸ˆ€ˆ‘ ˆ)MQU)¡µ½€ÜÔÔ€ˆ‘ÍÑÕ‰‰¥¸½Á½‘µ…¸ˆ)AQ ôˆ‘ÍÑÕ‰‰¥¸è‘AQ ˆ‰…Í €ˆ‘É•Á¼½‰…­ÕÀ½‰…­ÕÀ¹Í ˆ)É•ÍÑ¥Œ¡•¬€´µÉ•…µ‘…Ñ„€ø½‘•Ø½¹Õ±°)AQ ôˆ‘ÍÑÕ‰‰¥¸è‘AQ ˆ‰…Í €ˆ‘É•Á¼½‰…­ÕÀ½Ù•É¥™ä¹Í ˆ)•¡¼€‰	…­ÕÀÁ…ÍÍ•èÁÉ½‘ÕÑ¥½¸‰…­ÕÀÍÉ¥ÁÐÝÉ½Ñ”„É•…°•¹ÉåÁÑ•I•ÍÑ¥ŒÍ¹…ÁÍ¡½Ð…¹Ù•É¥™äÉ•ÍÑ½É•¥ÑÌÍå¹Ñ¡•Ñ¥Œ‘…Ñ„ˆ()É•ÍÑ½É•}Ñ…É•Ðôˆ‘Ý½É¬½É•ÍÑ½É•ˆ)AQ ôˆ‘ÍÑÕ‰‰¥¸è‘AQ ˆ‰…Í €ˆ‘É•Á¼½‰…­ÕÀ½É•ÍÑ½É”¹Í ˆ•Ð±…Ñ•ÍÐ€ˆ‘É•ÍÑ½É•}Ñ…É•Ðˆ)µÀ€ˆ‘!=5½¡½µ•Í•ÉÙ•È½‘…Ñ„½É•ÍÑ½É”µ¡•¬¹ÑáÐˆ€ˆ‘É•ÍÑ½É•}Ñ…É•Ð‘!=5½¡½µ•Í•ÉÙ•È½‘…Ñ„½É•ÍÑ½É”µ¡•¬¹ÑáÐˆ)•¡¼€‰I•ÍÑ½É”Á…ÍÍ•èÑ¡”ÁÉ½‘ÕÑ¥½¸É•ÍÑ½É”½µµ…¹É•½Ù•É•Ñ¡”Íå¹Ñ¡•Ñ¥Œ™¥±”‰åÑ”™½È‰åÑ”ˆ()™…¥±•‘}Ñ…É•Ðôˆ‘Ý½É¬½™…¥±•µÉ•ÍÑ½É”ˆ)¥˜AQ ôˆ‘ÍÑÕ‰‰¥¸è‘AQ ˆ‰…Í €ˆ‘É•Á¼½‰…­ÕÀ½É•ÍÑ½É”¹Í ˆ•Ð¥ÍÍÕ”ÐÀµ¹¼µÍÕ µÍ¹…ÁÍ¡½Ð€ˆ‘™…¥±•‘}Ñ…É•Ðˆ€ø€ˆ‘Ý½É¬½™…¥±•µÉ•ÍÑ½É”¹½ÕÐˆ€Èø˜ÄìÑ¡•¸(€™…¥°€‰É•ÍÑ½É”Õ¹•áÁ•Ñ•‘±ä…•ÁÑ•„µ¥ÍÍ¥¹œÍ¹…ÁÍ¡½Ðˆ)™¤)l€µ€ˆ‘™…¥±•‘}Ñ…É•Ðˆtñð™…¥°€‰™…¥±•É•ÍÑ½É”‘¥¹½Ð±•…Ù”¥ÑÌ¥Í½±…Ñ•Ñ…É•Ð¥¸Á±…”ˆ)•¡¼€‰I•ÍÑ½É”™…¥±ÕÉ”Á…ÍÍ•è…¸Õ¹…Ù…¥±…‰±”Í¹…ÁÍ¡½ÐÉ•ÑÕÉ¹•™…¥±ÕÉ”Ý¥Ñ¡½ÕÐÑ½Õ¡¥¹œ±¥Ù”‘…Ñ„ˆ()•¡¼€‰±°‘¥ÍÁ½Í…‰±”U‰Õ¹ÑÔ¥¹Ñ•É…Ñ¥½¸¡•­ÌÁ…ÍÍ•ˆ
+#!/usr/bin/env bash
+# Real systemd/Quadlet and Restic checks on a disposable Ubuntu runner.
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/../.." && pwd)"
+user_home="$(getent passwd "$(id -un)" | cut -d: -f6)"
+backup_mount="${BACKUP_MOUNT:-}"
+fail() { echo "integration: $*" >&2; exit 1; }
+
+[ "$(uname -s)" = Linux ] || fail "run only on a disposable Linux VM"
+[ "$(id -u)" != 0 ] || fail "run as a dedicated rootless user"
+[ -n "$user_home" ] && [ "$HOME" = "$user_home" ] || fail "HOME must belong to the disposable test user"
+for command in podman restic systemctl findmnt git; do command -v "$command" >/dev/null || fail "missing $command"; done
+[ -n "$backup_mount" ] && mountpoint -q "$backup_mount" || fail "BACKUP_MOUNT must be a mounted temporary filesystem"
+[ "$(findmnt -n -o FSTYPE --target "$backup_mount")" = tmpfs ] || fail "BACKUP_MOUNT must be tmpfs"
+[ -f "$backup_mount/.homeserver-backup" ] || fail "the temporary backup filesystem is not marked for this test"
+systemctl --user show-environment >/dev/null || fail "the disposable user's systemd manager is not running"
+
+unit_dir="$HOME/.config/containers/systemd"
+for path in "$HOME/homeserver" "$HOME/homelab" "$HOME/backup-dumps" "$HOME/backup-host"; do
+  [ ! -e "$path" ] || fail "refusing a non-empty test home ($path already exists)"
+done
+if [ -d "$unit_dir" ] && find "$unit_dir" -maxdepth 1 -type f \( -name '*.container' -o -name '*.network' -o -name '*.volume' \) -print -quit | grep -q .; then
+  fail "refusing to replace existing Quadlet units in $unit_dir"
+fi
+
+mkdir -p "$HOME/.cache"
+work="$(mktemp -d "$HOME/.cache/dominara-integration.XXXXXXXX")"
+mkdir -p "$unit_dir"
+cleanup() {
+  systemctl --user stop issue40-failed.service jellyfin.service >/dev/null 2>&1 || true
+  podman rm -f dominara-issue40-smoke issue40-failed >/dev/null 2>&1 || true
+  rm -f "$unit_dir/jellyfin.container" "$unit_dir/issue40-failed.container"
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "Validating tracked Quadlet units with the installed generator"
+generator=/usr/lib/systemd/system-generators/podman-system-generator
+[ -x "$generator" ] || fail "Podman did not install its systemd generator"
+QUADLET_UNIT_DIRS="$repo/quadlet" "$generator" -dryrun -user > "$work/quadlet.generated" 2>&1 ||
+  fail "the installed Quadlet generator rejected the repository units (see job output)"
+grep -q 'jellyfin.service' "$work/quadlet.generated" || fail "the generator did not render jellyfin.service"
+grep -q 'immich-server.service' "$work/quadlet.generated" || fail "the generator did not render immich-server.service"
+echo "Tracked Quadlets rendered successfully"
+
+echo "Installing a minimal media module through the real module and bootstrap commands"
+fixture="$work/project"
+mkdir -p "$fixture"
+git -C "$repo" archive --format=tar HEAD | tar -xf - -C "$fixture"
+rm -rf "$fixture/modules" "$fixture/quadlet"
+mkdir -p "$fixture/modules/media" "$fixture/quadlet"
+cat > "$fixture/modules/media/module.conf" <<'CONF'
+TITLE="Synthetic media service"
+SUMMARY="Disposable service used by the Ubuntu integration lane."
+KIND=container
+ORDER=1
+UNITS="jellyfin"
+FOLDERS="appdata/media"
+CONF
+sed -i 's/^SERVICES_ENABLED=.*/SERVICES_ENABLED="jellyfin"   # list/' "$fixture/config/services.example.conf"
+
+write_unit() {
+  local image="$1" revision="$2"
+  cat > "$fixture/quadlet/jellyfin.container" <<UNIT
+[Unit]
+Description=Issue 40 disposable module lifecycle
+
+[Container]
+Image=$image
+ContainerName=dominara-issue40-smoke
+Exec=sleep 1d
+Pull=missing
+Label=integration.revision=$revision
+
+[Install]
+WantedBy=default.target
+UNIT
+}
+
+write_unit docker.io/library/busybox:1.36.1 one
+HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" install media -- --no-start --skip-storage-check
+systemctl --user daemon-reload
+systemctl --user show jellyfin.service -p LoadState --value | grep -qx loaded ||
+  fail "module install did not produce a systemd service from its Quadlet"
+systemctl --user start jellyfin.service
+for _ in $(seq 1 60); do
+  state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
+  [ "$state" = running ] && break
+  sleep 1
+done
+[ "${state:-}" = running ] || fail "the first module version did not start"
+case "$(podman inspect --format '{{.ImageName}}' dominara-issue40-smoke)" in *busybox:1.36.1) ;; *) fail "the first image version was not installed" ;; esac
+echo "Module install passed: systemd started the first real rootless container"
+
+echo "Updating the selected module and restarting its generated service"
+write_unit docker.io/library/busybox:1.37.0 two
+HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" install media -- --no-start --skip-storage-check
+systemctl --user daemon-reload
+systemctl --user restart jellyfin.service
+for _ in $(seq 1 60); do
+  state="$(podman inspect --format '{{.State.Status}}' dominara-issue40-smoke 2>/dev/null || true)"
+  image="$(podman inspect --format '{{.ImageName}}' dominara-issue40-smoke 2>/dev/null || true)"
+  [ "$state" = running ] && [[ "$image" == *busybox:1.37.0 ]] && break
+  sleep 1
+done
+[ "${state:-}" = running ] && [[ "${image:-}" == *busybox:1.37.0 ]] ||
+  fail "the updated Quadlet did not replace the running image"
+[ "$(podman inspect --format '{{ index .Config.Labels "integration.revision" }}' dominara-issue40-smoke)" = two ] ||
+  fail "the restarted container did not receive the updated unit"
+echo "Module update passed: systemd replaced the running image from the updated Quadlet"
+
+echo "Removing the module through the real lifecycle command"
+HS_MODULES_DIR="$fixture/modules" bash "$fixture/scripts/module.sh" remove media --yes --units "$fixture/quadlet" --installed "$unit_dir"
+systemctl --user daemon-reload
+[ ! -e "$unit_dir/jellyfin.container" ] || fail "module removal left its Quadlet behind"
+if podman container exists dominara-issue40-smoke; then fail "module removal left its container behind"; fi
+echo "Module removal passed: generated service, container and module unit were removed"
+
+echo "Checking a real systemd unit-start failure"
+cat > "$unit_dir/issue40-failed.container" <<'UNIT'
+[Unit]
+Description=Issue 40 expected start failure
+
+[Container]
+Image=docker.io/library/dominara-issue40-image-does-not-exist:missing
+ContainerName=issue40-failed
+Pull=never
+Exec=sleep 1d
+
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload
+if systemctl --user start issue40-failed.service > "$work/failed-start.out" 2>&1; then
+  fail "systemd unexpectedly started a unit whose image is absent and Pull=never"
+fi
+grep -q 'failed' < <(systemctl --user show issue40-failed.service -p ActiveState --value) ||
+  fail "systemd did not retain the expected failed unit state"
+systemctl --user stop issue40-failed.service >/dev/null 2>&1 || true
+rm -f "$unit_dir/issue40-failed.container"
+systemctl --user daemon-reload
+echo "Failed unit start passed: systemd reported the missing image and retained failed state"
+
+echo "Creating and verifying a synthetic Restic backup on tmpfs"
+mkdir -p "$HOME/homeserver/data" "$HOME/homeserver/appdata/backup" "$HOME/homelab/monitoring/textfile" "$HOME/backup-host"
+printf 'synthetic issue 40 payload\n' > "$HOME/homeserver/data/restore-check.txt"
+printf '%s\n' "$(date +%s)" > "$HOME/backup-host/STAMP"
+restic_password_file="$HOME/homeserver/appdata/backup/restic-password"
+umask 077
+openssl rand -hex 32 > "$restic_password_file"
+chmod 600 "$restic_password_file"
+export BACKUP_MOUNT="$backup_mount"
+export BACKUP_DATA_ROOT="$HOME/homeserver"
+export BACKUP_STATE="$HOME/homelab/backup"
+export BACKUP_DUMPS="$HOME/backup-dumps"
+export BACKUP_PROM_DIR="$HOME/homelab/monitoring/textfile"
+export BACKUP_HOST_DIR="$HOME/backup-host"
+export RESTIC_PASSWORD_FILE="$restic_password_file"
+export BACKUP_GUARD_INTERVAL=1 BACKUP_PAUSE_AT=88 BACKUP_RESUME_AT=80 VERIFY_SAMPLE=5 VERIFY_SUBSET=100%
+export RESTIC_REPOSITORY="$BACKUP_MOUNT/restic"
+restic init >/dev/null
+
+real_podman="$(command -v podman)"
+stubbin="$work/stubbin"
+mkdir -p "$stubbin"
+cat > "$stubbin/podman" <<STUB
+#!/usr/bin/env bash
+if [ "${1:-}" = exec ]; then
+  case "$*" in
+    *pg_dumpall*) printf '%s\\n' '-- synthetic roles dump complete'; exit 0 ;;
+    *pg_dump*) printf '%s\\n' '-- synthetic database dump complete'; exit 0 ;;
+  esac
+fi
+exec "$real_podman" "$@"
+STUB
+chmod 755 "$stubbin/podman"
+PATH="$stubbin:$PATH" bash "$repo/backup/backup.sh"
+restic check --read-data >/dev/null
+PATH="$stubbin:$PATH" bash "$repo/backup/verify.sh"
+echo "Backup passed: production backup script wrote a real encrypted Restic snapshot and verify restored its synthetic data"
+
+restore_target="$work/restored"
+PATH="$stubbin:$PATH" bash "$repo/backup/restore.sh" get latest "$restore_target"
+cmp "$HOME/homeserver/data/restore-check.txt" "$restore_target$HOME/homeserver/data/restore-check.txt"
+echo "Restore passed: the production restore command recovered the synthetic file byte for byte"
+
+failed_target="$work/failed-restore"
+if PATH="$stubbin:$PATH" bash "$repo/backup/restore.sh" get issue40-no-such-snapshot "$failed_target" > "$work/failed-restore.out" 2>&1; then
+  fail "restore unexpectedly accepted a missing snapshot"
+fi
+[ -d "$failed_target" ] || fail "failed restore did not leave its isolated target in place"
+echo "Restore failure passed: an unavailable snapshot returned failure without touching live data"
+
+echo "All disposable Ubuntu integration checks passed"
