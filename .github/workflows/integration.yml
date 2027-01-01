@@ -36,7 +36,6 @@ jobs:
           set -euo pipefail
           test_user="$(id -un)"
           test_uid="$(id -u "$test_user")"
-          sudo usermod --add-subuids 200000-265535 --add-subgids 200000-265535 "$test_user"
           test_home="$(getent passwd "$test_user" | cut -d: -f6)"
           echo "TEST_USER=$test_user" >> "$GITHUB_ENV"
           echo "TEST_UID=$test_uid" >> "$GITHUB_ENV"
