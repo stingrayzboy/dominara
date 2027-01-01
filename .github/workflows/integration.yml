@@ -1,0 +1,95 @@
+name: integration
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: Ubuntu systemd, Quadlet, lifecycle and backup
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install integration tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dbus-user-session fuse-overlayfs podman restic slirp4netns uidmap
+
+      - name: Prepare the ephemeral runner account and tmpfs backup drive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_user="$(id -un)"
+          test_uid="$(id -u "$test_user")"
+          test_home="$(getent passwd "$test_user" | cut -d: -f6)"
+          echo "TEST_USER=$test_user" >> "$GITHUB_ENV"
+          echo "TEST_UID=$test_uid" >> "$GITHUB_ENV"
+          echo "TEST_HOME=$test_home" >> "$GITHUB_ENV"
+
+          sudo loginctl enable-linger "$test_user"
+          sudo systemctl start "user@$test_uid.service"
+          for _ in $(seq 1 30); do
+            if sudo -u "$test_user" env HOME="$test_home" \
+                XDG_RUNTIME_DIR="/run/user/$test_uid" \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$test_uid/bus" \
+                systemctl --user show-environment >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          sudo -u "$test_user" env HOME="$test_home" \
+            XDG_RUNTIME_DIR="/run/user/$test_uid" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$test_uid/bus" \
+            systemctl --user show-environment >/dev/null
+          sudo -u "$test_user" env HOME="$test_home" \
+            XDG_RUNTIME_DIR="/run/user/$test_uid" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$test_uid/bus" \
+            systemctl --user set-environment \
+              HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" \
+              USER="$test_user" LOGNAME="$test_user"
+
+          backup_mount="/tmp/dominara-integration-${GITHUB_RUN_ID}"
+          echo "BACKUP_MOUNT=$backup_mount" >> "$GITHUB_ENV"
+          sudo mkdir -p "$backup_mount"
+          sudo mount -t tmpfs -o size=512m tmpfs "$backup_mount"
+          sudo chown "$test_user:$test_user" "$backup_mount"
+          sudo -u "$test_user" touch "$backup_mount/.homeserver-backup"
+
+      - name: Run real systemd, Quadlet and synthetic backup checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          env HOME="$TEST_HOME" USER="$TEST_USER" LOGNAME="$TEST_USER" \
+            XDG_RUNTIME_DIR="/run/user/$TEST_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TEST_UID/bus" \
+            BACKUP_MOUNT="$BACKUP_MOUNT" \
+            bash "$GITHUB_WORKSPACE/tests/integration/run.sh"
+
+      - name: Stop the temporary user manager and unmount the backup filesystem
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          if [ -n "${BACKUP_MOUNT:-}" ] && mountpoint -q "$BACKUP_MOUNT"; then
+            sudo umount "$BACKUP_MOUNT"
+          fi
+          if [ -n "${TEST_UID:-}" ]; then
+            sudo systemctl stop "user@$TEST_UID.service"
+          fi
+          if [ -n "${TEST_USER:-}" ]; then
+            sudo loginctl disable-linger "$TEST_USER"
+          fi
+          if [ -n "${BACKUP_MOUNT:-}" ]; then sudo rmdir "$BACKUP_MOUNT"; fi

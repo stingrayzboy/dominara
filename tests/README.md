@@ -13,6 +13,16 @@ guide, root link, required sections and named test suites against the
 Both GitHub Actions and local CI run the suite inside the same unprivileged
 Ubuntu 26.04 image with the network disabled and no host mounts.
 
+The slower [integration workflow](../.github/workflows/integration.yml) runs
+separately on a disposable Ubuntu 26.04 GitHub-hosted VM. It uses the
+ephemeral runner's rootless account, the installed Podman Quadlet generator
+and that account's systemd manager. It installs, updates and removes a synthetic media module with real
+BusyBox containers, checks an expected failed unit start, then runs the backup,
+verification and restore commands against a synthetic Restic repository on a
+temporary `tmpfs`. It has no production mounts, credentials or persistent user
+data. The workflow stops its temporary user manager and unmounts the backup
+filesystem even when a check fails.
+
 ## Optional media apps
 
 `media-network`, `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr`
@@ -77,7 +87,7 @@ checkout is private to the container and disappears on exit. The runner
 returns the test command's exit status.
 
 This uses Ubuntu 26.04 userspace on the Podman machine's kernel. GitHub Actions
-uses Ubuntu 24.04. Use a booted Ubuntu Server VM for real installer, reboot,
+uses Ubuntu 26.04 for the integration lane. Use a booted Ubuntu Server VM for real installer, reboot,
 systemd and service integration checks.
 
 ### Pre-commit hook
@@ -103,6 +113,35 @@ Failed tests or an unavailable runner block the commit. If the machine is
 stopped, run `podman machine start local-ci`, then retry the commit.
 GitHub Actions still checks pushed changes independently.
 
+## Disposable Ubuntu integration checks
+
+`tests/integration/run.sh` needs a disposable Ubuntu 26.04 VM, an active
+rootless `systemd --user` manager, Podman with its Quadlet generator, and
+Restic. Run it only as a dedicated disposable account with an empty
+`~/homeserver`, `~/homelab`, `~/backup-dumps`, `~/backup-host` and user
+Quadlet directory. The backup target must be a temporary `tmpfs` mounted for
+this test and contain `.homeserver-backup`; the script refuses any other
+filesystem. The GitHub workflow creates and removes both isolation boundaries.
+
+Example on a throwaway Ubuntu VM:
+
+```bash
+sudo apt-get install podman restic fuse-overlayfs slirp4netns uidmap
+sudo mkdir -p /mnt/dominara-integration
+sudo mount -t tmpfs -o size=512m tmpfs /mnt/dominara-integration
+sudo chown "$USER:$USER" /mnt/dominara-integration
+touch /mnt/dominara-integration/.homeserver-backup
+BACKUP_MOUNT=/mnt/dominara-integration tests/integration/run.sh
+sudo umount /mnt/dominara-integration
+```
+
+The harness validates the repository's tracked Quadlets with the installed
+generator, then exercises module install/update/remove through the real
+`module.sh` and `bootstrap.sh` entry points. Its backup portion uses synthetic
+files and database dump output, but real Restic encryption, repository checks,
+restore and failure handling. It does not require a database service or use
+any files from another account.
+
 ## How a test works
 
 * Each `tests/*.test.sh` defines functions named `test_*` and ends with `run_tests "$@"`.
@@ -117,6 +156,7 @@ GitHub Actions still checks pushed changes independently.
 
 | File | What it checks |
 |---|---|
+| `integration/run.sh` | On a disposable Ubuntu host, the installed Quadlet generator against tracked units, real rootless systemd start/update/remove for a synthetic module, a failed container-unit start, and synthetic Restic backup, full check, byte-for-byte restore and failed-snapshot handling on tmpfs. |
 | `network-discovery.test.sh` | Simulated macOS and Windows neighbor tables and SSH responses, menu input with downloaded source on stdin, and per-network files for saved devices. |
 | `static.test.sh` | the repository itself: syntax, executable bits, pinned images, unit names/networks/dependencies, `check.sh` counts match the units, secrets and the download stack stay out of git, manifests point at real files, JSON/XML, the Kodi sudoers rule allows nothing but two console switches, markdown links |
 | `homepage.test.sh` | Service discovery with loopback HTTP fixtures, installed port and exposure overrides, unavailable apps, port conflicts and scoped removal. Socket activation on a booted host requires a separate VM check. |
