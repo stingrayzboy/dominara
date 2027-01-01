@@ -257,6 +257,31 @@ SH
     assert_rc 0; assert_no_file "$HOME/.config/homeserver/lifecycle-operation.state"
   done
 }
+test_retrying_a_partly_completed_multi_module_removal_keeps_the_original_targets() {
+  setup; all_units
+  mod remove media --yes; assert_rc 0
+  local journal="$HOME/.config/homeserver/lifecycle-operation.state"
+  printf 'ACTION=remove-keep\nTARGETS=media photos\nPHASE=removing\n' > "$journal"
+  mod remove media photos --yes; assert_rc 0
+  assert_out "Continuing the interrupted module operation (remove-keep media photos"
+  assert_no_file "$journal"
+  assert_no_file "$UD/jellyfin.container"
+  assert_no_file "$UD/immich-server.container"
+}
+test_system_module_installer_runs_inside_the_recovery_transaction() {
+  setup
+  printf '#!/usr/bin/env bash\n[ -f "$HOME/.config/homeserver/lifecycle-operation.state" ] || exit 71\ntouch "$SB/system-installer-saw-journal"\n' > "$HS_INSTALLERS/setup-backup.sh"
+  chmod +x "$HS_INSTALLERS/setup-backup.sh"
+  mod install backup; assert_rc 0
+  assert_file "$SB/system-installer-saw-journal"
+  assert_no_file "$HOME/.config/homeserver/lifecycle-operation.state"
+}
+test_system_module_install_is_blocked_by_an_unrelated_pending_transaction() {
+  setup; mkdir -p "$HOME/.config/homeserver"
+  printf 'ACTION=remove-keep\nTARGETS=media photos\nPHASE=removing\n' > "$HOME/.config/homeserver/lifecycle-operation.state"
+  mod install backup; assert_rc 1; assert_err "An earlier module operation was interrupted"
+  assert_no_file "$SB/installer.log"
+}
 test_interrupted_operation_refuses_different_mutation_and_reports_safe_retry() {
   setup; mkdir -p "$HOME/.config/homeserver"
   printf 'ACTION=install\nTARGETS=media\nPHASE=bootstrap\n' > "$HOME/.config/homeserver/lifecycle-operation.state"
