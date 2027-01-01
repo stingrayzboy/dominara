@@ -1,3 +1,4 @@
+/Users/faraznoor/.rvm/scripts/rvm:29: operation not permitted: ps
 #!/usr/bin/env bash
 # Real systemd/Quadlet and Restic checks on a disposable Ubuntu runner.
 set -euo pipefail
@@ -17,7 +18,7 @@ for command in podman restic systemctl findmnt git; do command -v "$command" >/d
 systemctl --user show-environment >/dev/null || fail "the disposable user's systemd manager is not running"
 
 unit_dir="$HOME/.config/containers/systemd"
-for path in "$HOME/homeserver" "$HOME/homelab" "$HOME/backup-dumps" "$HOME/backup-host"; do
+for path in "$HOME/homeserver" "$HOME/homelab" "$HOME/backup-dumps" "$HOME/backup-host" "$HOME/.ssh" "$HOME/.config/containers/auth.json"; do
   [ ! -e "$path" ] || fail "refusing a non-empty test home ($path already exists)"
 done
 if [ -d "$unit_dir" ] && find "$unit_dir" -maxdepth 1 -type f \( -name '*.container' -o -name '*.network' -o -name '*.volume' \) -print -quit | grep -q .; then

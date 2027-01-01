@@ -14,8 +14,8 @@ Both GitHub Actions and local CI run the suite inside the same unprivileged
 Ubuntu 26.04 image with the network disabled and no host mounts.
 
 The slower [integration workflow](../.github/workflows/integration.yml) runs
-separately on a disposable Ubuntu 26.04 GitHub-hosted VM. It uses a fresh
-rootless user, the installed Podman Quadlet generator and that user's systemd
+separately on a disposable Ubuntu 26.04 GitHub-hosted VM. It uses the
+ephemeral runner's rootless account, the installed Podman Quadlet generator and that user's systemd
 manager. It installs, updates and removes a synthetic media module with real
 BusyBox containers, checks an expected failed unit start, then runs the backup,
 verification and restore commands against a synthetic Restic repository on a
